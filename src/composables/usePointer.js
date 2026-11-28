@@ -5,6 +5,9 @@
 // Le lasso : un glisser sur la table hors des cartes trace un rectangle ; les cartes qu'il touche (pas les
 // pions) forment un groupe (ui.selectedCardIds), qui se glisse d'un bloc depuis n'importe laquelle de ses
 // cartes : ailleurs sur la table, ou dans une zone (défausse, main, pile…) où il part tout entier.
+// Attacher : une carte qui s'attache, glissée au-dessus d'une carte de la table qui peut la recevoir, lui donne un
+// contour orange (.attach-target) ; lâchée là, elle s'y attache et glisse dessous (engine/attachments.js). Une
+// carte qui porte des cartes attachées les emmène : leurs fantômes la suivent pendant le glisser.
 
 import { onMounted, onBeforeUnmount } from 'vue'
 import { PAWN_KIND_BY_ID } from '../game/data.js'
@@ -81,8 +84,19 @@ export function usePointer() {
     }
     return null
   }
-  /** Efface la surbrillance des zones survolées pendant un glisser. */
-  const clearDropHighlight = () => document.querySelectorAll('.over').forEach(element => element.classList.remove('over'))
+  /** Efface la surbrillance des zones survolées pendant un glisser, et le contour orange de la carte où l'attacher. */
+  const clearDropHighlight = () => document.querySelectorAll('.over, .attach-target').forEach(element => element.classList.remove('over', 'attach-target'))
+  /**
+   * La carte de la table sous le point (x, y), la plus haute, autre que celle qu'on glisse (estompée à sa place) :
+   * celle où l'attacher, si elle peut la recevoir. Les fantômes ne captent pas le pointeur : ils n'y sont pas.
+   */
+  const tableCardElementAt = (x, y, draggedId) => {
+    for (const element of document.elementsFromPoint(x, y)) {
+      const cardElement = element.closest?.('[data-zone="table"] > .card[data-id]')
+      if (cardElement && cardElement.dataset.id !== draggedId) return cardElement
+    }
+    return null
+  }
 
   // s'exécute avant tous les autres écouteurs pointerdown, y compris ceux qui arrêtent la propagation
   function onPointerDownFirst(event) {
@@ -162,10 +176,14 @@ export function usePointer() {
     if (card.zone === 'table' && card.exhausted) { press.offsetX = element.offsetWidth / 2; press.offsetY = element.offsetHeight / 2 }
     const ghost = ghostOf(element)
     const group = card.zone === 'table' && ui.selectedCardIds.includes(card.id) ? gameStore.selectedGroup() : []
-    const followers = group.filter(other => other !== card).flatMap(other => {
+    // une carte seule qui porte des cartes attachées les emmène, la plus éloignée d'abord (tout au fond)
+    const carried = group.length || card.zone !== 'table' ? group.filter(other => other !== card) : gameStore.attachmentsOf(card.id).reverse()
+    const followers = carried.flatMap(other => {
       const otherElement = element.parentElement.querySelector(`:scope > .card[data-id="${other.id}"]`)
       return otherElement ? [{ element: otherElement, ghost: ghostOf(otherElement), dx: other.x - card.x, dy: other.y - card.y }] : []
     })
+    // les fantômes des cartes attachées restent sous celui de leur cible
+    if (!group.length && followers.length) document.body.appendChild(ghost)
     drag = { ...press, cardElement: element, card, ghost, followers, isGroup: group.length > 1 }
     press = null
   }
@@ -251,6 +269,16 @@ export function usePointer() {
     drag.ghost.style.transform = `translate(${x}px, ${y}px)`
     for (const follower of drag.followers ?? []) follower.ghost.style.transform = `translate(${x + follower.dx}px, ${y + follower.dy}px)`
     clearDropHighlight()
+    // une carte seule au-dessus d'une carte de la table qui peut la recevoir : contour orange, elle s'y attachera
+    drag.attachHostId = null
+    if (drag.card && !drag.isGroup) {
+      const hostElement = tableCardElementAt(event.clientX, event.clientY, drag.card.id)
+      if (hostElement && gameStore.canAttach(drag.card.id, hostElement.dataset.id)) {
+        hostElement.classList.add('attach-target')
+        drag.attachHostId = hostElement.dataset.id
+        return
+      }
+    }
     // un pion ne se pose que sur la table : seule elle s'éclaire sous lui
     const zoneElement = zoneElementAt(event.clientX, event.clientY)
     if (zoneElement && (!drag.pawnId || zoneElement.dataset.zone === 'table')) zoneElement.classList.add('over')
@@ -292,9 +320,9 @@ export function usePointer() {
   }
 
   /**
-   * Fin d'un glisser : la carte est déposée dans la zone sous le pointeur. Sur la table, à l'endroit lâché
-   * (face cachée si elle vient d'une pioche) ; dans la main, rangée parmi les autres cartes ; ailleurs, dans
-   * cette zone.
+   * Fin d'un glisser : la carte est déposée dans la zone sous le pointeur. Sur une carte de la table entourée
+   * d'orange, elle s'y attache ; sur la table, à l'endroit lâché (face cachée si elle vient d'une pioche) ; dans
+   * la main, rangée parmi les autres cartes ; ailleurs, dans cette zone.
    */
   function finishDrag(event) {
     ignoreNextClick = true
@@ -303,6 +331,11 @@ export function usePointer() {
     clearGhosts(finished)
     if (finished.pawnId) {
       dropPawn(finished, event)
+      return
+    }
+    if (finished.attachHostId) {
+      gameStore.attachCard(finished.card.id, finished.attachHostId)
+      ui.selectCard(finished.card.id)
       return
     }
     const zoneElement = zoneElementAt(event.clientX, event.clientY)

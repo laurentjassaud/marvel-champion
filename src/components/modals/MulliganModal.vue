@@ -75,7 +75,7 @@ function confirm() {
 </script>
 
 <template>
-  <BaseModal :title="step === 'mulligan' ? 'Mulligan' : `Mise en place${ofAlterEgo}`">
+  <BaseModal :title="step === 'mulligan' ? 'Mulligan' : `Mise en place${ofAlterEgo}`" without-zoom>
     <template v-if="step === 'mulligan'">
       <p>Votre main de départ : défaussez autant de cartes que vous voulez, puis repiochez jusqu'à votre taille de main ({{ targetHandSize }}). Les cartes défaussées vont dans votre défausse, elles ne retournent pas dans le paquet. Une seule fois par partie.</p>
       <p v-if="setupCardNote">{{ setupCardNote }}</p>

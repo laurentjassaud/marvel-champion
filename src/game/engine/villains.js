@@ -7,10 +7,11 @@ import { VILLAIN_STAGE_RULES, VILLAIN_HIT_POINTS_FROM_SCHEMES, heroRules } from 
 import {
   definitionOf, cardName, cardLabel, cardsInZone, identityCard, isAlterEgo, counterKindOf, plural, logMessage,
   randomIndex, moveToTop, shuffleZone, encounterPile, activeVillainCard, activeVillainName, sideSchemeOfSet,
-  scenarioRulesOf, scenarioDeckOf, mainSchemesInPlay
+  scenarioRulesOf, scenarioDeckOf, mainSchemesInPlay, attachmentBonus
 } from './state.js'
 import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot } from './layout.js'
 import { moveCard, entryTokensNote, setIdentityForm } from './moves.js'
+import { takeAttachments, carryAttachments } from './attachments.js'
 import { applyStartingThreat, dealEncounterCardToPlayer, dealEncounterCardsToPlayer, dealScenarioDeckCardsToPlayer, revealScenarioDeckCard } from './piles.js'
 
 /** Ordre des étapes : "I" < "II" < "III" (et "1A" < "2A"… pour les manigances). */
@@ -35,7 +36,7 @@ export function addDamage(game, card, amount, layout = DEFAULT_LAYOUT) {
   if (game.crew && isVillain) {
     const villain = card ?? activeVillainCard(game)
     if (!villain) return undefined
-    const hitPoints = definitionOf(villain).hitPoints
+    const hitPoints = crewVillainHitPoints(game, villain)
     const hitPointsBefore = hitPoints - villain.damage
     villain.damage = Math.max(0, villain.damage + amount)
     const hitPointsLeft = Math.max(0, hitPoints - villain.damage)
@@ -113,6 +114,20 @@ function heroRegenerates(game, identity) {
 }
 
 /**
+ * Ajoute (amount > 0) ou retire (amount < 0) des pions Accélération à la main (raccourcis OCTGN F4 / ⇧F4), comme
+ * ceux qu'apporte le paquet Rencontre épuisé : +1 menace par pion à chaque phase du méchant. Kang : tant que Le
+ * Maître du Temps attend, les pions sont posés sur lui.
+ */
+export function addAccelerationTokens(game, amount) {
+  const tokens = Math.max(0, game.accelerationTokens + amount)
+  if (tokens === game.accelerationTokens) return
+  game.accelerationTokens = tokens
+  const masterOfTime = masterOfTimeScheme(game)
+  if (masterOfTime) masterOfTime.tokens = tokens
+  logMessage(game, tokens ? `Pions Accélération : ${tokens} (+${tokens} menace par phase du méchant).` : 'Plus de pion Accélération.')
+}
+
+/**
  * Ajoute de la menace (amount > 0) ou en retire (contre, amount < 0), sur les manigances seulement. La
  * manigance principale utilise le compteur de menace ; une manigance annexe reçoit un jeton de menace.
  * Sans carte : la manigance principale. Quand la menace de la manigance principale atteint son seuil, elle
@@ -128,9 +143,17 @@ export function addThreat(game, card, amount) {
   const threatCounter = game.counters[2]
   threatCounter.value = Math.max(0, threatCounter.value + amount)
   logMessage(game, `Menace sur la manigance principale : ${threatCounter.value}.`)
-  const threshold = threatThreshold(game)
-  if (amount > 0 && threshold && threatCounter.value >= threshold) return mainSchemeCompleted(game)
-  return undefined
+  return amount > 0 ? checkMainSchemeCompleted(game) : undefined
+}
+
+/**
+ * La menace de la manigance principale a atteint son seuil (avec ce qu'y ajoutent ses cartes attachées) : elle est
+ * achevée (mainSchemeCompleted) ; rend ce que cela a donné, sinon undefined. Après de la menace ajoutée, ou un
+ * seuil abaissé (Sous Surveillance détachée).
+ */
+export function checkMainSchemeCompleted(game) {
+  const threshold = effectiveThreatThreshold(game)
+  return threshold && game.counters[2].value >= threshold ? mainSchemeCompleted(game) : undefined
 }
 
 /**
@@ -213,7 +236,9 @@ export function stepCounter(game, card, kind, amount, layout = DEFAULT_LAYOUT) {
   if (card.zone !== 'table' || !card.faceUp) return result
   const definition = definitionOf(card)
   let emptied = ''
-  if (kind === 'damage' && ['ally', 'minion'].includes(definition.type) && definition.hitPoints > 0 && card.damage >= definition.hitPoints) emptied = 'de PV'
+  // ses PV : ceux de sa carte, plus ceux que lui donnent ses cartes attachées (attachments.js)
+  const hitPoints = definition.hitPoints > 0 ? definition.hitPoints + attachmentBonus(game, card, 'hitPoints') : 0
+  if (kind === 'damage' && ['ally', 'minion'].includes(definition.type) && hitPoints > 0 && card.damage >= hitPoints) emptied = 'de PV'
   else if (kind === 'threat' && amount < 0 && definition.type === 'side_scheme' && !card.threat) emptied = 'de menace'
   else if (kind === 'tokens' && amount < 0 && USES_TYPES.includes(definition.type) && entryTokensOf(card) > 0 && !card.tokens) emptied = 'de jeton'
   if (!emptied) return result
@@ -221,9 +246,29 @@ export function stepCounter(game, card, kind, amount, layout = DEFAULT_LAYOUT) {
   return moveCard(game, card, 'discard', { layout }, true) ?? result
 }
 
-/** Seuil de menace de la manigance principale, lu dans le libellé de son compteur ("Menace /7" → 7) ; null s'il est inconnu. */
+/** Seuil de menace imprimé de la manigance principale, lu dans le libellé de son compteur ("Menace /7" → 7) ; null s'il est inconnu. */
 export function threatThreshold(game) {
   return Number((game.counters[2].label.match(/\/(\d+)/) || [])[1]) || null
+}
+
+/** Le seuil de menace que les cartes attachées à la manigance principale lui ajoutent (Sous Surveillance : 4), ou 0. */
+export function threatThresholdBonus(game) {
+  const mainScheme = threatCounterScheme(game)
+  return mainScheme ? attachmentBonus(game, mainScheme, 'threshold') : 0
+}
+
+/** Le seuil de menace de la manigance principale avec ses cartes attachées (7 + 4 = 11) ; null s'il est inconnu. */
+export function effectiveThreatThreshold(game) {
+  const threshold = threatThreshold(game)
+  return threshold && threshold + threatThresholdBonus(game)
+}
+
+/** Les PV que les cartes attachées donnent à l'identité (compteur 0) ou au méchant du compteur (1 ; le méchant actif des Démolisseurs) ; 0 pour la menace (2). */
+export function counterHitPointsBonus(game, index) {
+  if (index === 0) return identityCard(game) ? attachmentBonus(game, identityCard(game), 'hitPoints') : 0
+  if (index !== 1) return 0
+  const villain = game.crew ? activeVillainCard(game) : cardsInZone(game, 'table').find(card => definitionOf(card).type === 'villain')
+  return villain ? attachmentBonus(game, villain, 'hitPoints') : 0
 }
 
 /* ---------------------------------------------------------------------------------------------------- */
@@ -292,7 +337,7 @@ function mainSchemeCompleted(game) {
   if (!mainScheme) return undefined
   const nextStage = scenarioRulesOf(game).kang ? null : nextMainSchemeStage(game, mainScheme)
   const reachedThreat = game.counters[2].value
-  const threshold = threatThreshold(game)
+  const threshold = effectiveThreatThreshold(game)
   if (nextStage) return advanceMainScheme(game, mainScheme, nextStage, { reachedThreat, threshold })
   logMessage(game, `« ${cardName(mainScheme)} » est achevée (${reachedThreat}/${threshold}) : les joueurs perdent la partie.`, true)
   return { kind: 'schemeDefeat', fromCardId: mainScheme.id, reachedThreat, threshold }
@@ -306,14 +351,18 @@ const nextMainSchemeStage = (game, mainScheme) => cardsInZone(game, 'setAside')
 /**
  * Le stade achevé quitte la partie ; le stade suivant prend sa place, face A, avec ses propres valeurs :
  * le compteur de menace repart de sa menace de départ, avec son seuil (moveCard depuis « De côté ») ; la
- * menace en trop ne passe pas au stade suivant. Le journal rappelle son « Une fois révélée ».
+ * menace en trop ne passe pas au stade suivant. Le journal rappelle son « Une fois révélée ». Ses cartes
+ * attachées passent au stade suivant (Sous Surveillance garde son +4 au seuil).
  * Rend {kind: 'schemeAdvance', fromCardId, toCardId, reachedThreat, threshold}.
  */
 function advanceMainScheme(game, mainScheme, nextStage, { reachedThreat, threshold }) {
   const { x, y } = mainScheme // le stade suivant se pose à la même place
   logMessage(game, `« ${cardName(mainScheme)} » est achevée (${reachedThreat}/${threshold}) : le stade suivant la remplace.`, true)
+  const attachments = takeAttachments(game, mainScheme)
   moveCard(game, mainScheme, 'outOfGame', {}, true)
   moveCard(game, nextStage, 'table', { x, y }, true) // depuis « De côté » : nouveau compteur, « Nouvelle manigance » au journal
+  const carried = carryAttachments(game, attachments, nextStage)
+  if (carried) logMessage(game, `${carried}.`)
   return { kind: 'schemeAdvance', fromCardId: mainScheme.id, toCardId: nextStage.id, reachedThreat, threshold }
 }
 
@@ -364,11 +413,15 @@ export function defeatVillain(game, villain, layout = DEFAULT_LAYOUT) {
   const { x, y, side } = villain
   const statusNote = keptStatuses.length ? ', ses cartes d\'état passent à l\'étape suivante' : ''
   logMessage(game, `« ${cardName(villain)} » ${definition.stage} est vaincu${statusNote}.`, true)
+  // ses cartes attachées passent à l'étape suivante, avec les PV qu'elles donnent
+  const attachments = takeAttachments(game, villain)
   moveCard(game, villain, 'outOfGame', {}, true)
   nextStage.side = side
   moveCard(game, nextStage, 'table', { x, y }, true) // depuis « De côté » : nouveau compteur, « Nouvelle étape du méchant » au journal
   for (const statusId of keptStatuses) nextStage[statusId] = true
   game.counters[1].label = `${cardName(nextStage)} ${definitionOf(nextStage).stage}`
+  const carried = carryAttachments(game, attachments, nextStage, layout)
+  if (carried) logMessage(game, `${carried}.`, true)
   // ce qu'a fait son « Une fois révélé » (Casser et Emporter révélée…) est aussi montré dans la fenêtre
   const note = revealVillainStage(game, nextStage, layout) || undefined
   // ses PV : ceux de la carte, plus ceux que donne une manigance en jeu (Klaw « l'Immortel »)
@@ -437,12 +490,15 @@ function stunIdentity(game) {
 
 const TIE_ADVICE = ' (égalité : le premier joueur choisit, clic droit sur un autre méchant → Rendre actif)'
 
+/** PV d'un des Démolisseurs : ceux de sa carte, plus ceux que lui donnent ses cartes attachées (Provocations Agaçantes). */
+const crewVillainHitPoints = (game, villain) => definitionOf(villain).hitPoints + attachmentBonus(game, villain, 'hitPoints')
+
 /** Le compteur du méchant suit le méchant actif (ses dégâts restent sur sa carte). */
-function syncVillainCounterWithActive(game) {
+export function syncVillainCounterWithActive(game) {
   const villain = activeVillainCard(game)
   if (!villain) return
   const definition = definitionOf(villain)
-  Object.assign(game.counters[1], { label: `${definition.name} ${definition.stage}`, value: Math.max(0, definition.hitPoints - villain.damage) })
+  Object.assign(game.counters[1], { label: `${definition.name} ${definition.stage}`, value: Math.max(0, crewVillainHitPoints(game, villain) - villain.damage) })
 }
 
 /**

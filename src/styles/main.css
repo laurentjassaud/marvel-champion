@@ -289,6 +289,8 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 .card.sel { outline: 2px solid var(--yellow); outline-offset: 2px; }
 /* carte de la main tirée au hasard (après .sel : elle l'emporte quand les deux s'appliquent) */
 .card.rand { outline: 3px solid #ff3b2f; outline-offset: 2px; box-shadow: 0 0 0 5px rgb(255 59 47 / .25), 0 4px 4px rgb(0 0 0 / .25); }
+/* la carte de la table où s'attachera la carte qu'on glisse au-dessus (usePointer) : un contour orange */
+.card.attach-target { outline: 3px solid var(--enc); outline-offset: 2px; box-shadow: 0 0 0 6px rgb(240 138 60 / .3), 0 4px 4px rgb(0 0 0 / .25); }
 /* carte que la mise en place de l'identité vient de mettre en jeu (une fois distribuée) ou d'ajouter à la main
    (après le mulligan) : un filet bleu électrique et son halo, tenus 0,6 s, puis effacés en 0,6 s
    (ui.flashCards, CARD_FLASH_TIME dans ui.js) ; les deux ombres de la carte restent dessous */
@@ -559,6 +561,36 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; align-items: center; align-content: start; }
 .keys .lab { grid-column: 1 / -1; }
 .keys kbd { font-size: 14px; background: var(--bg); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+
+/* la case à cocher du site (« Ajouter ce deck à ma sélection », « Raccourcis OCTGN », formulaire « Rester informé ») :
+   un carré sombre, filet bleu, coins de 4 px, cerné de noir ; cochée, filet lavande sur fond violet, et la coche
+   lavande qui apparaît en grandissant. Son libellé (.check-label) la suit dans une ligne .check, que chaque
+   composant dispose */
+.checkbox {
+  appearance: none; -webkit-appearance: none; display: grid; place-content: center; flex: none;
+  width: 20px; height: 20px; margin: 0; cursor: pointer;
+  border: 1px solid #34426c; border-radius: 4px; background: rgb(13 16 37 / .5);
+  box-shadow: 0 0 0 2px rgb(0 0 0 / .25);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.checkbox::before {
+  content: ''; width: 12px; height: 12px; background: #c2c3fd;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+  transform: scale(0); transition: transform 160ms var(--ease-out);
+}
+.checkbox:checked { border-color: #c2c3fd; background: rgb(48 51 101 / .85); }
+.checkbox:checked::before { transform: none; }
+.checkbox:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  /* la case ou son libellé survolés : le filet passe au violet */
+  .checkbox:not(:checked):hover, .check:has(.check-label:hover) .checkbox:not(:checked) { border-color: #6567c6; }
+}
+@media (pointer: coarse) {
+  .checkbox { width: 24px; height: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .checkbox::before { transition: none; }
+}
 
 /* entrée des fenêtres et du menu : un fondu et un léger grossissement, depuis le centre pour une fenêtre,
    depuis le coin du pointeur pour le menu (sortie immédiate) */

@@ -9,10 +9,11 @@
 //                    deux rangées en vue, comme les autres étapes
 //   Mes decks        les decks sauvegardés (stores/decks.js), en vignettes du héros, comme les préconstruits ;
 //                    leur croix les retire
-//   Charger un deck  un lien MarvelCDB (deck publié, ou deck personnel si son auteur partage ses decks), ou le
-//                    lien d'une decklist MC4DB (héros de fans compris, par le relais du site : game/mc4db.js) ;
-//                    dessous, la case « Ajouter ce deck à ma sélection », cochée d'avance, le garde dans Mes
-//                    decks. Le chargement d'un fichier (.txt de MarvelCDB, .o8d d'OCTGN) n'est plus proposé : il
+//   Charger un deck  un lien MarvelCDB ou MC4DB (deck publié, ou deck personnel si son auteur partage ses decks ;
+//                    MC4DB : héros de fans compris, par le relais du site, game/mc4db.js) ;
+//                    pendant la lecture, un loader dit où elle en est (le deck, le héros, puis les cartes absentes
+//                    de la table, comptées sur une barre) ; dessous, la case « Ajouter ce deck à ma sélection »,
+//                    cochée d'avance, le garde dans Mes decks. Le chargement d'un fichier (.txt de MarvelCDB, .o8d d'OCTGN) n'est plus proposé : il
 //                    ne marchait pas (la lecture reste dans le moteur, engine/deckImport.js)
 // Un choix est rendu à la fenêtre (pick) : {hero, deck}, deck null pour un préconstruit. Les cases n'ont pas
 // de légende : `pointing` (de la fenêtre) montre leur nom au pied quand on les survole.
@@ -100,6 +101,19 @@ const isLoading = ref(false)
 const errorMessage = ref('')
 /** Le dernier deck chargé : "Mon deck (Spider-Man) : 40 cartes, dont 3 lues sur MarvelCDB…". */
 const loadedSummary = ref('')
+/**
+ * Où en est la lecture, pour le loader : null sans lecture ; sinon {site, step, done, total}, step valant 'deck'
+ * (le deck lui-même), 'hero' (une identité absente de la table) ou 'cards' (done cartes absentes lues sur total).
+ */
+const progress = ref(null)
+const progressText = computed(() => {
+  const step = progress.value?.step
+  if (step === 'cards') return 'Lecture des cartes absentes de la table…'
+  if (step === 'hero') return 'Lecture du héros…'
+  return progress.value ? `Lecture du deck sur ${progress.value.site}…` : ''
+})
+/** La part des cartes lues, de 0 à 1 ; null avant leur lecture (la barre va et vient). */
+const progressRatio = computed(() => (progress.value?.step === 'cards' ? progress.value.done / progress.value.total : null))
 
 /**
  * Un deck lu en ligne (MarvelCDB ou MC4DB) devient le choix du héros, gardé dans Mes decks si la case est
@@ -148,30 +162,33 @@ function takeDeck({ deckList, hero, unknownCount, missing, title, heroName: marv
   return true
 }
 
-// un deck par son lien : une decklist de MC4DB (game/mc4db.js, par le relais du site), sinon un deck MarvelCDB, par
-// son lien ou son numéro, lu dans l'API publique du site
+// un deck par son lien : un deck de MC4DB (decklist publiée ou deck privé partagé : game/mc4db.js, par le relais du
+// site), sinon un deck MarvelCDB, par son lien ou son numéro, lu dans l'API publique du site
 async function loadOnlineDeck() {
   const input = marvelCdbLink.value
   if (isLoading.value || !input.trim()) return
   isLoading.value = true
   errorMessage.value = ''
+  const mc4dbLink = parseMc4dbLink(input)
+  progress.value = { site: mc4dbLink ? 'MC4DB' : 'MarvelCDB', step: 'deck' }
+  const onProgress = update => { progress.value = { ...progress.value, ...update } }
   try {
-    const mc4dbId = parseMc4dbLink(input)
     let taken
-    if (mc4dbId) {
+    if (mc4dbLink) {
       // le relais de MC4DB est un script du site : la version artefact, sans serveur, ne l'a pas
       if (!HAS_MC4DB_RELAY) throw new Error('Les decks MC4DB ne se chargent pas dans cette version de l\'appli.')
-      taken = takeDeck(await fetchMc4dbDeck(input), `mc4db:decklist:${mc4dbId}`, 'Deck MC4DB')
+      taken = takeDeck(await fetchMc4dbDeck(input, undefined, onProgress), `mc4db:${mc4dbLink.kind}:${mc4dbLink.id}`, 'Deck MC4DB')
     } else {
       const link = parseMarvelCdbLink(input)
       const key = link ? `marvelcdb:${link.kind ?? 'numero'}:${link.id}` : 'marvelcdb'
-      taken = takeDeck(await fetchMarvelCdbDeck(input), key, 'Deck MarvelCDB')
+      taken = takeDeck(await fetchMarvelCdbDeck(input, undefined, onProgress), key, 'Deck MarvelCDB')
     }
     if (taken) marvelCdbLink.value = ''
   } catch (error) {
     errorMessage.value = error.message
   } finally {
     isLoading.value = false
+    progress.value = null
   }
 }
 </script>
@@ -229,18 +246,30 @@ async function loadOnlineDeck() {
           <div class="load-row">
             <form class="cdb" :aria-busy="isLoading" @submit.prevent="loadOnlineDeck">
               <input v-model="marvelCdbLink" class="input" type="text" inputmode="url" enterkeyhint="go" autocomplete="off"
-                autocapitalize="off" spellcheck="false" aria-label="Lien d'un deck MarvelCDB ou MC4DB" placeholder="Lien MarvelCDB ou MC4DB, ou numéro MarvelCDB">
+                autocapitalize="off" spellcheck="false" aria-label="Lien d'un deck MarvelCDB ou MC4DB" placeholder="Lien MarvelCDB ou MC4DB, ou numéro MarvelCDB"
+                :readonly="isLoading">
               <button type="submit" class="btn primary" :disabled="isLoading || !marvelCdbLink.trim()">{{ isLoading ? 'Chargement…' : 'Charger' }}</button>
             </form>
           </div>
-          <p class="note">Un deck MarvelCDB publié (ou personnel, si son auteur partage ses decks), ou une decklist MC4DB,
-            héros de fans compris ; les cartes absentes de la table sont lues en ligne (images françaises de cgbuilder,
+          <!-- le loader : l'étape (annoncée aux lecteurs d'écran), le compte des cartes lues et sa barre -->
+          <div v-if="progress" class="progress">
+            <span class="spinner" aria-hidden="true" />
+            <span class="progress-text" role="status">{{ progressText }}</span>
+            <span v-if="progressRatio !== null" class="progress-count" aria-hidden="true">{{ progress.done }} / {{ progress.total }}</span>
+            <span class="bar" :class="{ indeterminate: progressRatio === null }" role="progressbar" aria-label="Chargement du deck"
+              :aria-valuemin="progressRatio === null ? undefined : 0" :aria-valuemax="progressRatio === null ? undefined : progress.total"
+              :aria-valuenow="progressRatio === null ? undefined : progress.done">
+              <span class="bar-fill" :style="progressRatio === null ? null : { transform: `scaleX(${progressRatio})` }" />
+            </span>
+          </div>
+          <p class="note">Un deck MarvelCDB ou MC4DB publié (ou personnel, si son auteur partage ses decks), héros de fans
+            de MC4DB compris ; les cartes absentes de la table sont lues en ligne (images françaises de cgbuilder,
             ou anglaises à défaut).</p>
           <div class="check">
             <input id="keep-deck" v-model="keepDeck" class="checkbox" type="checkbox">
             <label for="keep-deck" class="check-label">Ajouter ce deck à ma sélection</label>
           </div>
-          <p v-if="loadedSummary" class="note loaded">{{ loadedSummary }}</p>
+          <p v-if="loadedSummary && !isLoading" class="note loaded">{{ loadedSummary }}</p>
           <p v-if="errorMessage" class="err" role="alert">{{ errorMessage }}</p>
         </div>
       </section>
@@ -328,35 +357,42 @@ async function loadOnlineDeck() {
 .input:focus-visible { outline: none; border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
 .loaded { color: #c2c3fd; }
 
-/* la case à cocher du site (formulaire « Rester informé ») : un carré sombre, filet bleu ; cochée, filet
-   lavande sur fond violet, la coche qui apparaît en grandissant */
+/* le loader : le rond qui tourne, l'étape, le compte, et dessous la barre (jaune, l'accent des fenêtres), qui va et
+   vient tant que le nombre de cartes à lire n'est pas connu. Il n'apparaît qu'après 150 ms : un deck lu d'un coup
+   ne le fait pas clignoter */
+.progress {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 10px;
+  animation: progress-in 200ms ease 150ms both;
+}
+@keyframes progress-in { from { opacity: 0; } }
+.spinner {
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid rgb(194 195 253 / .25); border-top-color: #c2c3fd;
+  animation: progress-spin 800ms linear infinite;
+}
+@keyframes progress-spin { to { transform: rotate(1turn); } }
+.progress-text, .progress-count { font-size: 13px; color: #c2c3fd; }
+.progress-count { font-variant-numeric: tabular-nums; }
+.bar { grid-column: 1 / -1; position: relative; height: 4px; border-radius: 2px; overflow: hidden; background: rgb(194 195 253 / .15); }
+.bar-fill {
+  position: absolute; inset: 0; background: var(--yellow);
+  transform-origin: left; transform: scaleX(0); transition: transform 250ms var(--ease-out);
+}
+.bar.indeterminate .bar-fill { right: auto; width: 30%; transform: none; transition: none; animation: progress-sweep 1.1s var(--ease-in-out) infinite; }
+@keyframes progress-sweep { from { translate: -100% 0; } to { translate: 334% 0; } }
+
+/* la case à cocher (sa ligne : la case, main.css .checkbox, et son libellé) */
 .check { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
-.checkbox {
-  appearance: none; -webkit-appearance: none; display: grid; place-content: center; flex: none;
-  width: 20px; height: 20px; margin: 0; cursor: pointer;
-  border: 1px solid #34426c; border-radius: 4px; background: rgb(13 16 37 / .5);
-  box-shadow: 0 0 0 2px rgb(0 0 0 / .25);
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-.checkbox::before {
-  content: ''; width: 12px; height: 12px; background: #c2c3fd;
-  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
-  transform: scale(0); transition: transform 160ms var(--ease-out);
-}
-.checkbox:checked { border-color: #c2c3fd; background: rgb(48 51 101 / .85); }
-.checkbox:checked::before { transform: none; }
-.checkbox:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
 .check-label { color: #c2c3fd; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) {
-  .checkbox:not(:checked):hover, .check:has(.check-label:hover) .checkbox:not(:checked) { border-color: #6567c6; }
-}
 @media (pointer: coarse) {
   .input { font-size: 16px; min-height: 44px; } /* sous 16 px, iOS zoome la page quand le champ prend le focus */
-  .checkbox { width: 24px; height: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .deck-track { transition: none; }
-  .checkbox::before { transition: none; }
+  /* le loader ne bouge presque plus : le rond tourne lentement, la barre attend sans aller et venir */
+  .spinner { animation-duration: 2400ms; }
+  .bar-fill { transition: none; }
+  .bar.indeterminate .bar-fill { width: 100%; opacity: .35; animation: none; }
 }
 </style>

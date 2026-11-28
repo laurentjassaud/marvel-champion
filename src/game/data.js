@@ -31,6 +31,7 @@ import ANT_MAN_CARDS from '../data/ant-man.json'
 import WASP_CARDS from '../data/guepe.json'
 import KRAVEN_CARDS from '../data/kraven.json'
 import CORE_SET_PRECON_DECKS from '../data/precons.json'
+import ATTACHMENT_RULES from '../data/attachments.json'
 
 /* ---------------------------------------------------------------------------------------------------- */
 /* Fiches des cartes : des clés courtes des fichiers JSON aux noms lisibles du code                      */
@@ -243,6 +244,12 @@ export const CARD_DEFINITIONS = PACKS.flatMap(pack => pack.cards.map(rawDefiniti
 
 /** Identifiant de carte (GUID OCTGN pour la boîte de base, "rrs-064" pour les autres) → fiche. */
 export const DEFINITION_BY_ID = Object.fromEntries(CARD_DEFINITIONS.map(definition => [definition.id, definition]))
+
+// Les cartes qui s'attachent (src/data/attachments.json, écrit par scripts/card-attachments.mjs à partir du texte
+// des cartes) : `attachTo`, la sorte de carte qui les reçoit, et `attachBonus` ({hitPoints, threshold}), ce
+// qu'elles donnent à la carte qui les porte (game/attachRules.js, engine/attachments.js). Les cartes lues sur
+// MarvelCDB ont la même règle, lue à l'import (marvelcdb.js).
+for (const [id, rule] of Object.entries(ATTACHMENT_RULES)) if (DEFINITION_BY_ID[id]) Object.assign(DEFINITION_BY_ID[id], rule)
 
 /**
  * Code MarvelCDB d'une carte de nos boîtes. La boîte de base garde les codes de MarvelCDB ("01043a") ; les

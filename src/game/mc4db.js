@@ -9,6 +9,8 @@
 // "mc4db-<code>", la source 'mc4db' (cgbuilder n'en a pas d'image : useAssets.js) et l'image anglaise de MC4DB,
 // qui n'a plus d'images françaises (son dossier FR ne renvoie que l'image « plus disponibles ») ; cette image
 // s'affiche par le relais (mc4dbDisplayUrl), qui la garde pour tous les joueurs.
+// Un deck se charge par le lien d'une decklist publiée, ou d'un deck privé : MC4DB ne donne ce dernier que si son
+// auteur partage ses decks (comme MarvelCDB), et répond sinon un refus, qu'il oppose aussi à un deck qui n'existe pas.
 
 import { MARVELCDB_ORIGIN, marvelCdbCards, readOnlineDeck } from './marvelcdb.js'
 
@@ -35,12 +37,16 @@ export const MC4DB_ORIGIN = { idPrefix: 'mc4db-', imageUrl: mc4dbImageUrl, sourc
 const MC4DB_OFFICIAL_ORIGIN = { ...MARVELCDB_ORIGIN, imageUrl: mc4dbImageUrl }
 
 /**
- * Le numéro d'une decklist de MC4DB, d'après son lien : ".../decklist/view/58", ".../decklists/58" ou
- * ".../decklist/58/…" → '58' ; null pour un autre lien (un numéro seul est un numéro MarvelCDB).
+ * Un deck de MC4DB, d'après son lien : {kind: 'decklist', id} pour une decklist publiée (".../decklist/view/58",
+ * ".../decklists/58" ou ".../decklist/58/…"), {kind: 'deck', id} pour un deck privé (".../deck/view/123" ou
+ * ".../deck/edit/123") ; null pour un autre lien (un numéro seul est un numéro MarvelCDB).
  */
 export function parseMc4dbLink(input) {
-  const match = /mc4db\.merlindumesnil\.net\/(?:decklist\/view|decklists?)\/(\d+)/i.exec(String(input ?? ''))
-  return match ? match[1] : null
+  const text = String(input ?? '')
+  const decklist = /mc4db\.merlindumesnil\.net\/(?:decklist\/view|decklists?)\/(\d+)/i.exec(text)
+  if (decklist) return { kind: 'decklist', id: decklist[1] }
+  const deck = /mc4db\.merlindumesnil\.net\/deck\/(?:view|edit)\/(\d+)/i.exec(text)
+  return deck ? { kind: 'deck', id: deck[1] } : null
 }
 
 /** Une demande au relais : {status, data} (data : le JSON, ou null ; status 0 si le relais ne répond pas). */
@@ -79,20 +85,23 @@ function mc4dbCards(fetchFunction) {
 }
 
 /**
- * Lit une decklist de MC4DB par son lien et reconnaît ses cartes (readOnlineDeck : {deckList, hero, unknownCount,
- * missing, title, heroName}). En cas d'échec, lance une Error dont le message, en français, est affiché tel quel
- * par l'écran Nouvelle partie.
+ * Lit un deck de MC4DB par son lien (decklist publiée, ou deck privé que son auteur partage) et reconnaît ses
+ * cartes (readOnlineDeck : {deckList, hero, unknownCount, missing, title, heroName}). En cas d'échec, lance une
+ * Error dont le message, en français, est affiché tel quel par l'écran Nouvelle partie.
  *   fetchFunction  la fonction d'appel réseau (les tests en donnent une fausse)
+ *   onProgress     suit la lecture des cartes (readOnlineDeck)
  */
-export async function fetchMc4dbDeck(input, fetchFunction = url => fetch(url)) {
-  const id = parseMc4dbLink(input)
-  if (!id) throw new Error('Collez le lien d\'une decklist MC4DB (…/decklist/view/58).')
-  const { status, data: apiDeck } = await askRelay(`decklist=${id}`, fetchFunction)
+export async function fetchMc4dbDeck(input, fetchFunction = url => fetch(url), onProgress) {
+  const link = parseMc4dbLink(input)
+  if (!link) throw new Error('Collez le lien d\'un deck MC4DB (…/decklist/view/58, ou …/deck/view/123 pour un deck privé).')
+  const { status, data: apiDeck } = await askRelay(`${link.kind}=${link.id}`, fetchFunction)
   if (!apiDeck?.slots) {
     if (globalThis.navigator?.onLine === false) throw new Error('Pas de connexion : MC4DB est injoignable.')
-    if (status === 404) throw new Error('Deck introuvable sur MC4DB : seules les decklists publiées se chargent.')
+    // MC4DB refuse un deck privé que son auteur ne partage pas, et de même un deck qui n'existe pas
+    if (status === 403) throw new Error('Deck privé ou introuvable sur MC4DB : un deck non publié ne se lit que si son auteur partage ses decks (réglage de son compte MC4DB).')
+    if (status === 404) throw new Error('Deck introuvable sur MC4DB : vérifiez le lien.')
     if (status === 429) throw new Error('Trop de demandes à MC4DB depuis votre connexion : réessayez dans un moment.')
     throw new Error('MC4DB ne répond pas pour l\'instant : réessayez plus tard.')
   }
-  return readOnlineDeck(apiDeck, mc4dbCards(fetchFunction))
+  return readOnlineDeck(apiDeck, mc4dbCards(fetchFunction), onProgress)
 }

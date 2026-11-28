@@ -1,7 +1,7 @@
 <?php
 /**
  * Test de bout en bout du relais MC4DB (public/api/mc4db.php) : vraie page, faux MC4DB (mc4db-fake.php). Vérifie
- * les cinq demandes et les adresses demandées à MC4DB, les images, le cache (une seule demande, puis plus rien ;
+ * les six demandes et les adresses demandées à MC4DB (le deck privé : partagé, refusé, jamais resservi), les images, le cache (une seule demande, puis plus rien ;
  * l'ancienne réponse quand MC4DB tombe), le ménagement de MC4DB (demandes espacées, « 429 » retenté une fois),
  * les refus (demande inconnue, valeurs piégées, méthode), les erreurs de MC4DB et la limite par connexion. Ne
  * contacte jamais le vrai MC4DB, ne touche pas à ta base.
@@ -53,6 +53,8 @@ function fake_routes(array $routes): void
 }
 
 const DECK_58 = '{"id":58,"name":"Mystique","hero_code":"70301a","slots":{"70302":1,"01088":1}}';
+const DECK_123 = '{"id":123,"name":"Mon deck","hero_code":"70301a","slots":{"70302":2},"user_id":9}';
+const DENIED = '{"error":"Access denied to this object."}';
 const CARD = '{"code":"70302","name":"Métamorphose","pack_code":"mystique_by_merlin"}';
 const PACK = '[{"code":"70301a","name":"Mystique"},{"code":"70310","name":"Obligation"}]';
 const DECKS = '{"ok":true,"data":[{"id":321,"name":"Venompool Deck"}],"meta":{"total_items":1}}';
@@ -61,6 +63,9 @@ define('WEBP', 'RIFF' . pack('V', 24) . 'WEBPVP8 ' . random_bytes(16));
 $image = fn (string $bytes, string $type = 'image/webp') => ['status' => 200, 'base64' => base64_encode($bytes), 'type' => $type];
 fake_routes([
     '/api/public/decklist/58.json' => [200, DECK_58],
+    // un deck privé : partagé par son auteur, ou non (MC4DB répond 403, même pour un deck qui n'existe pas)
+    '/api/public/deck/123.json' => [200, DECK_123],
+    '/api/public/deck/124.json' => [403, DENIED],
     '/api/public/card/70302.json?locale=fr' => [200, CARD],
     '/api/public/cards/mystique_by_merlin.json?locale=fr' => [200, PACK],
     '/api/public/decks?page=1&limit=100&author=M%C3%A9rlin+D' => [200, DECKS],
@@ -147,7 +152,7 @@ function reset_rate(): void
     (new PDO("sqlite:$tmp/private/data/signups.sqlite"))->exec('DELETE FROM rate_hits');
 }
 
-// ── Les cinq demandes ───────────────────────────────────────────────────────
+// ── Les six demandes ────────────────────────────────────────────────────────
 
 echo "Demandes\n";
 
@@ -159,6 +164,11 @@ check('… en JSON, sans autorisation pour d\'autres sites', str_starts_with($h[
 
 [$s, $b, $h] = relay('decklist=58');
 check('la même decklist → servie par le cache, MC4DB n\'est pas redemandé', $s === 200 && $b === DECK_58 && ($h['x-cache'] ?? '') === 'HIT' && count(requests()) === 1, ($h['x-cache'] ?? '') . ' ' . count(requests()));
+
+[$s, $b, $h] = relay('deck=123');
+check('deck privé partagé → 200, lu à /api/public/deck/123.json, gardé 1 min', $s === 200 && $b === DECK_123 && last_request()[0] === '/api/public/deck/123.json' && ($h['cache-control'] ?? '') === 'public, max-age=60', "statut $s " . ($h['cache-control'] ?? '') . ' ' . json_encode(last_request()));
+[$s, $b, $h] = relay('deck=124');
+check('deck privé non partagé (ou inexistant) → 403 « Accès refusé », rien de gardé', $s === 403 && message($b) === 'Accès refusé par MC4DB.' && ($h['cache-control'] ?? '') === 'no-store', "statut $s $b");
 
 [$s, $b, $h] = relay('card=70302');
 check('carte → en français (locale=fr), gardée un jour', $s === 200 && $b === CARD && last_request()[0] === '/api/public/card/70302.json?locale=fr' && ($h['cache-control'] ?? '') === 'public, max-age=86400', json_encode(last_request()));
@@ -216,6 +226,8 @@ $refused = [
     'image=' . rawurlencode('mystique_by_merlin/../../x') => 'image qui remonte les dossiers',
     'image=' . rawurlencode('Mystique/70302') => 'image avec une majuscule',
     'decklist[]=58' => 'decklist en tableau',
+    'deck=abc' => 'deck non numérique',
+    'deck=' . rawurlencode('1/../../user/1') => 'deck « 1/../../user/1 »',
 ];
 foreach ($refused as $query => $label) {
     [$s, $b, $h] = relay($query);
@@ -248,6 +260,18 @@ check('cache périmé et MC4DB en panne → l\'ancienne réponse (X-Cache STALE)
 fake_routes(['/api/public/decklist/58.json' => [200, str_replace('Mystique', 'Mystique v2', DECK_58)]]);
 [$s, $b, $h] = relay('decklist=58');
 check('MC4DB revenu → la réponse est rafraîchie', $s === 200 && str_contains($b, 'Mystique v2') && ($h['x-cache'] ?? '') === 'MISS', $b);
+
+// un deck privé gardé, et MC4DB qui tombe : jamais resservi, son auteur a pu cesser de le partager
+$deckCache = "$tmp/private/data/mc4db-cache/" . sha1("$site/api/public/deck/123.json") . '.cache';
+check('… (le deck privé 123 est bien gardé)', is_file($deckCache));
+touch($deckCache, time() - 3600);
+fake_routes(['/api/public/deck/123.json' => [500, '{"error":"boom"}']]);
+[$s, $b, $h] = relay('deck=123');
+check('deck privé gardé et MC4DB en panne → 502, pas l\'ancienne réponse', $s === 502 && $b !== DECK_123 && !isset($h['x-cache']), "statut $s " . ($h['x-cache'] ?? ''));
+// son auteur cesse de le partager : 403, et la copie gardée est effacée
+fake_routes(['/api/public/deck/123.json' => [403, DENIED]]);
+[$s, $b] = relay('deck=123');
+check('deck qui n\'est plus partagé → 403, et sa copie gardée est effacée', $s === 403 && !is_file($deckCache), "statut $s $b");
 
 write_config(['mc4db' => ['site' => 'http://127.0.0.1:18996']]);
 [$s, $b] = relay('card=11111');

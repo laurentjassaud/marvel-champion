@@ -7,6 +7,8 @@ import {
 } from './data.js'
 import { HERO_RULES, IMPORTED_HERO_RULES, SCENARIO_RULES, SHADOW_OF_THE_PAST_ID } from './rules.js'
 import { migrateSavedGame, SAVED_GAME_VERSION } from './savedGame.js'
+import { attachRuleOf, ATTACH_TARGETS } from './attachRules.js'
+import ATTACHMENTS from '../data/attachments.json'
 
 const L = { width: 1100, height: 580, cardWidth: 80 }
 
@@ -491,6 +493,23 @@ describe('paquets', () => {
     expect(logTexts(u).at(-1)).toBe('Plus aucune carte Rencontre.')
     expect(E.shuffleDiscardIntoDeck(u, 'encounterDiscard', L)).toBe(0)
     expect(u.accelerationTokens).toBe(0)
+  })
+
+  it('pions Accélération à la main (raccourcis OCTGN F4 et ⇧F4) : jamais moins de 0, écrits au journal', () => {
+    const s = game()
+    E.addAccelerationTokens(s, 1)
+    E.addAccelerationTokens(s, 1)
+    expect(s.accelerationTokens).toBe(2)
+    expect(logTexts(s).at(-1)).toBe('Pions Accélération : 2 (+2 menace par phase du méchant).')
+    E.addAccelerationTokens(s, -1)
+    E.addAccelerationTokens(s, -1)
+    expect(s.accelerationTokens).toBe(0)
+    expect(logTexts(s).at(-1)).toBe('Plus de pion Accélération.')
+    // déjà à 0 : rien ne change, rien n'est écrit
+    const entries = s.log.length
+    E.addAccelerationTokens(s, -1)
+    expect(s.accelerationTokens).toBe(0)
+    expect(s.log).toHaveLength(entries)
   })
 
   it('fin de la phase du héros, paquet vide : la main n\'est pas complétée, les cartes manquantes sont annoncées', () => {
@@ -2645,5 +2664,147 @@ describe('L\'Ombre du Passé : mettre en jeu la Némésis', () => {
     expect(nemesisCards(widow, 'black_widow').filter(c => c.zone === 'encounterDeck').map(E.cardName).sort()).toEqual(['Mercenaire d\'Hydra', 'Mercenaire d\'Hydra', 'Tir Mortel'])
     const kamala = game({ hero: 'ms_marvel', deckList: PRECON_DECKS.ms_marvel })
     expect(E.cardName(E.putNemesisIntoPlay(kamala, L).minion)).toBe('Thomas Edison') // pas son Robot Géant
+  })
+})
+
+describe('cartes attachées', () => {
+  // une carte de n'importe quelle boîte, ajoutée à la partie, face visible (dans la main, sauf autre zone)
+  const addCard = (s, name, zone = 'hand') => {
+    const definition = CARD_DEFINITIONS.find(d => d.name === name)
+    const owner = definition.faction === 'encounter' ? 'encounter' : 'player'
+    const card = { id: `test-${s.cards.length}`, definitionId: definition.id, owner, zone, side: 0, faceUp: true, exhausted: false, x: 0, y: 0, zIndex: 0, damage: 0, threat: 0, tokens: 0 }
+    s.cards.push(card)
+    return card
+  }
+  const tableCardOfType = (s, type) => E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === type)
+
+  it('les règles : à quoi chaque carte s\'attache, ce qu\'elle donne (attachments.json, lu dans le texte anglais)', () => {
+    for (const [id, rule] of Object.entries(ATTACHMENTS)) {
+      expect(DEFINITION_BY_ID[id], id).toBeTruthy()
+      expect(ATTACH_TARGETS, id).toContain(rule.attachTo)
+    }
+    expect(CARD_DEFINITIONS.find(d => d.name === 'Sous Surveillance')).toMatchObject({ attachTo: 'main_scheme', attachBonus: { threshold: 4 } })
+    expect(CARD_DEFINITIONS.find(d => d.name === 'Pris dans la Toile').attachTo).toBe('enemy')
+    expect(CARD_DEFINITIONS.find(d => d.name === 'Costume Renforcé')).toMatchObject({ attachTo: 'ally', attachBonus: { hitPoints: 2 } })
+    expect(attachRuleOf('attachment', 'Attach to the minion with the highest printed hit points. Attached minion gets +3 hit points.'))
+      .toEqual({ attachTo: 'minion', attachBonus: { hitPoints: 3 } })
+    expect(attachRuleOf('attachment', '<b>Forced Response</b>: After the villain attacks, deal 1 damage to you.')).toEqual({ attachTo: 'villain' })
+    expect(attachRuleOf('upgrade', 'Choose to exhaust your identity or attach this card to your identity.')).toEqual({ attachTo: 'identity' })
+    expect(attachRuleOf('attachment', 'Attach to Crossfire.')).toEqual({ attachTo: 'enemy' })
+    expect(attachRuleOf('upgrade', 'Hero Action: draw 1 card.')).toBeNull()
+    expect(attachRuleOf('event', 'Attach to the villain.')).toBeNull()
+  })
+
+  it('lâchée sur sa cible, elle glisse dessous, décalée vers la gauche et le bas, et la suit', () => {
+    const s = game()
+    const rhino = tableCardOfType(s, 'villain')
+    const webbed = addCard(s, 'Pris dans la Toile')
+    expect(E.canAttach(s, webbed, rhino)).toBe(true)
+    expect(E.canAttach(s, webbed, tableCardOfType(s, 'main_scheme'))).toBe(false) // un ennemi seulement
+    E.attachCard(s, webbed, rhino, L)
+    expect(webbed).toMatchObject({ zone: 'table', attachedToId: rhino.id })
+    expect(webbed.x).toBeCloseTo(Math.max(0, rhino.x - 80 * 0.14))
+    expect(webbed.y).toBeCloseTo(rhino.y + 80 * 0.13)
+    expect(webbed.zIndex).toBeLessThan(rhino.zIndex)
+    expect(logTexts(s).at(-1)).toContain('attachée à « Rhino »')
+    // la cible bouge : la carte attachée la suit, juste dessous
+    E.moveCard(s, rhino, 'table', { x: 300, y: 120, layout: L }, true)
+    expect(webbed.x).toBeCloseTo(300 - 80 * 0.14)
+    expect(webbed.y).toBeCloseTo(120 + 80 * 0.13)
+    expect(webbed.zIndex).toBeLessThan(rhino.zIndex)
+    // une deuxième s'étage un cran plus loin, plus bas dans l'empilement
+    const charge = addCard(s, 'Charge', 'encounterDiscard')
+    E.attachCard(s, charge, rhino, L)
+    expect(E.attachmentsOf(s, rhino)).toEqual([webbed, charge])
+    expect(charge.x).toBeCloseTo(300 - 2 * 80 * 0.14)
+    expect(charge.zIndex).toBeLessThan(webbed.zIndex)
+  })
+
+  it('une carte face cachée (le dessus d\'une pioche) ne s\'attache pas', () => {
+    const s = game()
+    const hidden = E.cardsInZone(s, 'encounterDeck').find(c => E.definitionOf(c).attachTo)
+    expect(hidden).toBeTruthy()
+    expect(E.canAttach(s, hidden, tableCardOfType(s, 'villain'))).toBe(false)
+  })
+
+  it('« Détacher », glissée ailleurs, ou défaussée avec sa cible qui quitte le jeu', () => {
+    const s = game()
+    const rhino = tableCardOfType(s, 'villain')
+    const webbed = addCard(s, 'Pris dans la Toile')
+    E.attachCard(s, webbed, rhino, L)
+    E.detachCard(s, webbed, L)
+    expect(webbed.attachedToId).toBeUndefined()
+    expect(webbed.zone).toBe('table')
+    expect(webbed.x).toBeGreaterThan(rhino.x)
+    expect(webbed.zIndex).toBeGreaterThan(rhino.zIndex)
+    expect(logTexts(s).at(-1)).toBe('« Pris dans la Toile » détachée de « Rhino ».')
+    // glissée ailleurs sur la table : détachée
+    E.attachCard(s, webbed, rhino, L)
+    E.moveCard(s, webbed, 'table', { x: 500, y: 300, layout: L })
+    expect(webbed.attachedToId).toBeUndefined()
+    // un sbire qui quitte le jeu emmène ses cartes attachées dans leur défausse
+    const minion = onTable(s, 'minion')
+    E.attachCard(s, webbed, minion, L)
+    E.moveCard(s, minion, 'discard', { layout: L })
+    expect(webbed.zone).toBe('playerDiscard')
+    expect(logTexts(s).at(-1)).toContain('« Pris dans la Toile » : défaussée avec')
+  })
+
+  it('le méchant vaincu : ses cartes attachées passent à l\'étape suivante', () => {
+    const s = game()
+    const webbed = addCard(s, 'Pris dans la Toile')
+    E.attachCard(s, webbed, tableCardOfType(s, 'villain'), L)
+    const result = E.addDamage(s, null, 14, L)
+    expect(result.kind).toBe('stage')
+    expect(webbed).toMatchObject({ zone: 'table', attachedToId: result.toCardId })
+    expect(logTexts(s)).toContain('« Pris dans la Toile » : attachée à « Rhino ».')
+  })
+
+  it('Sous Surveillance : +4 au seuil de la manigance principale', () => {
+    const s = game()
+    const surveillance = addCard(s, 'Sous Surveillance')
+    expect(E.canAttach(s, surveillance, tableCardOfType(s, 'villain'))).toBe(false)
+    E.attachCard(s, surveillance, tableCardOfType(s, 'main_scheme'), L)
+    expect([E.threatThreshold(s), E.threatThresholdBonus(s), E.effectiveThreatThreshold(s)]).toEqual([7, 4, 11])
+    expect(E.addThreat(s, null, 10 - s.counters[2].value)).toBeUndefined() // 10 : pas encore achevée
+    expect(E.addThreat(s, null, 1).kind).toBe('schemeDefeat') // 11 : achevée (L'Effraction ! est le dernier stade)
+  })
+
+  it('Sous Surveillance détachée : le seuil redescend, et la manigance peut être achevée aussitôt', () => {
+    const s = game()
+    const surveillance = addCard(s, 'Sous Surveillance')
+    E.attachCard(s, surveillance, tableCardOfType(s, 'main_scheme'), L)
+    s.counters[2].value = 8
+    expect(E.detachCard(s, surveillance, L).kind).toBe('schemeDefeat')
+  })
+
+  it('la manigance principale achevée : Sous Surveillance passe au stade suivant', () => {
+    const s = game({ scenario: 'klaw', modulars: ['masters_of_evil'] })
+    const surveillance = addCard(s, 'Sous Surveillance')
+    E.attachCard(s, surveillance, tableCardOfType(s, 'main_scheme'), L)
+    const result = E.addThreat(s, null, E.effectiveThreatThreshold(s) - s.counters[2].value)
+    expect(result.kind).toBe('schemeAdvance')
+    expect(surveillance.attachedToId).toBe(result.toCardId)
+    expect(E.threatThresholdBonus(s)).toBe(4)
+  })
+
+  it('PV en plus : un sbire n\'est vaincu qu\'avec eux ; le compteur du méchant les gagne, puis les perd', () => {
+    const s = game()
+    const minion = onTable(s, 'minion')
+    const hitPoints = E.definitionOf(minion).hitPoints
+    const enhanced = addCard(s, 'Génétiquement Amélioré', 'encounterDiscard')
+    E.attachCard(s, enhanced, minion, L)
+    E.stepCounter(s, minion, 'damage', hitPoints, L)
+    expect(minion.zone).toBe('table')
+    E.stepCounter(s, minion, 'damage', 3, L)
+    expect(minion.zone).toBe('encounterDiscard')
+    expect(enhanced.zone).toBe('encounterDiscard')
+    const rhino = tableCardOfType(s, 'villain')
+    const armor = addCard(s, 'Armure MK IV du Scarabée', 'encounterDiscard')
+    const before = s.counters[1].value
+    E.attachCard(s, armor, rhino, L)
+    expect([s.counters[1].value, E.counterHitPointsBonus(s, 1)]).toEqual([before + 4, 4])
+    E.moveCard(s, armor, 'discard', { layout: L })
+    expect([s.counters[1].value, E.counterHitPointsBonus(s, 1)]).toEqual([before, 0])
   })
 })

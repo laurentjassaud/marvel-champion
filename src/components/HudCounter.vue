@@ -25,6 +25,11 @@ const props = defineProps({
 
 const gameStore = useGameStore()
 const counter = computed(() => gameStore.game?.counters[props.index] ?? null)
+/**
+ * Ce que les cartes attachées ajoutent (engine/attachments.js), montré après la valeur sous la forme (+x) : le seuil
+ * de la manigance principale (« 0/7 (+4) », Sous Surveillance), les PV du méchant ou du héros (déjà dans la valeur).
+ */
+const bonus = computed(() => gameStore.counterBonus(props.index))
 
 /** Le seuil à la fin d'un nom : « /7 ». */
 const LIMIT_PATTERN = /\s*(\/\s*\d+)\s*$/
@@ -68,7 +73,7 @@ watch(() => counter.value?.value, (value, previousValue) => {
       <span v-else class="label">{{ shownLabel }}</span>
     </span>
     <div class="value-row">
-      <output ref="valueElement" class="value" :for="renamable ? `counter-${index}` : undefined">{{ counter.value }}<small v-if="limit" class="limit">{{ limit }}</small><small v-if="unit">{{ unit }}</small></output>
+      <output ref="valueElement" class="value" :for="renamable ? `counter-${index}` : undefined"><span class="number">{{ counter.value }}</span><small v-if="limit" class="limit">{{ limit }}</small><small v-if="unit">{{ unit }}</small><small v-if="bonus" class="bonus" :title="index === 2 ? 'Seuil de menace ajouté par une carte attachée' : 'PV ajoutés par une carte attachée'">(+{{ bonus }})</small></output>
       <span class="steps">
         <button type="button" class="slant step" :aria-label="`${counter.label} : retirer 1`" @click="gameStore.changeCounter(index, -1)">−</button>
         <button type="button" class="slant step" :aria-label="`${counter.label} : ajouter 1`" @click="gameStore.changeCounter(index, 1)">+</button>
@@ -113,8 +118,14 @@ input:focus-visible { outline: none; border-bottom-color: var(--yellow); }
   display: inline-block; font: italic 900 var(--value-size)/.95 var(--font-display); letter-spacing: -.02em;
   text-transform: uppercase; text-shadow: var(--shadow); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+/* le nombre garde la place de deux chiffres, aligné à droite : passé de 10 à 9, il ne fait bouger ni ce qui le
+   suit (« PV », « /7 ») ni les boutons − et + (chiffres de même largeur : tabular-nums). Deux chiffres de Barlow
+   Condensed italique noir font 1,008 em (mesuré) ; l'unité ch, calculée sur une autre graisse, n'y suffit pas */
+.value .number { display: inline-block; min-width: 1.02em; text-align: right; }
 .value small { font-size: inherit; margin-left: .2em; }
 .value .limit { margin-left: .06em; font-size: .62em; color: var(--muted); text-shadow: none; }
+/* ce qu'ajoutent les cartes attachées : (+4), en orange comme le contour d'une carte où l'on attache */
+.value .bonus { margin-left: .14em; font-size: .5em; color: var(--enc); text-shadow: none; }
 .steps { display: flex; }
 .step { --h: 38px; --lip-h: 5px; padding-inline: 26px; font-size: 26px; }
 .step + .step { margin-left: -15px; }

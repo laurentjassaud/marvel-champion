@@ -2,14 +2,17 @@
 /**
  * Relais vers MC4DB (mc4db.merlindumesnil.net), utilisé par public/api/mc4db.php : l'appli ne peut pas lire son
  * API depuis gameboxheroes.fr (MC4DB n'envoie pas d'en-tête Access-Control-Allow-Origin), un serveur, lui, le
- * peut. Cinq demandes seulement, aux paramètres vérifiés (route) :
+ * peut. Six demandes seulement, aux paramètres vérifiés (route) :
  *   decklist  une decklist publiée                → /api/public/decklist/<n>.json
+ *   deck      un deck privé, que MC4DB ne donne   → /api/public/deck/<n>.json
+ *             que si son auteur partage ses decks (sinon 403, même pour un deck qui n'existe pas)
  *   card      une carte, en français              → /api/public/card/<code>.json?locale=fr
  *   pack      les cartes d'une boîte, en français → /api/public/cards/<boîte>.json?locale=fr (obligation, Némésis)
  *   author    les decks publics d'un joueur       → /api/public/decks?author=<pseudo>
  *   image     l'image (anglaise) d'une carte      → /bundles/cards/EN/<boîte>/<code>.webp
  * Jamais une adresse libre (le serveur servirait à d'autres pour attaquer des sites), jamais les pages de comptes
- * de MC4DB (elles renvoient l'e-mail des inscrits).
+ * de MC4DB (elles renvoient l'e-mail des inscrits). Un deck privé n'est gardé qu'une minute, et jamais resservi
+ * quand MC4DB ne répond pas ou le refuse : son auteur a pu cesser de le partager.
  *
  * Ménager MC4DB, qui refuse les rafales (« 429 Too Many Requests ») : les réponses sont gardées en cache dans le
  * dossier de la base (data/mc4db-cache), une carte un jour, une image un mois, pour tous les joueurs à la fois ;
@@ -43,7 +46,8 @@ const RETRY_WAIT = 2;
 const USER_AGENT = 'MarvelChampionsTable (gameboxheroes.fr)';
 
 /**
- * Les demandes acceptées : paramètre → [motif de sa valeur, chemin sur MC4DB, durée du cache en secondes, genre].
+ * Les demandes acceptées : paramètre → [motif de sa valeur, chemin sur MC4DB, durée du cache en secondes, genre,
+ * et false si la dernière réponse gardée ne doit jamais resservir quand MC4DB ne répond pas : un deck privé].
  * Codes de cartes : officiels (« 26002 », « 01001a ») ou de fans (« 206201a », « 70302 ») ; boîtes : leur code
  * (« mystique_by_merlin »).
  */
@@ -51,6 +55,7 @@ function routes(): array
 {
     return [
         'decklist' => ['/^\d{1,9}$/', fn (string $v) => "/api/public/decklist/$v.json", 300, 'json'],
+        'deck' => ['/^\d{1,9}$/', fn (string $v) => "/api/public/deck/$v.json", 60, 'json', false],
         'card' => ['/^\d{5,8}[a-z]?$/', fn (string $v) => "/api/public/card/$v.json?locale=fr", 86400, 'json'],
         'pack' => ['/^[a-z0-9_]{1,60}$/', fn (string $v) => "/api/public/cards/$v.json?locale=fr", 86400, 'json'],
         'author' => ['/^[\p{L}\p{N}_.\- ]{1,40}$/u', fn (string $v) => '/api/public/decks?' . http_build_query(['page' => 1, 'limit' => 100, 'author' => $v]), 600, 'json'],
@@ -60,17 +65,21 @@ function routes(): array
 
 /**
  * La demande, d'après les paramètres de l'adresse : ['path' => chemin sur MC4DB, 'ttl' => durée du cache,
- * 'kind' => 'json' ou 'image'], ou null si elle n'est pas l'une des cinq, ou si sa valeur n'a pas la forme attendue.
+ * 'kind' => 'json' ou 'image', 'stale' => la dernière réponse gardée peut resservir], ou null si elle n'est pas
+ * l'une des six, ou si sa valeur n'a pas la forme attendue.
  * @param array<string, mixed> $query
  */
 function route(array $query): ?array
 {
-    foreach (routes() as $name => [$pattern, $path, $ttl, $kind]) {
+    foreach (routes() as $name => $route) {
+        [$pattern, $path, $ttl, $kind] = $route;
         $value = $query[$name] ?? null;
         if ($value === null) {
             continue;
         }
-        return is_string($value) && preg_match($pattern, $value) ? ['path' => $path($value), 'ttl' => $ttl, 'kind' => $kind] : null;
+        return is_string($value) && preg_match($pattern, $value)
+            ? ['path' => $path($value), 'ttl' => $ttl, 'kind' => $kind, 'stale' => $route[4] ?? true]
+            : null;
     }
     return null;
 }

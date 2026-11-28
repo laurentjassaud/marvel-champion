@@ -9,16 +9,17 @@
 import { parseMarvelCdbDeck } from './engine.js'
 import { CARD_DEFINITIONS, DEFINITION_BY_CODE, addImportedDefinitions } from './data.js'
 import { heroPileCodes, unavailableHeroOf, heroRules } from './rules.js'
+import { attachRuleOf } from './attachRules.js'
 
 const SITE_URL = 'https://fr.marvelcdb.com'
 const API_URL = `${SITE_URL}/api/public`
 /**
  * Version des fiches que marvelCdbDefinition écrit (champ `revision`) : on l'augmente quand une fiche gagne une
- * information (2 : le verso des cartes recto verso sous un seul code, Intangible / Dense). Une fiche plus
- * ancienne, gardée avec un deck ou une partie, est relue sur l'API au prochain import du deck, et remplacée
- * (addImportedDefinitions, data.js). Sans `revision` : la version 1.
+ * information (2 : le verso des cartes recto verso sous un seul code, Intangible / Dense ; 4 : la règle des cartes
+ * qui s'attachent, attachTo et attachBonus). Une fiche plus ancienne, gardée avec un deck ou une partie, est relue
+ * sur l'API au prochain import du deck, et remplacée (addImportedDefinitions, data.js). Sans `revision` : la version 1.
  */
-export const IMPORT_REVISION = 3
+export const IMPORT_REVISION = 4
 
 /** La table connaît cette carte, à jour : une carte de ses boîtes, ou lue sur MarvelCDB par cette version de l'import. */
 function isKnownCode(code) {
@@ -112,6 +113,8 @@ export function marvelCdbDefinition(apiCard, origin = MARVELCDB_ORIGIN) {
   const englishToughness = /(^|[\s.>])Toughness(?=[\s.,<[]|$)/.test(apiCard.real_text ?? '')
   if (frenchToughness || englishToughness) definition.toughness = true
   Object.assign(definition, entryTokensFromCardText(apiCard))
+  // une carte qui s'attache : à quoi, et ce qu'elle donne à sa cible (attachRules.js, engine/attachments.js)
+  Object.assign(definition, attachRuleOf(type, apiCard.real_text) ?? {})
   const backCard = apiCard.linked_card
   if (backCard) {
     Object.assign(definition, {
@@ -204,8 +207,11 @@ export function marvelCdbCards(fetchFunction = url => fetch(url)) {
  * sont demandées une à une (`cards.cardOf(code)` : {apiCard, origin} ou null) ; pour un héros absent, sa boîte
  * donne aussi son obligation et son set Némésis (`cards.packCardsOf(boîte, origin)`). Elles rejoignent les
  * fiches de la table (addImportedDefinitions) ; newGame garde avec la partie celles qu'elle utilise.
+ * `onProgress` suit la lecture, pour l'écran qui l'attend : {step: 'hero'} quand l'identité est absente de la table
+ * et se lit en ligne, puis {step: 'cards', done, total} au départ de la lecture des autres cartes absentes et à
+ * chacune de lue (rien s'il n'y en a pas).
  */
-export async function readOnlineDeck(apiDeck, cards) {
+export async function readOnlineDeck(apiDeck, cards, onProgress = () => {}) {
   // un héros que la table refuse pour l'instant (rules.js UNAVAILABLE_HEROES) : rien n'est lu
   const refusedHero = unavailableHeroOf({ code: apiDeck.hero_code })
   if (refusedHero) throw new Error(`${refusedHero.name} : héros non disponible sur cette plateforme.`)
@@ -216,6 +222,7 @@ export async function readOnlineDeck(apiDeck, cards) {
   // et les cartes de ses piles qui ne sont pas dans le deck (rules.js heroPiles : les Pris Dans la Glace
   // d'Iceberg, les decks Climat de Tornade, Travaux et Dons d'Hercule, Sens de Daredevil)
   if (apiDeck.hero_code && !isKnownCode(apiDeck.hero_code)) {
+    onProgress({ step: 'hero' })
     const hero = await cards.cardOf(apiDeck.hero_code)
     if (hero?.apiCard.type_code === 'hero') {
       const { apiCard: heroCard, origin } = hero
@@ -239,7 +246,7 @@ export async function readOnlineDeck(apiDeck, cards) {
   // les autres cartes absentes de la table ; une réimpression est la carte qu'elle reproduit (la nôtre,
   // sinon la première impression, qui a l'image)
   const unknownCodes = Object.keys(apiDeck.slots).filter(code => !isKnownCode(code) && !definitionsByCode.has(code))
-  await Promise.all(unknownCodes.map(async code => {
+  const readUnknownCard = async code => {
     const found = await cards.cardOf(code)
     if (!found) return
     const { apiCard, origin } = found
@@ -254,6 +261,13 @@ export async function readOnlineDeck(apiDeck, cards) {
     definitionsByCode.set(originalCode, original
       ? marvelCdbDefinition(original.apiCard, original.origin)
       : marvelCdbDefinition({ ...apiCard, code: originalCode }, origin))
+  }
+  const total = unknownCodes.length
+  let done = 0
+  if (total) onProgress({ step: 'cards', done, total })
+  await Promise.all(unknownCodes.map(async code => {
+    await readUnknownCard(code)
+    onProgress({ step: 'cards', done: ++done, total })
   }))
 
   addImportedDefinitions([...definitionsByCode.values()])
@@ -292,8 +306,9 @@ export async function readMissingSetAsideCards(hero, fetchFunction = url => fetc
  * Lit un deck MarvelCDB et reconnaît ses cartes (readOnlineDeck). En cas d'échec, lance une Error dont le
  * message, en français, est affiché tel quel par l'écran Nouvelle partie.
  *   fetchFunction  la fonction d'appel réseau (les tests en donnent une fausse)
+ *   onProgress     suit la lecture des cartes (readOnlineDeck)
  */
-export async function fetchMarvelCdbDeck(input, fetchFunction = url => fetch(url)) {
+export async function fetchMarvelCdbDeck(input, fetchFunction = url => fetch(url), onProgress) {
   const link = parseMarvelCdbLink(input)
   if (!link) throw new Error('Collez le lien d\'un deck MarvelCDB (…/decklist/view/12345 ou …/deck/view/12345) ou le numéro d\'une decklist publiée.')
   let apiDeck = null
@@ -306,5 +321,5 @@ export async function fetchMarvelCdbDeck(input, fetchFunction = url => fetch(url
     if (globalThis.navigator?.onLine === false) throw new Error('Pas de connexion : MarvelCDB est injoignable.')
     throw new Error('Deck introuvable sur MarvelCDB. Un deck non publié ne se lit que si son auteur partage ses decks (option de son profil MarvelCDB).')
   }
-  return readOnlineDeck(apiDeck, marvelCdbCards(fetchFunction))
+  return readOnlineDeck(apiDeck, marvelCdbCards(fetchFunction), onProgress)
 }

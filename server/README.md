@@ -33,7 +33,7 @@ server/
     mailing-test.php         test de la mailing list (77 vérifications)
     confirmation-test.php    test du mail de confirmation et de l’avis (42 vérifications)
     bug-report-test.php      test des rapports de bug (40 vérifications)
-    mc4db-test.php           test du relais MC4DB (45 vérifications), avec un faux MC4DB (mc4db-fake.php)
+    mc4db-test.php           test du relais MC4DB (52 vérifications), avec un faux MC4DB (mc4db-fake.php)
     smtp-sink.php            faux serveur SMTP utilisé par le test
 ```
 
@@ -267,11 +267,12 @@ Le script vérifie l'origine et le format comme l'inscription, refuse un rapport
 
 ## 7. Relais MC4DB
 
-[MC4DB](https://mc4db.merlindumesnil.net) (dérivé de MarvelCDB, avec des héros créés par des fans) a la même API publique que MarvelCDB, mais n'autorise pas un autre site à la lire depuis le navigateur (pas d'en-tête `Access-Control-Allow-Origin`). `api/mc4db.php` la lit à la place de l'appli, côté serveur, et lui renvoie le JSON (ou l'image) tel quel. L'appli s'en sert pour « Charger un deck » avec un lien MC4DB (`src/game/mc4db.js`). Il n'accepte que cinq demandes, aux paramètres vérifiés :
+[MC4DB](https://mc4db.merlindumesnil.net) (dérivé de MarvelCDB, avec des héros créés par des fans) a la même API publique que MarvelCDB, mais n'autorise pas un autre site à la lire depuis le navigateur (pas d'en-tête `Access-Control-Allow-Origin`). `api/mc4db.php` la lit à la place de l'appli, côté serveur, et lui renvoie le JSON (ou l'image) tel quel. L'appli s'en sert pour « Charger un deck » avec un lien MC4DB (`src/game/mc4db.js`). Il n'accepte que six demandes, aux paramètres vérifiés :
 
 | Demande | Ce qu'il demande à MC4DB | Gardée en cache |
 | --- | --- | --- |
 | `?decklist=58` | `/api/public/decklist/58.json` | 5 min |
+| `?deck=123` | `/api/public/deck/123.json` (un deck privé, que MC4DB ne donne que si son auteur partage ses decks ; sinon 403, même pour un deck qui n'existe pas) | 1 min, jamais resservi quand MC4DB tombe ou refuse (sa copie est alors effacée) |
 | `?card=70302` | `/api/public/card/70302.json?locale=fr` | 1 jour |
 | `?pack=mystique_by_merlin` | `/api/public/cards/mystique_by_merlin.json?locale=fr` (obligation et Némésis d'un héros) | 1 jour |
 | `?author=pseudo` | `/api/public/decks?page=1&limit=100&author=pseudo` (les decks publics d'un joueur) | 10 min |
@@ -279,13 +280,13 @@ Le script vérifie l'origine et le format comme l'inscription, refuse un rapport
 
 - **Jamais une adresse libre** (le serveur servirait à d'autres pour attaquer des sites), **jamais les pages de comptes de MC4DB** : `/api/public/user/<n>` y renvoie l'e-mail des inscrits sans connexion.
 - **Ménager MC4DB**, qui refuse les rafales (« 429 Too Many Requests », constaté avec un deck de fans dont les images étaient demandées d'un coup) :
-  - **cache** dans `data/mc4db-cache` (à côté de la base), pour tous les joueurs : une carte n'est demandée à MC4DB qu'une fois par jour, une image une fois par mois ; si MC4DB ne répond pas, la dernière réponse gardée sert encore (en-tête `X-Cache: STALE`). Les fichiers de plus de 45 jours sont effacés de temps en temps ;
+  - **cache** dans `data/mc4db-cache` (à côté de la base), pour tous les joueurs : une carte n'est demandée à MC4DB qu'une fois par jour, une image une fois par mois ; si MC4DB ne répond pas, la dernière réponse gardée sert encore (en-tête `X-Cache: STALE`), sauf pour un deck privé. Les fichiers de plus de 45 jours sont effacés de temps en temps ;
   - **une demande à la fois** pour tout le serveur, au moins 0,25 s après la précédente (verrou `data/mc4db-cache/.verrou`) ;
   - un **refus « 429 » est retenté une fois**, après 2 s au plus (son `Retry-After`) ; s'il revient, le relais répond 503 avec `Retry-After`, sans insister.
 - **Limite par connexion** : 300 demandes envoyées à MC4DB par heure (réglage `mc4db.rate_limit`), sur la table `rate_hits` sous une clé à part ; les réponses en cache ne comptent pas. Un deck de fans de 46 cartes en demande une quarantaine la première fois (cartes, puis images).
 - **Nom d'appli** dans chaque demande (`MarvelChampionsTable (gameboxheroes.fr)`) : MC4DB voit d'où viennent les appels.
 - **Pas d'en-tête `Access-Control-Allow-Origin`** : seules les pages de gameboxheroes.fr peuvent lire le relais.
-- Réponses : 200 (le JSON ou l'image de MC4DB), 400 (demande inconnue), 404 (inconnu de MC4DB), 405, 429, 500, 502 (MC4DB injoignable, réponse illisible ou de plus de 4 Mo), 503 (MC4DB demande de ralentir).
+- Réponses : 200 (le JSON ou l'image de MC4DB), 400 (demande inconnue), 403 (deck privé que MC4DB refuse), 404 (inconnu de MC4DB), 405, 429, 500, 502 (MC4DB injoignable, réponse illisible ou de plus de 4 Mo), 503 (MC4DB demande de ralentir).
 
 **Prérequis** : l'extension PHP `curl` (`php -m | grep curl` ; sinon `sudo apt install php-curl` puis redémarrer PHP), à défaut `allow_url_fopen`. **Installation** : copier les deux fichiers ; le bloc `mc4db` de `config.php` est facultatif :
 
@@ -390,4 +391,4 @@ Les tests lancent des serveurs locaux sur une copie temporaire, dont un faux ser
 - **Inscription** : cas valides et invalides, anti-spam, doublons, codes HTTP, outil en ligne de commande.
 - **Mailing list** : personnalisation, échappement, en-têtes, version texte, images jointes, reprise, échecs, cadence, verrou, panne SMTP et page de désinscription.
 - **Rapports de bug** : mail reçu (destinataires, sujet, « Répondre », texte, partie jointe), champs invalides, anti-spam, codes HTTP, service fermé, panne SMTP, limite par connexion à part de celle de l'inscription.
-- **Relais MC4DB** : les cinq demandes et les adresses demandées, images, cache (puis ancienne réponse quand MC4DB tombe), demandes espacées et « 429 » retenté une fois, valeurs piégées refusées sans rien demander à MC4DB, erreurs de MC4DB, limite par connexion. Un faux MC4DB local : le vrai n'est jamais contacté.
+- **Relais MC4DB** : les six demandes et les adresses demandées (le deck privé : partagé, refusé, jamais resservi), images, cache (puis ancienne réponse quand MC4DB tombe), demandes espacées et « 429 » retenté une fois, valeurs piégées refusées sans rien demander à MC4DB, erreurs de MC4DB, limite par connexion. Un faux MC4DB local : le vrai n'est jamais contacté.

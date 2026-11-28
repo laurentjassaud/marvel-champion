@@ -2,12 +2,13 @@
 /**
  * GET /api/mc4db.php — relais vers MC4DB, que l'appli ne peut pas lire directement (private/mc4db.php décrit les
  * demandes, le cache, le ménagement de MC4DB et les réglages). Une seule demande par appel :
- *   ?decklist=58   ?card=70302   ?pack=mystique_by_merlin   ?author=pseudo   ?image=mystique_by_merlin/70302
+ *   ?decklist=58   ?deck=123   ?card=70302   ?pack=mystique_by_merlin   ?author=pseudo   ?image=mystique_by_merlin/70302
  *
  * Réponses :
  *   200 le JSON de MC4DB tel quel, ou l'image (en-tête X-Cache : MISS, HIT, ou STALE quand MC4DB ne répond pas et
  *       que la dernière réponse gardée sert)
  *   400 { ok: false, message }   demande inconnue, ou valeur d'une forme inattendue
+ *   403 { ok: false, message }   MC4DB refuse : un deck privé que son auteur ne partage pas (ou qui n'existe pas)
  *   404 { ok: false, message }   MC4DB ne connaît pas ce deck, cette carte, cette boîte, cette image
  *   503 { ok: false, message }   MC4DB demande de ralentir (429), même après une nouvelle tentative ; Retry-After
  *   405 / 429 / 500 / 502 { ok: false, message }
@@ -61,12 +62,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
     fail(405, 'Méthode non autorisée.', ['Allow: GET']);
 }
 
-// 1. Liste blanche : une des cinq demandes, à la valeur vérifiée
+// 1. Liste blanche : une des six demandes, à la valeur vérifiée
 $request = route($_GET);
 if ($request === null) {
-    fail(400, 'Demande inconnue : decklist, card, pack, author ou image attendu.');
+    fail(400, 'Demande inconnue : decklist, deck, card, pack, author ou image attendu.');
 }
-['ttl' => $ttl, 'kind' => $kind] = $request;
+['ttl' => $ttl, 'kind' => $kind, 'stale' => $canServeStale] = $request;
 $url = site_url($config) . $request['path'];
 
 try {
@@ -91,10 +92,16 @@ try {
     if ($status === 404) {
         fail(404, 'Introuvable sur MC4DB.');
     }
+    // un deck privé que son auteur ne partage pas (ou plus) : rien n'en reste ici
+    if ($status === 403) {
+        @unlink($cacheFile);
+        fail(403, 'Accès refusé par MC4DB.');
+    }
     if ($status !== 200 || !is_valid_body($body, $kind)) {
         error_log("[gamebox-mc4db] $url : statut $status" . (is_string($body) ? ', ' . strlen($body) . ' octets' : ', pas de réponse'));
-        // MC4DB en panne ou qui demande de ralentir : la dernière réponse gardée vaut mieux que rien
-        if ($cachedAt !== null) {
+        // MC4DB en panne ou qui demande de ralentir : la dernière réponse gardée vaut mieux que rien (jamais pour
+        // un deck privé : son auteur a pu cesser de le partager)
+        if ($cachedAt !== null && $canServeStale) {
             relay((string) file_get_contents($cacheFile), $kind, 'STALE', 60);
         }
         if ($status === 429) {

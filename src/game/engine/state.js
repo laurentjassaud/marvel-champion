@@ -50,6 +50,8 @@
 //                      les pions des anciennes parties n'ont que leur couleur, `color`
 //   stunned?, confused?, tough?  cartes d'état Sonné, Désorienté, Tenace
 //   underSchemeId?     posée face cachée sous cette manigance (allié Captif, allié de Prison d'Hydra)
+//   attachedToId?      attachée à cette carte de la table, glissée dessous (engine/attachments.js) ; parmi les
+//                      cartes attachées à une même carte, la plus haute dans l'empilement est la plus proche d'elle
 //   dealtToPlayer?     carte Rencontre reçue face cachée, posée devant l'identité
 //   isBoost?           carte posée face cachée comme boost : retournée, elle n'entre pas en jeu
 // }
@@ -139,6 +141,16 @@ export const cardsInZone = (game, zone) => game.cards.filter(card => card.zone =
 
 /** La carte qui porte cet identifiant. */
 export const cardById = (game, cardId) => game.cards.find(card => card.id === cardId)
+
+/** Les cartes attachées à une carte (engine/attachments.js), de la plus proche (juste dessous) à la plus éloignée. */
+export const attachmentsOf = (game, host) => game.cards.filter(card => card.attachedToId === host.id).sort((first, second) => second.zIndex - first.zIndex)
+
+/** La carte à laquelle cette carte est attachée, ou null. */
+export const hostOf = (game, card) => (card.attachedToId ? cardById(game, card.attachedToId) ?? null : null)
+
+/** Ce que les cartes attachées à une carte lui donnent, additionné : 'hitPoints' (PV) ou 'threshold' (seuil de menace). */
+export const attachmentBonus = (game, host, kind) => attachmentsOf(game, host)
+  .reduce((total, card) => total + (definitionOf(card).attachBonus?.[kind] ?? 0), 0)
 
 /** La carte d'identité du joueur. */
 export const identityCard = game => game.cards.find(card => card.isIdentity)

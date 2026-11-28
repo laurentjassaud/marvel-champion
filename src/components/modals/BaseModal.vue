@@ -9,7 +9,8 @@
 // La carte agrandie de la colonne de droite reste visible au-dessus du fond, à sa place : le fond assombrit
 // et floute toute la page, alors la fenêtre montre la sienne exactement par-dessus le panneau de l'onglet
 // Carte (ou Journal), et se centre à sa gauche pour ne jamais la cacher. Sur téléphone, la colonne de droite
-// est sous la table, hors de l'écran : rien de tel.
+// est sous la table, hors de l'écran : rien de tel. Certaines fenêtres (withoutZoom : Recommencer, Signaler un
+// bug, l'aide, le mulligan) se passent de la carte agrandie et se centrent sur tout l'écran.
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import CardPreview from '../CardPreview.vue'
 import topDipUrl from '../../assets/modal/top-dip.svg'
@@ -19,11 +20,13 @@ import { useGameStore } from '../../stores/game.js'
 import { useUiStore } from '../../stores/ui.js'
 import { swallowNextClick } from '../../composables/usePointer.js'
 
-defineProps({
+const props = defineProps({
   /** Titre de la fenêtre, aussi annoncé aux lecteurs d'écran. */
   title: { type: String, required: true },
   /** Grande fenêtre, à la taille de la maquette (Nouvelle partie) : elle ne change pas de taille d'un écran à l'autre. */
-  wide: { type: Boolean, default: false }
+  wide: { type: Boolean, default: false },
+  /** Sans la carte agrandie de la colonne de droite : la fenêtre se centre sur tout l'écran (Recommencer, Signaler un bug, l'aide, le mulligan). */
+  withoutZoom: { type: Boolean, default: false }
 })
 const gameStore = useGameStore()
 const ui = useUiStore()
@@ -39,8 +42,8 @@ function measurePlaces() {
   const pane = document.querySelector('[data-zoom-anchor]')
   const rect = pane?.getBoundingClientRect()
   const isPhone = window.matchMedia('(max-width: 700px)').matches
-  // sur l'accueil, la colonne de droite est cachée dessous : pas de carte agrandie
-  zoomPlace.value = gameStore.isReady && !ui.introOpen && !isPhone && rect?.width && rect.height
+  // sur l'accueil, la colonne de droite est cachée dessous : pas de carte agrandie ; ni pour une fenêtre qui s'en passe
+  zoomPlace.value = !props.withoutZoom && gameStore.isReady && !ui.introOpen && !isPhone && rect?.width && rect.height
     ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height, room: window.innerWidth - rect.left }
     : null
 }

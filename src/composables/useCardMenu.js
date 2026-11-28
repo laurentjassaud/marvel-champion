@@ -118,12 +118,18 @@ export function useCardMenu() {
     const nemesisItem = card.faceUp && card.definitionId === SHADOW_OF_THE_PAST_ID
       ? menuItem('Mettre en jeu la Némésis', () => gameStore.putNemesisIntoPlay(cardId))
       : null
+    // cartes attachées : « Détacher » sur la carte attachée ; sur sa cible, une ligne par carte qui lui est attachée
+    const detachItems = card.attachedToId
+      ? [menuItem('Détacher', () => gameStore.detachCard(cardId))]
+      : gameStore.attachmentsOf(cardId).map(attached => menuItem(`Détacher « ${cardName(attached)} »`, () => gameStore.detachCard(attached.id)))
     const items = [
       nemesisItem,
       null,
       menuItem(card.exhausted ? 'Redresser' : 'Incliner', () => gameStore.toggleExhausted(cardId), 'T'),
       menuItem(flipLabel, () => gameStore.flipCard(cardId), 'F'),
       otherFormItem,
+      null,
+      ...detachItems,
       null,
       ...counterItems[counterKindOf(card)],
       ...(counterKindOf(card) !== 'tokens' && takesTokens(card) ? counterItems.tokens : []),

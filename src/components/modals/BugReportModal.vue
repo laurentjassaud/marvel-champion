@@ -134,7 +134,7 @@ async function closeLegal() {
 </script>
 
 <template>
-  <BaseModal :title="showsLegal ? 'Mentions légales' : 'Signaler un bug'">
+  <BaseModal :title="showsLegal ? 'Mentions légales' : 'Signaler un bug'" without-zoom>
     <LegalNotice v-if="showsLegal" />
     <div v-else-if="status === 'sent'" class="report">
       <p ref="thanksElement" class="thanks" tabindex="-1">Merci&nbsp;! Votre rapport est bien parti.</p>

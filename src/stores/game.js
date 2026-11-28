@@ -354,6 +354,26 @@ export const useGameStore = defineStore('game', () => {
       runAndPresentChange(() => run(Engine.flipCard, card, layout()))
       Engine.keepCardOnTable(card, layout())
     }),
+    /* ---------- cartes attachées (engine/attachments.js) ---------- */
+    /** La carte peut être attachée à cette carte de la table : son contour orange pendant le glisser. */
+    canAttach: (cardId, hostId) => !!game.value && Engine.canAttach(game.value, cardById(cardId), cardById(hostId)),
+    /** Attache une carte lâchée sur sa cible ; ce qu'a donné le départ de son ancienne cible (PV repris) est présenté. */
+    attachCard: (cardId, hostId) => withCard(cardId, card => {
+      const host = cardById(hostId)
+      if (host) runAndPresentChange(() => run(Engine.attachCard, card, host, layout()))
+    }),
+    /** « Détacher » : la carte attachée reste en jeu, à côté de sa cible ; ce qu'a donné la perte de ses PV ou de son seuil est présenté. */
+    detachCard: cardId => withCard(cardId, card => runAndPresentChange(() => run(Engine.detachCard, card, layout()))),
+    /** Les cartes attachées à cette carte, de la plus proche à la plus éloignée. */
+    attachmentsOf: cardId => {
+      const card = cardById(cardId)
+      return card && game.value ? Engine.attachmentsOf(game.value, card) : []
+    },
+    /** Ce que les cartes attachées ajoutent au compteur `index` (0 PV du héros, 1 PV du méchant, 2 seuil de menace) : montré (+x). */
+    counterBonus: index => {
+      if (!game.value) return 0
+      return index === 2 ? Engine.threatThresholdBonus(game.value) : Engine.counterHitPointsBonus(game.value, index)
+    },
     /** L'Ombre du Passé : le sbire et la manigance Némésis entrent en jeu, le reste du set rejoint le paquet Rencontre. */
     putNemesisIntoPlay: cardId => withCard(cardId, card => run(Engine.putNemesisIntoPlay, layout(), card)),
     setIdentityForm: (cardId, side) => withCard(cardId, card => run(Engine.setIdentityForm, card, side)),
@@ -365,8 +385,14 @@ export const useGameStore = defineStore('game', () => {
       if (card) ui.flashCard(card.id)
     },
     toggleStatus: (cardId, statusId) => withCard(cardId, card => run(Engine.toggleStatus, card, statusId)),
-    /** Redresse toutes les cartes du joueur sur la table. */
-    readyPlayerCards: () => { for (const card of cardsIn('table')) if (!Engine.isEncounterCard(card)) card.exhausted = false },
+    /** Redresse toutes les cartes du joueur sur la table (raccourci OCTGN Ctrl+Q). */
+    readyPlayerCards: () => {
+      if (!game.value) return
+      for (const card of cardsIn('table')) if (!Engine.isEncounterCard(card)) card.exhausted = false
+      run(Engine.logMessage, 'Toutes vos cartes sont redressées.')
+    },
+    /** Un pion Accélération de plus (amount 1) ou de moins (-1) : raccourcis OCTGN F4 et ⇧F4. */
+    addAccelerationTokens: amount => run(Engine.addAccelerationTokens, amount),
 
     /* ---------- groupe sélectionné au lasso ---------- */
     selectedGroup,
@@ -390,9 +416,14 @@ export const useGameStore = defineStore('game', () => {
       })
       ui.selectCard(null)
     },
-    /** Le groupe glissé sur la table : chaque carte décalée de (dx, dy), entière sur la table, dans son ordre d'empilement. */
+    /**
+     * Le groupe glissé sur la table : chaque carte décalée de (dx, dy), entière sur la table, dans son ordre
+     * d'empilement ; une carte attachée dont la cible est du groupe la suit (elle ne bouge pas seule, ce qui la détacherait).
+     */
     moveGroupOnTable: (dx, dy) => {
-      for (const card of selectedGroup()) run(Engine.moveCard, card, 'table', { x: card.x + dx, y: card.y + dy, layout: layout() })
+      const group = selectedGroup()
+      const moving = group.filter(card => !group.some(other => other.id === card.attachedToId))
+      for (const card of moving) run(Engine.moveCard, card, 'table', { x: card.x + dx, y: card.y + dy, layout: layout() })
     },
     /** Incline tout le groupe si une de ses cartes est redressée, sinon le redresse tout entier. */
     toggleGroupExhausted: () => {

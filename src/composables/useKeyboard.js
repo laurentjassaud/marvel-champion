@@ -1,8 +1,10 @@
-// Raccourcis clavier (liste complète dans la fenêtre d'aide, touche ?).
+// Raccourcis clavier (liste complète dans la fenêtre d'aide, touche ?). Ceux d'OCTGN, quand leur case est
+// cochée dans cette fenêtre, passent avant (octgnKeys.js).
 
 import { onMounted, onBeforeUnmount } from 'vue'
 import { useGameStore } from '../stores/game.js'
 import { useUiStore } from '../stores/ui.js'
+import { octgnKeyHandler } from './octgnKeys.js'
 
 /**
  * Installe les raccourcis clavier. Les raccourcis de carte visent la carte sous la souris (sur la table ou
@@ -29,10 +31,13 @@ export function useKeyboard() {
     const hovered = gameStore.cardById(ui.hoveredCardId)
     return group.length && (!hovered || group.includes(hovered)) ? group : null
   }
+  const handleOctgnKey = octgnKeyHandler({ gameStore, ui, targetCard, targetGroup })
 
   function onKeyDown(event) {
     // pendant le changement de scène de « Lancer la partie », la fenêtre s'en va d'elle-même : rien à faire
     if (ui.scene) return
+    // les raccourcis d'OCTGN, cochés dans la fenêtre d'aide : une touche qu'ils prennent s'arrête là
+    if (ui.octgnShortcuts && handleOctgnKey(event)) return
     // Échap ferme le menu ouvert (par-dessus une fenêtre de défausse, la fenêtre reste), sinon la liste des
     // pions, sinon la fenêtre, sauf celle qui attend une réponse (le mulligan du début de partie) ; sans rien
     // d'ouvert, il retire la sélection (une carte ou un groupe)

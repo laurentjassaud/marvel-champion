@@ -16,7 +16,7 @@
 // (révélées, boosts) arrivent dans la zone Rencontre, sous la rangée du méchant, dans la colonne de
 // l'identité. Sans ces mesures (tests), au bord de la table.
 
-import { cardsInZone, definitionOf, isEncounterCard, identityCard } from './state.js'
+import { cardsInZone, definitionOf, isEncounterCard, identityCard, attachmentsOf } from './state.js'
 import { pawnSize } from '../data.js'
 
 /** Hauteur d'une carte debout, en largeurs de carte. */
@@ -225,7 +225,43 @@ export function keepCardOnTable(card, layout) {
   card.y = top - box.dy
 }
 
-/** Ramène sur la table toute carte qui en dépasse, après un redimensionnement. */
+/**
+ * Ramène sur la table toute carte qui en dépasse, après un redimensionnement ; une carte attachée reste sous sa
+ * cible, à sa place.
+ */
 export function keepCardsOnTable(game, layout) {
-  for (const card of cardsInZone(game, 'table')) keepCardOnTable(card, layout)
+  const cards = cardsInZone(game, 'table')
+  for (const card of cards) if (!card.attachedToId) keepCardOnTable(card, layout)
+  for (const card of cards) placeAttachments(game, card, layout, { restack: false })
+}
+
+/* ---------------------------------------------------------------------------------------------------- */
+/* Cartes attachées                                                                                      */
+/* ---------------------------------------------------------------------------------------------------- */
+
+/** Décalage d'une carte attachée sous sa cible, en largeurs de carte : vers la gauche, puis vers le bas. */
+const ATTACHED_SHIFT_X = 0.14
+const ATTACHED_SHIFT_Y = 0.13
+
+/**
+ * Place de la carte attachée n° `index` sous sa cible (0 : la plus proche) : décalée vers la gauche et vers le
+ * bas, pour qu'on voie son nom (écrit à la verticale sur le bord gauche des attachements et des améliorations)
+ * et son bas ; les suivantes s'étagent un cran plus loin chacune. Jamais au-delà du bord gauche de la table.
+ */
+export function attachmentSpot(host, index, layout) {
+  const shift = (index + 1) * layout.cardWidth
+  return { x: Math.max(0, host.x - shift * ATTACHED_SHIFT_X), y: host.y + shift * ATTACHED_SHIFT_Y }
+}
+
+/**
+ * Range sous une carte les cartes qui lui sont attachées : chacune à sa place (attachmentSpot) et, avec `restack`,
+ * l'empilement refait pour qu'elles passent juste sous elle, la plus éloignée tout au fond, et elle par-dessus.
+ */
+export function placeAttachments(game, host, layout, { restack = true } = {}) {
+  const attachments = attachmentsOf(game, host)
+  if (!attachments.length) return
+  attachments.forEach((card, index) => Object.assign(card, attachmentSpot(host, index, layout)))
+  if (!restack) return
+  for (const card of [...attachments].reverse()) card.zIndex = ++game.topZIndex
+  host.zIndex = ++game.topZIndex
 }

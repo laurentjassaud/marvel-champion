@@ -17,6 +17,8 @@ const DECK_TAB_KEY = `${STORAGE_PREFIX}mc-table-deck-tab`
 /** Les sous-onglets du choix du héros (« Nouvelle partie », DeckTabs), dans leur ordre. */
 const DECK_TABS = ['precon', 'mine', 'load']
 const SIDE_WIDTH_KEY = `${STORAGE_PREFIX}mc-table-side-width`
+/** « Raccourcis OCTGN » cochés dans la fenêtre d'aide : '1', sinon absente. */
+const OCTGN_KEYS_KEY = `${STORAGE_PREFIX}mc-table-octgn-keys`
 const readSetting = key => { try { return localStorage.getItem(key) } catch { return null } }
 const writeSetting = (key, value) => {
   try {
@@ -62,6 +64,8 @@ export const useUiStore = defineStore('ui', () => {
   const deckTab = ref(Math.max(0, DECK_TABS.indexOf(readSetting(DECK_TAB_KEY))))
   /** Largeur de la colonne de droite choisie en glissant son bord, en pixels ; null : la largeur par défaut. */
   const sideColumnWidth = ref(Number(readSetting(SIDE_WIDTH_KEY)) || null)
+  /** Les raccourcis d'OCTGN s'ajoutent à ceux de la table (case de la fenêtre d'aide, useKeyboard.js). */
+  const octgnShortcuts = ref(readSetting(OCTGN_KEYS_KEY) === '1')
   /** Taille mesurée de la table, en pixels. */
   const tableWidth = ref(0)
   const tableHeight = ref(0)
@@ -121,6 +125,7 @@ export const useUiStore = defineStore('ui', () => {
   watch(cardWidth, width => writeSetting(CARD_WIDTH_KEY, width))
   watch(sideTab, tab => writeSetting(SIDE_TAB_KEY, tab))
   watch(deckTab, tab => writeSetting(DECK_TAB_KEY, DECK_TABS[tab] ?? DECK_TABS[0]))
+  watch(octgnShortcuts, on => writeSetting(OCTGN_KEYS_KEY, on ? '1' : null))
   // la largeur change à chaque mouvement d'un glisser : elle n'est écrite qu'une fois stabilisée
   let sideWidthTimer
   watch(sideColumnWidth, width => {
@@ -247,7 +252,7 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   return {
-    cardWidth, resetCardWidth, sideTab, deckTab, sideColumnWidth, tableWidth, tableHeight, heroInset, selectedCardId, selectedCardIds, randomlyPickedCardId, flashedCardIds, hoveredCardId,
+    cardWidth, resetCardWidth, sideTab, deckTab, sideColumnWidth, octgnShortcuts, tableWidth, tableHeight, heroInset, selectedCardId, selectedCardIds, randomlyPickedCardId, flashedCardIds, hoveredCardId,
     preview, contextMenu, pawnTrayOpen, modal, introOpen, setupCount, isDealing, scene, sceneCount, layout, setTableSize, setHeroInset, selectCard, selectCards,
     flashCard, flashCards, flashAfterDeal, flushFlashAfterDeal, showPreview, openContextMenu, closeContextMenu,
     openModal, closeModal, openIntro, openNewGame, closeIntro, launchGame, togglePawnTray, closePawnTray

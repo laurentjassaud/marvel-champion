@@ -7,9 +7,11 @@ import { MAIN_SCHEME_NOTES, VILLAIN_STAGE_RULES, heroRules } from '../rules.js'
 import {
   definitionOf, cardName, cardLabel, cardsInZone, cardById, isEncounterCard, isCharacter, isAlterEgo, plural,
   logMessage, uniqueId, moveToTop, moveToBottom, DECK_ZONES, DISCARD_ZONES, deckZoneOf, discardZoneOf, zoneLabel,
-  scenarioRulesOf, startingThreatOf, revealHint, HERO_PILE_ZONES, heroPileOfZone, heroPileOfCard, companionCards, identityCard
+  scenarioRulesOf, startingThreatOf, revealHint, HERO_PILE_ZONES, heroPileOfZone, heroPileOfCard, companionCards, identityCard,
+  attachmentsOf
 } from './state.js'
-import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot, nextHeroSpot, keepCardOnTable } from './layout.js'
+import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot, nextHeroSpot, keepCardOnTable, placeAttachments } from './layout.js'
+import { unlinkAttachment } from './attachments.js'
 import { refillInvocationDeck } from './piles.js'
 import {
   crewVillainLeftTable, revealVillainStage, defeatVillain, villainHitPointsChanged, villainHitPointsBonus, villainHitPointsBonusNote
@@ -44,15 +46,20 @@ const MULLIGAN_ENDING_ZONES = ['hand', 'playerDeck']
  *   - le deck Invocation vidé se remélange (refillInvocationDeck), sans pénalité ; le paquet du joueur et le
  *     paquet Rencontre vidés, eux, ne se reconstituent qu'à la main (shuffleDiscardIntoDeck) ;
  *   - une carte de la main ou du paquet du joueur qui arrive sur la table ou dans une défausse met fin au
- *     mulligan (mulliganTaken).
+ *     mulligan (mulliganTaken) ;
+ *   - une carte attachée qui bouge se détache (sa cible perd ce qu'elle lui donnait, attachments.js), sauf avec
+ *     l'option keepAttached ; une carte qui porte des cartes attachées les emmène sur la table (placeAttachments),
+ *     et elles sont défaussées quand elle quitte le jeu.
  * Rend ce qu'a donné la défaite du méchant (defeatVillain), tombé à 0 PV quand une telle manigance est
- * sortie du jeu, pour que l'écran le présente ; sinon undefined.
+ * sortie du jeu ou qu'une carte attachée lui a repris ses PV, pour que l'écran le présente ; sinon undefined.
  */
 export function moveCard(game, card, targetZone, options = {}, quiet = false) {
   if (card.isPawn) {
     movePawn(game, card, targetZone, options, quiet)
     return undefined
   }
+  // une carte attachée qu'on déplace (glissée ailleurs, défaussée…) se détache d'abord
+  const detached = card.attachedToId && !options.keepAttached ? unlinkAttachment(game, card, options.layout ?? DEFAULT_LAYOUT) : null
   let zone = targetZone
   if (zone === 'deck' || DECK_ZONES.includes(zone)) zone = deckZoneOf(game, card)
   if (zone === 'discard' || DISCARD_ZONES.includes(zone)) zone = discardZoneOf(game, card)
@@ -91,6 +98,8 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
     card.zIndex = ++game.topZIndex
     // posée à la main (glissée) : toujours entière sur la table, remontée si elle dépasse du bas
     if (options.layout) keepCardOnTable(card, options.layout)
+    // ses cartes attachées la suivent, et restent juste sous elle
+    placeAttachments(game, card, options.layout ?? DEFAULT_LAYOUT)
   }
 
   const entersPlayFaceUp = zone === 'table' && fromZone !== 'table' && card.faceUp
@@ -108,14 +117,32 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
     if (DECK_ZONES.includes(zone)) destination = `${options.bottom ? 'sous le' : 'sur le'} ${zoneLabel(game, zone)}`
     else if (underHeroPile) destination = `→ sous le ${zoneLabel(game, zone)}`
     const hitPointsText = hitPointsChange ? ` ${hitPointsChange.text}.` : ''
-    logMessage(game, `${name} : ${zoneLabel(game, fromZone)} ${destination}${entryTokensText && `, avec ${entryTokensText}`}.${hitPointsText}`, !!hitPointsChange)
+    const detachedText = detached?.host ? ` (${detached.text})` : ''
+    logMessage(game, `${name}${detachedText} : ${zoneLabel(game, fromZone)} ${destination}${entryTokensText && `, avec ${entryTokensText}`}.${hitPointsText}`, !!hitPointsChange)
   } else if (hitPointsChange && !isInPlay) {
     // entrée sans bruit : l'appelant l'écrit (applyStartingThreat) ; une sortie l'est toujours
     logMessage(game, `« ${cardName(card)} » quitte le jeu : ${hitPointsChange.text}.`, true)
+  } else if (detached?.host && !quiet) {
+    // déplacée sur la table, loin de sa cible
+    logMessage(game, `« ${cardName(card)} » ${detached.text}.`)
   }
+  if (leavesPlay) discardAttachmentsOf(game, card)
   if (game.crew && fromZone === 'table' && zone !== 'table' && definitionOf(card).type === 'villain') crewVillainLeftTable(game, card)
   if (fromZone === 'invocationDeck' && zone !== 'invocationDeck' && !cardsInZone(game, 'invocationDeck').length) refillInvocationDeck(game)
+  if (detached?.result) return detached.result
   return hitPointsChange?.villainDefeated ? defeatVillain(game, hitPointsChange.villain, options.layout ?? DEFAULT_LAYOUT) : undefined
+}
+
+/** Une carte quitte le jeu : les cartes qui lui sont attachées vont dans leur défausse. */
+function discardAttachmentsOf(game, host) {
+  const attachments = attachmentsOf(game, host)
+  if (!attachments.length) return
+  for (const attachment of attachments) {
+    delete attachment.attachedToId
+    moveCard(game, attachment, 'discard', {}, true)
+  }
+  const names = attachments.map(card => `« ${cardName(card)} »`).join(', ')
+  logMessage(game, `${names} : ${attachments.length > 1 ? 'défaussées' : 'défaussée'} avec « ${cardName(host)} ».`)
 }
 
 /** Un pion se déplace sur la table (toujours entier dessus), ou disparaît s'il en sort. */
@@ -133,11 +160,12 @@ function movePawn(game, pawn, targetZone, options, quiet) {
 
 /**
  * Remise à zéro d'une carte qui quitte la table : ni jetons, ni dégâts, ni menace, ni carte d'état, plus
- * inclinée, face A (l'identité revient en alter ego), plus sous une manigance, plus reçue ni boost.
+ * inclinée, face A (l'identité revient en alter ego), plus sous une manigance ni attachée, plus reçue ni boost.
  */
 function resetCard(card) {
   Object.assign(card, { exhausted: false, damage: 0, threat: 0, tokens: 0, side: card.isIdentity ? 1 : 0 })
   delete card.underSchemeId
+  delete card.attachedToId
   delete card.dealtToPlayer
   delete card.isBoost
   for (const status of STATUS_CARDS) delete card[status.id]
@@ -341,6 +369,8 @@ export function levelUpIdentity(game) {
     x: identity.x, y: identity.y, zIndex: identity.zIndex, tokens: identity.tokens
   })
   for (const status of STATUS_CARDS) if (identity[status.id]) card[status.id] = true
+  // les cartes attachées à l'identité passent à la nouvelle version, à la même place
+  for (const attachment of attachmentsOf(game, identity)) attachment.attachedToId = card.id
   delete identity.isIdentity
   identity.zone = 'outOfGame'
   resetCard(identity)

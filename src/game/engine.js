@@ -10,6 +10,7 @@
 //   piles.js       pioche, paquet Rencontre, deck du scénario, deck Invocation
 //   turns.js       taille de main, phases du héros et du méchant
 //   villains.js    dégâts, menace, jetons ; défaite et étapes du méchant ; Démolisseurs ; Kang
+//   attachments.js cartes attachées : attacher, détacher, ce qu'elles donnent à leur cible (PV, seuil)
 //   setup.js       nouvelle partie, mise en place, mulligan
 //   deckImport.js  lecture des decks importés (OCTGN, texte et API MarvelCDB)
 
@@ -19,5 +20,6 @@ export * from './engine/moves.js'
 export * from './engine/piles.js'
 export * from './engine/turns.js'
 export * from './engine/villains.js'
+export * from './engine/attachments.js'
 export * from './engine/setup.js'
 export * from './engine/deckImport.js'

@@ -25,7 +25,7 @@ function restart() {
 </script>
 
 <template>
-  <BaseModal title="Recommencer la partie">
+  <BaseModal title="Recommencer la partie" without-zoom>
     <p>Même mise en place : {{ setupDescription }}. La partie repart du tour 1 avec des paquets remélangés et une nouvelle main.</p>
     <p class="err">La partie en cours sera perdue.</p>
     <template #actions>

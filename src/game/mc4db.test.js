@@ -53,12 +53,16 @@ const INTANGIBLE = {
 const DECK = { id: 58, name: 'Bad X-Men', hero_code: '80301a', hero_name: 'Mystique', slots: { 80302: 2, '01088': 1, 26002: 1, 99999: 1 } }
 
 describe('MC4DB : lien', () => {
-  it('reconnaît les liens de decklist ; un numéro seul ou un lien MarvelCDB n\'en est pas un', () => {
-    expect(parseMc4dbLink('https://mc4db.merlindumesnil.net/decklist/view/58')).toBe('58')
-    expect(parseMc4dbLink(' mc4db.merlindumesnil.net/decklists/58 ')).toBe('58')
-    expect(parseMc4dbLink('https://mc4db.merlindumesnil.net/decklist/58/bad-x-men')).toBe('58')
+  it('reconnaît les liens de decklist et de deck privé ; un numéro seul ou un lien MarvelCDB n\'en est pas un', () => {
+    const decklist = { kind: 'decklist', id: '58' }
+    expect(parseMc4dbLink('https://mc4db.merlindumesnil.net/decklist/view/58')).toEqual(decklist)
+    expect(parseMc4dbLink(' mc4db.merlindumesnil.net/decklists/58 ')).toEqual(decklist)
+    expect(parseMc4dbLink('https://mc4db.merlindumesnil.net/decklist/58/bad-x-men')).toEqual(decklist)
+    expect(parseMc4dbLink('https://mc4db.merlindumesnil.net/deck/view/123')).toEqual({ kind: 'deck', id: '123' })
+    expect(parseMc4dbLink('https://mc4db.merlindumesnil.net/deck/edit/123')).toEqual({ kind: 'deck', id: '123' })
     expect(parseMc4dbLink('58')).toBeNull()
     expect(parseMc4dbLink('https://fr.marvelcdb.com/decklist/view/58/x')).toBeNull()
+    expect(parseMc4dbLink('https://fr.marvelcdb.com/deck/view/123')).toBeNull()
   })
 })
 
@@ -116,8 +120,18 @@ describe('MC4DB : import', () => {
     expect(DEFINITION_BY_ID['cdb-27015'].source).toBeUndefined()
   })
 
-  it('les erreurs : lien, deck inconnu, trop de demandes, relais en panne, hors ligne', async () => {
-    await expect(fetchMc4dbDeck('58', fakeNetwork({}).fetchFunction)).rejects.toThrow(/Collez le lien d'une decklist MC4DB/)
+  it('un deck privé que son auteur partage : demandé au relais comme deck, pas comme decklist', async () => {
+    const network = fakeNetwork({ 'deck=123': { id: 123, name: 'Mon deck', hero_code: '01001a', slots: { '01088': 1 }, user_id: 9 } })
+    const deck = await fetchMc4dbDeck('https://mc4db.merlindumesnil.net/deck/view/123', network.fetchFunction)
+    expect(deck).toMatchObject({ hero: 'spider_man', title: 'Mon deck', unknownCount: 0 })
+    expect(network.calls).toEqual(['relais deck=123'])
+  })
+
+  it('les erreurs : lien, deck inconnu, deck privé non partagé, trop de demandes, relais en panne, hors ligne', async () => {
+    await expect(fetchMc4dbDeck('58', fakeNetwork({}).fetchFunction)).rejects.toThrow(/Collez le lien d'un deck MC4DB/)
+    // un deck privé que son auteur ne partage pas, ou qui n'existe pas : MC4DB refuse (403)
+    await expect(fetchMc4dbDeck('https://mc4db.merlindumesnil.net/deck/view/124', fakeNetwork({ 'deck=124': 403 }).fetchFunction))
+      .rejects.toThrow(/Deck privé ou introuvable sur MC4DB : un deck non publié ne se lit que si son auteur partage ses decks/)
     const url = 'https://mc4db.merlindumesnil.net/decklist/view/58'
     await expect(fetchMc4dbDeck(url, fakeNetwork({}).fetchFunction)).rejects.toThrow(/Deck introuvable sur MC4DB/)
     await expect(fetchMc4dbDeck(url, fakeNetwork({ 'decklist=58': 429 }).fetchFunction)).rejects.toThrow(/Trop de demandes/)

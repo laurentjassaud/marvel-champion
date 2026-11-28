@@ -309,4 +309,26 @@ describe('MarvelCDB : import', () => {
     const api = fakeApi({ 'decklist/1.json': { ...DECK, slots: { 99002: 2 } } })
     expect(await fetchMarvelCdbDeck('1', api.fetchFn)).toMatchObject({ unknownCount: 2, missing: ['99002'] })
   })
+
+  it('suit la lecture pour le loader : le héros absent de la table, puis chaque carte absente lue', async () => {
+    // un héros que la table n'a pas (et qu'aucun autre test ne lit) : son identité et sa boîte se lisent d'abord
+    const hero = { ...GAMBIT, code: '99300a', card_set_code: 'heros_suivi', pack_code: 'heros_suivi', name: 'Héros Suivi', linked_card: { ...GAMBIT.linked_card, code: '99300b' } }
+    const api = fakeApi({
+      'decklist/13.json': { name: 'Suivi', hero_code: '99300a', slots: { 99301: 1, 99302: 2 } },
+      'card/99300a.json': hero,
+      'cards/heros_suivi.json': [hero],
+      'card/99301.json': card('99301', 'event', 'basic', null, 'Première'),
+      'card/99302.json': card('99302', 'event', 'basic', null, 'Seconde')
+    })
+    const steps = []
+    await fetchMarvelCdbDeck('13', api.fetchFn, step => steps.push(step))
+    expect(steps).toEqual([
+      { step: 'hero' },
+      { step: 'cards', done: 0, total: 2 }, { step: 'cards', done: 1, total: 2 }, { step: 'cards', done: 2, total: 2 }
+    ])
+    // un deck dont toutes les cartes sont sur la table : rien à suivre
+    const known = []
+    await fetchMarvelCdbDeck('13', fakeApi({ 'decklist/13.json': { ...DECK, slots: { '01088': 1 } } }).fetchFn, step => known.push(step))
+    expect(known).toEqual([])
+  })
 })
