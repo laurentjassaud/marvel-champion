@@ -7,7 +7,7 @@ import { VILLAIN_STAGE_RULES, VILLAIN_HIT_POINTS_FROM_SCHEMES, heroRules } from 
 import {
   definitionOf, cardName, cardLabel, cardsInZone, identityCard, isAlterEgo, counterKindOf, plural, logMessage,
   randomIndex, moveToTop, shuffleZone, encounterPile, activeVillainCard, activeVillainName, sideSchemeOfSet,
-  scenarioRulesOf, scenarioDeckOf, mainSchemesInPlay, attachmentBonus
+  scenarioRulesOf, scenarioDeckOf, mainSchemesInPlay, attachmentBonus, characterHitPoints
 } from './state.js'
 import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot } from './layout.js'
 import { moveCard, entryTokensNote, setIdentityForm } from './moves.js'
@@ -164,14 +164,21 @@ export const mainSchemeTakesTokens = card => card.zone === 'table' && card.faceU
 
 /**
  * Un personnage qui porte aussi des jetons (Hawkeye entre en jeu avec 4 jetons Flèche, Iron Fist avec ses
- * jetons Mystique) : sa face en jeu a des jetons d'entrée, ou il en porte déjà. Il prend des dégâts et des
- * jetons, posés chacun à sa place sur la carte (GameCard).
+ * jetons Mystique) : sa face en jeu a des jetons d'entrée, ou il en porte déjà ; ou il en reçoit pendant la partie
+ * (`carriesTokens`, lu dans le texte des cartes de MarvelCDB : Bishop et ses jetons Énergie) ; ou ses PV sont
+ * des jetons (tokenHitPoints). Il prend des dégâts et des jetons, posés chacun à sa place sur la carte (GameCard).
  */
 export function characterTakesTokens(card) {
   if (counterKindOf(card) !== 'damage') return false
   const definition = definitionOf(card)
-  return !!(card.side ? definition.backEntryTokens : definition.entryTokens) || card.tokens > 0
+  return !!(card.side ? definition.backEntryTokens : definition.entryTokens) || card.tokens > 0 || !!definition.carriesTokens || tokenHitPoints(card)
 }
+
+/**
+ * Un personnage sans PV imprimés, dont les PV sont les jetons posés sur lui (Ant-Man et La Guêpe alliés : +1 PV
+ * par jeton Pym, posés en entrant en jeu selon ce qu'on a payé en trop) : sur la table, face visible.
+ */
+export const tokenHitPoints = card => counterKindOf(card) === 'damage' && !!definitionOf(card).hitPointsPerToken
 
 /**
  * La carte prend des jetons génériques : ce sont ses seuls pions (ni personnage ni manigance), ou ils
@@ -187,7 +194,11 @@ export const takesTokens = card => counterKindOf(card) === 'tokens' || mainSchem
 export function addTokens(game, card, amount) {
   if (!card || !takesTokens(card)) return
   card.tokens = Math.max(0, (card.tokens || 0) + amount)
-  logMessage(game, `${cardLabel(card)} : ${plural(card.tokens, 'jeton')}.`)
+  // un personnage dont les PV sont ses jetons : « 3 jetons Pym, 3 PV » (moins ses dégâts)
+  const hitPointsNote = tokenHitPoints(card)
+    ? `${definitionOf(card).entryTokenName ? ` ${definitionOf(card).entryTokenName}` : ''}, ${Math.max(0, characterHitPoints(game, card) - (card.damage ?? 0))} PV`
+    : ''
+  logMessage(game, `${cardLabel(card)} : ${plural(card.tokens, 'jeton')}${hitPointsNote}.`)
 }
 
 /** Les compteurs des boutons + et − d'une carte (CardCounterSteps), du plus prioritaire au moins prioritaire. */
@@ -199,7 +210,8 @@ const entryTokensOf = card => (card.side ? definitionOf(card).backEntryTokens : 
 
 /**
  * Le compteur que visent les boutons + et − d'une carte de la table, ou null si elle n'en a pas : les dégâts d'un
- * allié ou d'un sbire (avant ses jetons), la menace d'une manigance, sinon ses jetons. Ils sont là même à 0
+ * allié ou d'un sbire (avant ses jetons), sauf les jetons d'un personnage dont ce sont les PV (Ant-Man et La
+ * Guêpe alliés : on les pose en entrant en jeu), la menace d'une manigance, sinon ses jetons. Ils sont là même à 0
  * pour un allié, un sbire, une manigance et une carte qui entre en jeu avec des jetons (Utilisations) ; pour les
  * autres cartes (carte face cachée…), seulement si elles portent ce compteur. Le méchant et l'identité gardent
  * leurs PV dans les grands compteurs : seuls des jetons sur leur carte leur en donnent (ou les dégâts d'un des
@@ -210,6 +222,7 @@ export function counterStepKindOf(game, card) {
   const definition = definitionOf(card)
   const isMainSchemeWithCounter = card.faceUp && definition.type === 'main_scheme' && threatCounterScheme(game) === card
   const threat = card.threat || (isMainSchemeWithCounter ? game.counters[2].value : 0)
+  if (tokenHitPoints(card)) return 'tokens'
   if (card.faceUp && ['ally', 'minion'].includes(definition.type) && counterKindOf(card) === 'damage') return 'damage'
   if (card.faceUp && counterKindOf(card) === 'threat') return 'threat'
   if (threat > 0) return 'threat'
@@ -223,22 +236,27 @@ export function counterStepKindOf(game, card) {
  * sur ce compteur (addDamage, addThreat, addTokens) ; pour un personnage, + lui pose un dégât, − lui en retire un.
  * La carte est défaussée quand elle n'a plus de quoi rester : un allié ou un sbire dont les dégâts atteignent ses
  * PV, une manigance annexe qui n'a plus de menace, une carte à Utilisations (amélioration, soutien, attachement)
- * qui n'a plus de jeton. Ne le sont jamais : la manigance principale, un environnement (Entreprise Criminelle), un
- * personnage à jetons (Hawkeye garde sa carte sans Flèche), le méchant, l'identité.
+ * qui n'a plus de jeton, un personnage dont les PV sont ses jetons (La Guêpe alliée) quand − lui en retire un et
+ * qu'ils ne dépassent plus ses dégâts. Ne le sont jamais : la manigance principale, un environnement (Entreprise
+ * Criminelle), un personnage qui porte d'autres jetons (Hawkeye garde sa carte sans Flèche), le méchant, l'identité.
  * Rend ce qu'a donné l'action, pour que l'écran le présente (la défaite du méchant qui perd les PV de Klaw
  * « l'Immortel », une manigance principale achevée…).
  */
 export function stepCounter(game, card, kind, amount, layout = DEFAULT_LAYOUT) {
   let result
+  const tokensBefore = card.tokens ?? 0
   if (kind === 'damage') result = addDamage(game, card, amount, layout)
   else if (kind === 'threat') result = addThreat(game, card, amount)
   else if (kind === 'tokens') addTokens(game, card, amount)
   if (card.zone !== 'table' || !card.faceUp) return result
   const definition = definitionOf(card)
   let emptied = ''
-  // ses PV : ceux de sa carte, plus ceux que lui donnent ses cartes attachées (attachments.js)
-  const hitPoints = definition.hitPoints > 0 ? definition.hitPoints + attachmentBonus(game, card, 'hitPoints') : 0
-  if (kind === 'damage' && ['ally', 'minion'].includes(definition.type) && hitPoints > 0 && card.damage >= hitPoints) emptied = 'de PV'
+  // ses PV : ceux de sa carte, plus ceux que lui donnent ses cartes attachées (attachments.js) et ses jetons quand
+  // ce sont ses PV (La Guêpe alliée) ; un autre personnage imprimé sans PV (0) n'est jamais défaussé ici
+  const hasHitPoints = ['ally', 'minion'].includes(definition.type) && (definition.hitPoints > 0 || tokenHitPoints(card))
+  const outOfHitPoints = hasHitPoints && card.damage >= characterHitPoints(game, card)
+  if (kind === 'damage' && outOfHitPoints && card.damage > 0) emptied = 'de PV'
+  else if (kind === 'tokens' && outOfHitPoints && tokenHitPoints(card) && card.tokens < tokensBefore) emptied = 'de PV'
   else if (kind === 'threat' && amount < 0 && definition.type === 'side_scheme' && !card.threat) emptied = 'de menace'
   else if (kind === 'tokens' && amount < 0 && USES_TYPES.includes(definition.type) && entryTokensOf(card) > 0 && !card.tokens) emptied = 'de jeton'
   if (!emptied) return result

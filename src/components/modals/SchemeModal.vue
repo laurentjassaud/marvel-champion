@@ -1,7 +1,8 @@
 <script setup>
 // La fenêtre de la manigance principale achevée (sa menace a atteint son seuil, moteur : addThreat) : le
 // stade suivant l'a remplacée, avec sa menace de départ et son seuil — ou, au dernier stade, c'est la défaite.
-// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant.
+// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant. Elle montre
+// sa carte : elle se passe de la carte agrandie de la colonne de droite et se centre sur tout l'écran (withoutZoom).
 import { computed } from 'vue'
 import BaseModal from './BaseModal.vue'
 import GameCard, { printedCard } from '../GameCard.vue'
@@ -41,7 +42,7 @@ function restart() {
 </script>
 
 <template>
-  <BaseModal :title="isDefeat ? 'Défaite' : `${cardName(completedScheme)} est achevée`">
+  <BaseModal :title="isDefeat ? 'Défaite' : `${cardName(completedScheme)} est achevée`" without-zoom>
     <div class="show">
       <div class="art" :class="{ completed: isDefeat }">
         <GameCard :card="printedCard(shownCard)" :show-face="true" inert />

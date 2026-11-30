@@ -2,7 +2,8 @@
 // La fenêtre de fin quand le héros tombe à 0 PV (moteur : addDamage, heroDefeated) : « Spider-Man a été
 // battu par Rhino. » La partie est perdue ; « Annuler » remet la partie dans l'état d'avant le dernier dégât.
 // Deadpool, lui, n'est pas battu sous forme de héros (heroRegenerates, rules.js regeneratesAtZero) : la même
-// fenêtre explique ce qui s'est passé (1 PV, alter ego, 1 pion Accélération), et la partie continue.
+// fenêtre explique ce qui s'est passé (1 PV, alter ego, 1 pion Accélération), et la partie continue. Elle montre
+// l'identité : elle se passe de la carte agrandie de la colonne de droite et se centre sur tout l'écran (withoutZoom).
 import { computed } from 'vue'
 import BaseModal from './BaseModal.vue'
 import GameCard, { printedCard } from '../GameCard.vue'
@@ -25,7 +26,7 @@ function restart() {
 </script>
 
 <template>
-  <BaseModal :title="regenerates ? 'Pas mort !' : 'Défaite'">
+  <BaseModal :title="regenerates ? 'Pas mort !' : 'Défaite'" without-zoom>
     <div class="show">
       <div v-if="identity" class="art" :class="{ alive: regenerates }">
         <GameCard :card="printedCard(identity)" :show-face="true" inert />

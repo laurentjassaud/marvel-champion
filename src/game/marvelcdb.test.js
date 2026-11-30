@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseMarvelCdbLink, marvelCdbDefinition, entryTokensFromCardText, fetchMarvelCdbDeck, readMissingSetAsideCards } from './marvelcdb.js'
+import { parseMarvelCdbLink, marvelCdbDefinition, entryTokensFromCardText, carriesTokensFromCardText, fetchMarvelCdbDeck, readMissingSetAsideCards } from './marvelcdb.js'
 import { DEFINITION_BY_ID, DEFINITION_BY_CODE, addImportedDefinitions } from './data.js'
 import * as E from './engine.js'
 
@@ -116,6 +116,30 @@ describe('MarvelCDB : cartes lues sur le site', () => {
     // Ténacité without its period (Kang I), and a mere Tenace status card given by an effect
     expect(marvelCdbDefinition(card('99022', 'villain', 'encounter', 'x', 'Kang', { text: 'Ténacité [star] <b>Interruption forcée</b> : …' })).toughness).toBe(true)
     expect(marvelCdbDefinition(card('99023', 'event', 'basic', null, 'Bouclier', { text: 'Donnez une carte d\'état Tenace à un allié.' })).toughness).toBeUndefined()
+  })
+
+  it('allié qui reçoit des jetons pendant la partie (Bishop) : lu dans le texte anglais, il prend des jetons sur la table', () => {
+    const bishop = card('37011', 'ally', 'justice', null, 'Bishop', {
+      health: 3,
+      real_text: 'Response: After an enemy attacks you, place 1 energy counter here.\n[star] Interrupt: When Bishop attacks, remove each energy counter from him → for each counter discarded this way, he gets +2 ATK for this attack (to a maximum of +6 ATK).'
+    })
+    expect(marvelCdbDefinition(bishop)).toMatchObject({ carriesTokens: true, revision: 5 })
+    const text = (name, realText, type = 'ally') => carriesTokensFromCardText(type, { real_name: name, real_text: realText })
+    expect(text('Jack Flag', 'Response: After Jack Flag thwarts, place 1 ammo counter on him.')).toEqual({ carriesTokens: true })
+    expect(text('Boom Boom', 'Action: Exhaust Boom Boom → add 1 boom counter to her.')).toEqual({ carriesTokens: true })
+    expect(text('Jolt', 'Hero Action: Exhaust your hero → place 1 parley counter on Jolt.', 'minion')).toEqual({ carriesTokens: true })
+    // ses jetons sur une autre carte : pas sur lui (Bang Bang sur un ennemi, Cyclope sur la Force Phénix, Malicia sur l'identité)
+    expect(text('Boom Boom', 'Response: After Boom Boom attacks an enemy, place 1 bomb counter on it.')).toEqual({})
+    expect(text('Cyclops', 'Response: After Cyclops enters play, place 2 power counters on Phoenix Force.')).toEqual({})
+    expect(text('Rogue', 'Reduce the cost to play Rogue by 1 for each charge counter on your identity.')).toEqual({})
+    // une autre sorte de carte : ses jetons passent déjà par le menu
+    expect(text('Bishop', 'Place 1 energy counter here.', 'support')).toEqual({})
+    // sur la table : dégâts (boutons + et −) et jetons (menu, J), à leur place
+    addImportedDefinitions([marvelCdbDefinition(bishop)])
+    const ally = { id: 'test-bishop', definitionId: 'cdb-37011', owner: 'player', zone: 'table', side: 0, faceUp: true, exhausted: false, x: 0, y: 0, zIndex: 0, damage: 0, threat: 0, tokens: 0 }
+    expect(E.characterTakesTokens(ally)).toBe(true)
+    const game = { cards: [ally], counters: [], log: [] }
+    expect(E.counterStepKindOf(game, ally)).toBe('damage')
   })
 })
 

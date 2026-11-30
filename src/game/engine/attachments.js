@@ -15,7 +15,7 @@
 //              effectiveThreatThreshold) ; repris, la manigance peut être achevée aussitôt.
 // L'écran montre toujours ces chiffres sous la forme (+x) (HudCounter).
 
-import { definitionOf, cardName, attachmentsOf, hostOf, attachmentBonus, logMessage, zoneLabel } from './state.js'
+import { definitionOf, cardName, attachmentsOf, hostOf, characterHitPoints, logMessage, zoneLabel } from './state.js'
 import { DEFAULT_LAYOUT, cardSize, keepCardOnTable, placeAttachments } from './layout.js'
 import { moveCard, entryTokensNote } from './moves.js'
 import { defeatVillain, syncVillainCounterWithActive, checkMainSchemeCompleted, threatCounterScheme } from './villains.js'
@@ -64,7 +64,7 @@ function changeHitPoints(game, card, host, sign, layout) {
     const defeated = sign < 0 && type === 'villain' && counter.value === 0
     return { text: `, ${cardName(host)} ${verb} ${hitPoints} PV (${counter.value} PV)`, result: defeated ? defeatVillain(game, host, layout) : undefined }
   }
-  const hitPointsLeft = (definitionOf(host).hitPoints ?? 0) + attachmentBonus(game, host, 'hitPoints') - (host.damage ?? 0)
+  const hitPointsLeft = characterHitPoints(game, host) - (host.damage ?? 0)
   const text = `, ${cardName(host)} ${verb} ${hitPoints} PV`
   if (type === 'villain') {
     // un des Démolisseurs : ses PV sont ceux de sa carte, le compteur suit le méchant actif

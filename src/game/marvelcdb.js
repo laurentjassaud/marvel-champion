@@ -16,10 +16,11 @@ const API_URL = `${SITE_URL}/api/public`
 /**
  * Version des fiches que marvelCdbDefinition écrit (champ `revision`) : on l'augmente quand une fiche gagne une
  * information (2 : le verso des cartes recto verso sous un seul code, Intangible / Dense ; 4 : la règle des cartes
- * qui s'attachent, attachTo et attachBonus). Une fiche plus ancienne, gardée avec un deck ou une partie, est relue
- * sur l'API au prochain import du deck, et remplacée (addImportedDefinitions, data.js). Sans `revision` : la version 1.
+ * qui s'attachent, attachTo et attachBonus ; 5 : les personnages qui reçoivent des jetons, carriesTokens). Une fiche
+ * plus ancienne, gardée avec un deck ou une partie, est relue sur l'API au prochain import du deck, et remplacée
+ * (addImportedDefinitions, data.js). Sans `revision` : la version 1.
  */
-export const IMPORT_REVISION = 4
+export const IMPORT_REVISION = 5
 
 /** La table connaît cette carte, à jour : une carte de ses boîtes, ou lue sur MarvelCDB par cette version de l'import. */
 function isKnownCode(code) {
@@ -72,6 +73,24 @@ export function entryTokensFromCardText(apiCard) {
   return match ? { entryTokens: Number(match[1]) } : {}
 }
 
+/** Les personnages qui peuvent recevoir des jetons pendant la partie (carriesTokensFromCardText). */
+const CHARACTER_TYPES_WITH_COUNTERS = ['ally', 'minion']
+
+/**
+ * Un allié ou un sbire qui reçoit des jetons pendant la partie sans entrer en jeu avec, lu dans son texte anglais :
+ * des jetons sur lui-même, « here » (Bishop : « place 1 energy counter here »), « on him / her » (Jack Flag,
+ * Firebird), « to her » (Big Bang), « from him », ou sous son nom (Jolt : « place 1 parley counter on Jolt »).
+ * Pas « on it », qui vise la cible d'un effet (Bang Bang pose ses jetons Bombe sur un ennemi). Rend
+ * {carriesTokens: true}, ou {}.
+ */
+export function carriesTokensFromCardText(type, apiCard) {
+  if (!CHARACTER_TYPES_WITH_COUNTERS.includes(type)) return {}
+  const name = (apiCard.real_name ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const self = `here|him|her|this card${name ? `|${name}` : ''}`
+  const onItself = new RegExp(`\\bcounters? (?:here|(?:on|from|to) (?:${self}))(?![\\w-])`, 'i')
+  return onItself.test(apiCard.real_text ?? '') ? { carriesTokens: true } : {}
+}
+
 /** Liste de traits "Objet. Tech." → ['objet', 'tech']. */
 const traitList = traitsText => traitsText.split('.').map(trait => trait.trim().toLowerCase()).filter(Boolean)
 
@@ -113,6 +132,8 @@ export function marvelCdbDefinition(apiCard, origin = MARVELCDB_ORIGIN) {
   const englishToughness = /(^|[\s.>])Toughness(?=[\s.,<[]|$)/.test(apiCard.real_text ?? '')
   if (frenchToughness || englishToughness) definition.toughness = true
   Object.assign(definition, entryTokensFromCardText(apiCard))
+  // un allié ou un sbire qui reçoit des jetons pendant la partie (Bishop et ses jetons Énergie)
+  Object.assign(definition, carriesTokensFromCardText(type, apiCard))
   // une carte qui s'attache : à quoi, et ce qu'elle donne à sa cible (attachRules.js, engine/attachments.js)
   Object.assign(definition, attachRuleOf(type, apiCard.real_text) ?? {})
   const backCard = apiCard.linked_card

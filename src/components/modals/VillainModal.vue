@@ -1,7 +1,9 @@
 <script setup>
 // La fenêtre du méchant : ce qu'a donné la défaite d'un méchant (moteur, defeatVillain) — l'étape suivante,
 // le nouveau méchant actif des Démolisseurs, un changement de stade de Kang en attente, ou la victoire.
-// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant.
+// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant. La victoire,
+// comme les fenêtres de défaite, se passe de la carte agrandie de la colonne de droite (BaseModal withoutZoom) :
+// le fond couvre tout l'écran et la fenêtre s'y centre.
 import { computed } from 'vue'
 import BaseModal from './BaseModal.vue'
 import GameCard, { printedCard } from '../GameCard.vue'
@@ -49,7 +51,7 @@ function restart() {
 </script>
 
 <template>
-  <BaseModal :title="title">
+  <BaseModal :title="title" :without-zoom="result.kind === 'victory'">
     <div class="show" :class="result.kind">
       <div class="art" :class="{ defeated: isDefeatedShown }">
         <GameCard :card="printedCard(shownCard)" :show-face="true" inert />

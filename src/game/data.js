@@ -52,6 +52,7 @@ const SHORT_KEYS = {
   l: 'landscape', // 1 si la carte est à l'horizontale (manigances)
   st: 'stage', // étape d'un méchant (I, II, III) ou stade d'une manigance principale (1A, 2A…)
   hp: 'hitPoints', // points de vie (identité, méchant, allié, sbire)
+  hpt: 'hitPointsPerToken', // PV que donne chaque jeton posé sur la carte (Ant-Man et La Guêpe alliés, imprimés à 0 PV : 1 par jeton Pym)
   hs: 'handSize', // taille de main de la face A (héros)
   th: 'threshold', // seuil de menace d'une manigance principale
   esc: 'acceleration', // menace d'accélération imprimée sur une manigance principale (nombre ou "X")
@@ -64,7 +65,7 @@ const SHORT_KEYS = {
   tr: 'traits', // traits de la face A, en minuscules (méchants, sbires, améliorations joueur)
   btr: 'backTraits', // traits de la face B
   tk: 'entryTokens', // nombre de jetons avec lesquels la carte entre en jeu (Utilisations, « entre en jeu avec »)
-  tkn: 'entryTokenName', // nom de ces jetons (« Toile », « Munition »…)
+  tkn: 'entryTokenName', // nom de ces jetons (« Toile », « Munition »…), ou de ceux que porte la carte (« Pym »)
   btk: 'backEntryTokens', // la même chose pour la face B (Accès de Folie)
   btkn: 'backEntryTokenName',
   capture: 'capturesAlly', // Capturé par Hydra : prend un allié Captif, mis de côté, quand elle est révélée
@@ -76,7 +77,8 @@ const SHORT_KEYS = {
   bimg: 'backImageUrl' // carte lue sur MarvelCDB : l'image de la face B
   // Les autres clés gardent le même nom : id, code, toughness (mot-clé Ténacité : entre en jeu avec une
   // carte d'état Tenace), cost (coût des alliés propres au héros), captive (allié Captif de Taskmaster),
-  // forms (noms des formes héros des faces A et C : ["Minuscule", "Géant"]).
+  // forms (noms des formes héros des faces A et C : ["Minuscule", "Géant"]), carriesTokens (allié ou sbire lu
+  // sur MarvelCDB qui reçoit des jetons pendant la partie : Bishop et ses jetons Énergie, marvelcdb.js).
 }
 
 /**
@@ -384,12 +386,15 @@ export const MODULAR_SETS = [
 /**
  * Boîtes proposées à la mise en place (écran Nouvelle partie, scénarios et sets modulaires tirés au hasard) : la
  * boîte de base (3 scénarios, 5 sets modulaires), le paquet de scénarios Le Bouffon Vert (2 scénarios, Entreprise à
- * Risques et Formule Mutagène, et leurs 4 sets modulaires), les paquets héros Captain America, Hulk et Thor, et le
- * scénario fan-made Kraven le Chasseur (et son set modulaire Savage Six). Les cartes des autres boîtes restent
- * connues de la table (leurs héros, parties sauvegardées, decks importés). Une boîte ajoutée ici l'est aussi aux
- * globPatterns de vite.config.js (ses images, hors ligne).
+ * Risques et Formule Mutagène, et leurs 4 sets modulaires), la boîte de campagne L'Avènement de Crâne Rouge (ses 5
+ * scénarios, joués chacun seul : Crossbones, L'Homme Absorbant, Taskmaster, Zola, Crâne Rouge ; et ses 3 sets
+ * modulaires), le paquet de scénario Kang le Conquérant (et ses 3 sets modulaires : Temporel, Les Anachronautes, Le
+ * Maître du Temps), les paquets héros Captain America, Hulk et Thor, et le scénario fan-made Kraven le Chasseur (et
+ * son set modulaire Savage Six). Les cartes des autres boîtes restent connues de la table (leurs héros, parties
+ * sauvegardées, decks importés). Une boîte ajoutée ici l'est aussi aux globPatterns de vite.config.js (ses images,
+ * hors ligne).
  */
-export const AVAILABLE_PACKS = ['core', 'green_goblin', 'captain_america', 'hulk', 'thor', 'kraven']
+export const AVAILABLE_PACKS = ['core', 'green_goblin', 'rise_of_red_skull', 'kang', 'captain_america', 'hulk', 'thor', 'kraven']
 /** Le set (scénario, set modulaire) a des cartes dans une des boîtes proposées. */
 const isAvailableSet = setId => CARD_DEFINITIONS.some(definition => definition.set === setId && AVAILABLE_PACKS.includes(definition.pack))
 /**

@@ -34,6 +34,22 @@ const CROPS = {
   a_mess_of_things: [0.14, 0.1, 0.28],
   power_drain: [0.05, 0.03, 0.3],
   running_interference: [0.08, 0, 0.3],
+  // L'Avènement de Crâne Rouge : la première étape de chaque méchant ; le Soldat Lance-Flammes d'Hydra (Offensive
+  // d'Hydra), le Couteau de Combat (Maîtrise des Armes), les soldats de la manigance Patrouille d'Hydra
+  crossbones: [0.2, 0.14, 0.4],
+  absorbing_man: [0.33, 0.14, 0.4],
+  taskmaster: [0.3, 0.13, 0.4],
+  zola: [0.33, 0.15, 0.42],
+  red_skull: [0.24, 0.12, 0.34],
+  hydra_assault: [0.35, 0.12, 0.45],
+  weapon_master: [0.28, 0, 0.45],
+  hydra_patrol: [0, 0.1, 0.35],
+  // Kang le Conquérant : Kang (I) ; le Tyrannosaure Rex de la manigance Portail Temporel (Temporel), le groupe de
+  // la manigance Les Anachronautes, et Kang (Le Maître du Temps), le sbire de son set (PORTRAIT_CARD_IDS)
+  kang: [0.3, 0.16, 0.38],
+  temporal: [0, 0.02, 0.3],
+  anachronauts: [0, 0.08, 0.32],
+  master_of_time: [0.3, 0.15, 0.4],
   // fan-made : Kraven le Chasseur (I) ; le Vautour et King Cobra sur la manigance Les Savage Six
   kraven: [0.4, 0.13, 0.42],
   savage_six: [0, 0.13, 0.42],
@@ -48,7 +64,14 @@ const DEFAULT_CROP = [0.2, 0.16, 0.6]
  * manigance annexe, sinon son sbire, sinon son attachement ou sa traîtrise (Gadgets du Bouffon).
  */
 const PORTRAIT_TYPES = { hero: ['hero'], villain: ['villain'], modular: ['side_scheme', 'minion', 'attachment', 'treachery'] }
+/**
+ * Les sets dont le portrait vient d'une autre carte : Le Maître du Temps, dont la manigance annexe (Lueur des Sphères
+ * Séculaires) est une sphère presque blanche, montre son sbire Kang (Le Maître du Temps).
+ */
+const PORTRAIT_CARD_IDS = { master_of_time: 'kng-47' }
 function portraitCard(kind, setId) {
+  const chosen = PORTRAIT_CARD_IDS[setId] && CARD_DEFINITIONS.find(candidate => candidate.id === PORTRAIT_CARD_IDS[setId])
+  if (chosen) return chosen
   for (const type of PORTRAIT_TYPES[kind]) {
     // la première des fiches ; pour un héros, la première par code : la version 1 d'Ironheart, dont les trois
     // identités ont le même set

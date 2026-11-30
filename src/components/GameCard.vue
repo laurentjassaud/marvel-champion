@@ -138,7 +138,7 @@ const isActiveVillain = computed(() => {
   return props.positioned && !!activeSet && definition.type === 'villain' && definition.set === activeSet
 })
 /**
- * Les pions à poser : {kind, value, label, style}. La manigance principale porte la menace du compteur (le
+ * Les pions à poser : {kind, value, label, style}. La manigance principale, sur sa face B, porte la menace du compteur (le
  * moteur la garde là, pas sur la carte), sauf sur une carte « telle qu'imprimée ». Place et angle viennent
  * de l'identité de la carte : différents d'une carte à l'autre, les mêmes à chaque affichage.
  */
@@ -152,7 +152,11 @@ const tokenLayout = computed(() => {
 const maxTokenAngle = computed(() => (tokenLayout.value === 'uprightPair' ? PAIR_MAX_TOKEN_ANGLE : MAX_TOKEN_ANGLE))
 const tokens = computed(() => {
   const card = props.card
-  const counterThreat = !card.printed && card.id === gameStore.threatSchemeId ? gameStore.game.counters[2].value : 0
+  // la menace du compteur ne se pose que sur la face B de la manigance principale : la face A est celle de sa mise
+  // en place (une manigance sans face B la porte toujours)
+  const definition = definitionOf(card)
+  const onThreatSide = card.side === 1 || !(definition.backName || definition.backStage)
+  const counterThreat = !card.printed && onThreatSide && card.id === gameStore.threatSchemeId ? gameStore.game.counters[2].value : 0
   const values = { damage: card.damage, threat: card.threat || counterThreat, tokens: card.tokens }
   return TOKEN_KINDS.filter(({ kind }) => values[kind] > 0).map(({ kind, singular, plural }) => {
     const { x, y } = TOKEN_ZONES[tokenLayout.value][kind]

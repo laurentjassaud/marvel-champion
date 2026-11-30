@@ -47,15 +47,17 @@ describe('données', () => {
     expect(MODULAR_SETS.find(m => m.id === 'the_doomsday_chair').name).toBe("Le Siège de l'Apocalypse")
   })
 
-  it('mise en place : la boîte de base, le paquet Le Bouffon Vert, les paquets héros Captain America, Hulk et Thor, et Kraven (fan-made)', () => {
+  it('mise en place : la boîte de base, les paquets Le Bouffon Vert et Kang, la campagne de Crâne Rouge, les paquets héros Captain America, Hulk et Thor, et Kraven (fan-made)', () => {
     // tous les héros de la table, avec leur précon (les autres se lisent en ligne : game/precons.js)
     expect(AVAILABLE_HEROES.map(h => h.id)).toEqual(['spider_man', 'captain_marvel', 'she_hulk', 'iron_man', 'black_panther', 'black_widow', 'doctor_strange',
       'captain_america', 'hulk', 'ms_marvel', 'thor', 'hawkeye', 'spider_woman', 'quicksilver', 'scarlet_witch', 'wasp', 'ant_man'])
     // chaque héros proposé a son deck préconstruit
     for (const hero of AVAILABLE_HEROES) expect(PRECON_DECKS[hero.id], hero.id).toBeTruthy()
-    expect(AVAILABLE_SCENARIOS.map(v => v.id)).toEqual(['rhino', 'klaw', 'ultron', 'risky_business', 'mutagen_formula', 'kraven'])
+    expect(AVAILABLE_SCENARIOS.map(v => v.id)).toEqual(['rhino', 'klaw', 'ultron', 'risky_business', 'mutagen_formula', 'crossbones', 'absorbing_man',
+      'taskmaster', 'zola', 'red_skull', 'kang', 'kraven'])
     expect(AVAILABLE_MODULAR_SETS.map(m => m.id)).toEqual(['bomb_scare', 'masters_of_evil', 'under_attack', 'legions_of_hydra', 'the_doomsday_chair',
-      'goblin_gimmicks', 'a_mess_of_things', 'power_drain', 'running_interference', 'savage_six'])
+      'goblin_gimmicks', 'a_mess_of_things', 'power_drain', 'running_interference', 'hydra_assault', 'weapon_master', 'hydra_patrol', 'temporal',
+      'anachronauts', 'master_of_time', 'savage_six'])
     // le set conseillé de chaque scénario proposé est proposé lui aussi
     for (const scenario of AVAILABLE_SCENARIOS) {
       for (const id of scenario.advisedModulars) expect(AVAILABLE_MODULAR_SETS.map(m => m.id), scenario.id).toContain(id)
@@ -707,9 +709,12 @@ describe('dégâts et menace', () => {
     const scheme = E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'main_scheme')
     E.addThreat(s, scheme, 1)
     expect(s.counters[2].value).toBe(3)
+    // posée sur la table, la manigance annexe entre en jeu avec sa menace de départ
     const side = onTable(s, 'side_scheme')
+    const startingThreat = E.startingThreatOf(side)
+    expect(side.threat).toBe(startingThreat)
     E.addThreat(s, side, 2)
-    expect(side.threat).toBe(2)
+    expect(side.threat).toBe(startingThreat + 2)
     expect(s.counters[2].value).toBe(3)
     const minion = onTable(s, 'minion')
     E.addThreat(s, minion, 1)
@@ -1368,6 +1373,44 @@ describe('boutons + et − d\'une carte (CardCounterSteps)', () => {
     expect(E.counterStepKindOf(s, hawkeye)).toBe('damage')
     for (let i = 0; i < 4; i++) E.stepCounter(s, hawkeye, 'tokens', -1, L)
     expect(hawkeye).toMatchObject({ zone: 'table', tokens: 0 })
+  })
+
+  it('La Guêpe et Ant-Man alliés, imprimés à 0 PV : leurs PV sont leurs jetons Pym, que visent les boutons', () => {
+    expect(DEFINITION_BY_ID['ant-11']).toMatchObject({ hitPoints: 0, hitPointsPerToken: 1, entryTokenName: 'Pym' })
+    const s = game()
+    const wasp = { id: 'test-wasp', definitionId: 'wsp-12', owner: 'player', zone: 'hand', side: 0, faceUp: true, exhausted: false, x: 0, y: 0, zIndex: 0, damage: 0, threat: 0, tokens: 0 }
+    s.cards.push(wasp)
+    onTable(s, wasp)
+    expect(E.definitionOf(wasp)).toMatchObject({ hitPoints: 0, hitPointsPerToken: 1 })
+    expect(E.counterStepKindOf(s, wasp)).toBe('tokens')
+    expect(E.characterTakesTokens(wasp)).toBe(true)
+    // − avant que ses jetons soient posés : elle reste
+    E.stepCounter(s, wasp, 'tokens', -1, L)
+    expect(wasp).toMatchObject({ zone: 'table', tokens: 0 })
+    for (let i = 0; i < 3; i++) E.stepCounter(s, wasp, 'tokens', 1, L)
+    expect(E.characterHitPoints(s, wasp)).toBe(3)
+    expect(s.log.at(-1).text).toBe('« La Guêpe » : 3 jetons Pym, 3 PV.')
+    // ses dégâts (menu, G) ne la défaussent pas ; un jeton retiré, ses PV ne dépassent plus ses dégâts : à la défausse
+    E.addDamage(s, wasp, 2, L)
+    expect(wasp).toMatchObject({ zone: 'table', damage: 2 })
+    E.stepCounter(s, wasp, 'tokens', -1, L)
+    expect(wasp.zone).toBe('playerDiscard')
+    expect(s.log.at(-1).text).toBe('« La Guêpe » n\'a plus de PV : à la défausse.')
+  })
+
+  it('les PV d\'un allié comptent ses jetons Pym et ses cartes attachées : détachée, la carte qui lui en donnait le défausse', () => {
+    const s = game()
+    const card = (id, definitionId) => ({ id, definitionId, owner: 'player', zone: 'hand', side: 0, faceUp: true, exhausted: false, x: 0, y: 0, zIndex: 0, damage: 0, threat: 0, tokens: 0 })
+    const antMan = card('test-ant-man', 'ant-11')
+    const suit = card('test-suit', 'ant-18')
+    s.cards.push(antMan, suit)
+    onTable(s, antMan)
+    E.addTokens(s, antMan, 1)
+    E.attachCard(s, suit, antMan, L)
+    expect(E.characterHitPoints(s, antMan)).toBe(3)
+    E.addDamage(s, antMan, 2, L)
+    E.detachCard(s, suit, L)
+    expect(antMan.zone).toBe('playerDiscard')
   })
 
   it('les manigances : la menace, même à 0 ; une manigance annexe sans menace part à la défausse, pas la principale', () => {
@@ -2664,6 +2707,19 @@ describe('L\'Ombre du Passé : mettre en jeu la Némésis', () => {
     expect(nemesisCards(widow, 'black_widow').filter(c => c.zone === 'encounterDeck').map(E.cardName).sort()).toEqual(['Mercenaire d\'Hydra', 'Mercenaire d\'Hydra', 'Tir Mortel'])
     const kamala = game({ hero: 'ms_marvel', deckList: PRECON_DECKS.ms_marvel })
     expect(E.cardName(E.putNemesisIntoPlay(kamala, L).minion)).toBe('Thomas Edison') // pas son Robot Géant
+  })
+
+  it('la manigance du set Némésis, glissée de « De côté » sur la table, entre en jeu avec sa menace de départ', () => {
+    const widow = game({ hero: 'black_widow', deckList: PRECON_DECKS.black_widow })
+    const sideScheme = nemesisCards(widow, 'black_widow').find(c => E.definitionOf(c).type === 'side_scheme')
+    expect(sideScheme.zone).toBe('setAside')
+    E.moveCard(widow, sideScheme, 'table', { x: 300, y: 200 })
+    expect(sideScheme.threat).toBe(4) // 3, plus 1 par héros
+    expect(logTexts(widow).at(-1)).toBe('« Tueur à Louer » : de côté → table, avec 4 menaces.')
+    // déplacée sur la table, ou revenue avec de la menace : sa menace ne change pas
+    E.addThreat(widow, sideScheme, -3)
+    E.moveCard(widow, sideScheme, 'table', { x: 500, y: 200 })
+    expect(sideScheme.threat).toBe(1)
   })
 })
 

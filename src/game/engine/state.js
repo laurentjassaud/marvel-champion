@@ -152,6 +152,16 @@ export const hostOf = (game, card) => (card.attachedToId ? cardById(game, card.a
 export const attachmentBonus = (game, host, kind) => attachmentsOf(game, host)
   .reduce((total, card) => total + (definitionOf(card).attachBonus?.[kind] ?? 0), 0)
 
+/**
+ * Les PV d'un allié ou d'un sbire de la table : ceux de sa carte, plus ceux que lui donnent ses cartes attachées et,
+ * pour un personnage dont les PV sont des jetons (`hitPointsPerToken` : Ant-Man et La Guêpe alliés, imprimés à
+ * 0 PV, gagnent +1 PV par jeton Pym), ses jetons.
+ */
+export function characterHitPoints(game, card) {
+  const definition = definitionOf(card)
+  return (definition.hitPoints ?? 0) + attachmentBonus(game, card, 'hitPoints') + (definition.hitPointsPerToken ?? 0) * (card.tokens ?? 0)
+}
+
 /** La carte d'identité du joueur. */
 export const identityCard = game => game.cards.find(card => card.isIdentity)
 

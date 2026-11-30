@@ -6,7 +6,8 @@
 // jetons d'une carte qui entre en jeu avec des jetons, même à 0 ; sur les autres cartes, le compteur qu'elles
 // portent. La carte part à la défausse quand elle n'a plus de quoi rester (allié ou sbire dont les dégâts atteignent
 // ses PV, manigance annexe sans menace, Utilisations sans jeton : engine stepCounter). Un personnage qui porte aussi
-// des jetons (Hawkeye et ses Flèches) : ses dégâts. Posés par GameTable,
+// des jetons (Hawkeye et ses Flèches) : ses dégâts ; un personnage dont les PV sont ses jetons (Ant-Man et La Guêpe
+// alliés, imprimés à 0 PV, et leurs jetons Pym) : ses jetons, ses dégâts passant par le menu. Posés par GameTable,
 // par-dessus toutes les cartes ; ni le lasso ni la désélection de la table ne partent d'un appui sur eux
 // (usePointer, GameTable).
 import { ref, computed, watch } from 'vue'

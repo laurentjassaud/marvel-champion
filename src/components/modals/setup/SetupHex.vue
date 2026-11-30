@@ -2,7 +2,8 @@
 // Une étape de la fenêtre « Préparation de la partie » (maquette Figma, 2e version) : une place de 137,94 ×
 // 121,5 px entre deux crochets. Vide, les crochets sont lavande et deux flèches désignent la place à remplir ;
 // remplie, ils se resserrent, en violet, autour du portrait du choix (66 px, son ombre dessous), qui entre en
-// se posant. L'étape en cours luit doucement. Un appui revient à son étape.
+// se posant. Un choix à plusieurs (les sets modulaires de Crossbones) montre où il en est, « 1/3 », puis « OK ! ».
+// L'étape en cours luit doucement. Un appui revient à son étape.
 import { computed } from 'vue'
 import { cropStyle } from './portraits.js'
 import hexEmptyUrl from '../../../assets/setup/hex-empty.svg'
@@ -22,16 +23,30 @@ const props = defineProps({
   imageUrl: { type: String, default: '' },
   crop: { type: Array, default: () => [0, 0, 1] },
   /** Choix « au hasard » : « Hasard » à la place du portrait. */
-  random: Boolean
+  random: Boolean,
+  /**
+   * Un choix à plusieurs (les 3 sets modulaires de Crossbones) : où il en est, « 1/3 », à la place du portrait, dès
+   * le premier choix ; complet (done), « OK ! » s'y ajoute, en jaune comme les sets choisis.
+   */
+  progress: { type: String, default: '' }
 })
 defineEmits(['select'])
 
 /** Ce que montre la place ; sa clé change à chaque nouveau choix, qui entre alors en se posant. */
 const content = computed(() => {
+  if (props.progress) return { kind: 'progress', key: `progress-${props.progress}` }
   if (!props.done) return { kind: 'empty', key: 'empty' }
   if (props.random) return { kind: 'random', key: 'random' }
   if (props.imageUrl) return { kind: 'portrait', key: props.imageUrl }
   return { kind: 'none', key: 'none' }
+})
+/** La place est remplie : l'étape est faite, ou un choix à plusieurs est commencé. */
+const filled = computed(() => props.done || !!props.progress)
+/** Ce que lisent les lecteurs d'écran : le choix, « 1 sur 3 choisis », ou « à choisir ». */
+const spokenValue = computed(() => {
+  if (props.value) return props.value
+  if (props.progress) return `${props.progress.replace('/', ' sur ')} choisis`
+  return 'à choisir'
 })
 /** Les crochets, dessinés en masque (leur couleur suit l'état) ; entre guillemets : une image intégrée, data:, en contient. */
 const EMPTY_MASK = `url("${hexEmptyUrl}")`
@@ -39,8 +54,8 @@ const DONE_MASK = `url("${hexDoneUrl}")`
 </script>
 
 <template>
-  <button type="button" class="hex" :class="{ active, done }" :aria-current="active ? 'step' : undefined"
-    :aria-label="`${name} : ${value || 'à choisir'}`" @click="$emit('select')">
+  <button type="button" class="hex" :class="{ active, done: filled }" :aria-current="active ? 'step' : undefined"
+    :aria-label="`${name} : ${spokenValue}`" @click="$emit('select')">
     <span class="brackets empty" :style="{ '--mask': EMPTY_MASK }" aria-hidden="true" />
     <span class="brackets filled" :style="{ '--mask': DONE_MASK }" aria-hidden="true" />
     <img class="shadow" :src="shadowUrl" width="60" height="15" alt="" draggable="false">
@@ -48,6 +63,10 @@ const DONE_MASK = `url("${hexDoneUrl}")`
       <Transition name="fill">
         <span v-if="content.kind === 'portrait'" :key="content.key" class="portrait">
           <img :src="imageUrl" :style="cropStyle(crop)" alt="" draggable="false">
+        </span>
+        <span v-else-if="content.kind === 'progress'" :key="content.key" class="portrait special progress" :class="{ complete: done }">
+          <span>{{ progress }}</span>
+          <span v-if="done" class="ok">OK !</span>
         </span>
         <span v-else-if="content.kind === 'random'" key="random" class="portrait special">Hasard</span>
         <span v-else-if="content.kind === 'none'" key="none" class="portrait special">–</span>
@@ -103,6 +122,12 @@ const DONE_MASK = `url("${hexDoneUrl}")`
   font: italic 500 max(12px, calc(15 * var(--su)))/1 var(--font-display); text-transform: uppercase; color: #fff;
   text-shadow: 0 0 8px rgb(0 0 0 / .85);
 }
+
+/* un choix à plusieurs : « 1/3 », puis, complet, « 3/3 » et « OK ! » en jaune, le carré cerné de jaune comme les
+   sets choisis */
+.portrait.progress { align-content: center; gap: calc(3 * var(--su)); font-size: max(14px, calc(19 * var(--su))); font-weight: 600; }
+.portrait.progress.complete { border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow), 0 0 0 3px rgb(0 0 0 / .45); }
+.portrait.progress .ok { color: var(--yellow); font-weight: 700; }
 
 /* un nouveau choix se pose : il arrive un peu grand et transparent ; l'ancien s'efface vite */
 .fill-enter-active { transition: opacity 220ms var(--ease-out), transform 320ms var(--ease-out); }

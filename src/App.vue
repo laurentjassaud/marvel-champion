@@ -30,6 +30,7 @@ import VillainModal from './components/modals/VillainModal.vue'
 import SchemeModal from './components/modals/SchemeModal.vue'
 import DefeatModal from './components/modals/DefeatModal.vue'
 import ReshuffleModal from './components/modals/ReshuffleModal.vue'
+import TopCardModal from './components/modals/TopCardModal.vue'
 import { useGameStore } from './stores/game.js'
 import { useUiStore } from './stores/ui.js'
 import { usePointer } from './composables/usePointer.js'
@@ -122,5 +123,6 @@ watch(mulliganDue, due => {
     <SchemeModal v-else-if="ui.modal?.type === 'scheme' && gameStore.isReady" :key="`scheme-${ui.modal.result.kind}-${ui.modal.result.fromCardId}`" />
     <DefeatModal v-else-if="ui.modal?.type === 'defeat' && gameStore.isReady" />
     <ReshuffleModal v-else-if="ui.modal?.type === 'reshuffle' && gameStore.isReady" />
+    <TopCardModal v-else-if="ui.modal?.type === 'topCard' && gameStore.isReady" />
   </div>
 </template>

@@ -101,6 +101,8 @@ const chosenScenario = computed(() => SCENARIOS.find(scenario => scenario.id ===
 const isCrew = computed(() => !!chosenScenario.value && !!scenarioRules(chosenScenario.value.id).crew)
 const modularsNeeded = computed(() => modularsNeededBy(form.scenario))
 const pickedModulars = computed(() => (Array.isArray(form.modulars) ? form.modulars : []))
+/** Le méchant prend plusieurs sets (Crossbones 3, Crâne Rouge 2) : les sets choisis se cernent de jaune, l'hexagone les compte. */
+const picksSeveralModulars = computed(() => !isCrew.value && modularsNeeded.value > 1)
 const modularName = modularId => MODULAR_SETS.find(modular => modular.id === modularId)?.name ?? ''
 /** Le détail d'un scénario, au pied quand on le survole : son titre ou sa difficulté, et « fan-made ». */
 const scenarioDetail = scenario => [scenario.title ?? scenario.level, scenario.fanMade ? 'fan-made' : ''].filter(Boolean).join(' · ')
@@ -163,12 +165,17 @@ const hexes = computed(() => {
   const heroValue = heroRandom ? 'au hasard' : form.hero ? heroName(form.hero) : ''
   const villainValue = villainRandom ? 'au hasard' : chosenScenario.value?.villainName ?? ''
   const modularValue = isCrew.value ? 'aucun' : form.modulars === 'random' ? 'au hasard' : pickedModulars.value.map(modularName).join(', ')
+  // plusieurs sets à choisir : l'hexagone compte les sets pris (« 1/3 », puis « OK ! ») au lieu d'un portrait
+  const modularProgress = picksSeveralModulars.value && pickedModulars.value.length
+    ? `${pickedModulars.value.length}/${modularsNeeded.value}`
+    : ''
   return [
     { value: heroValue, random: heroRandom, ...(form.hero && !heroRandom ? portraitOf('hero', form.hero) : {}) },
     { value: villainValue, random: villainRandom, ...(chosenScenario.value ? portraitOf('villain', form.scenario) : {}) },
     {
       value: doneSteps.value[2] ? modularValue : '',
       random: form.modulars === 'random',
+      progress: modularProgress,
       ...(pickedModulars.value.length && !isCrew.value ? portraitOf('modular', pickedModulars.value[0]) : {})
     }
   ].map((hex, index) => ({ ...hex, ...STEPS[index], done: doneSteps.value[index] }))
@@ -287,7 +294,7 @@ watch(step, async () => {
         <ol class="hexes" aria-label="Étapes de la mise en place">
           <li v-for="(hex, index) in hexes" :key="hex.id">
             <SetupHex :name="hex.name" :value="hex.value" :done="hex.done" :active="step === index" :image-url="hex.imageUrl"
-              :crop="hex.crop" :random="hex.random" @select="goTo(index)" />
+              :crop="hex.crop" :random="hex.random" :progress="hex.progress" @select="goTo(index)" />
           </li>
         </ol>
         <div class="difficulty" role="radiogroup" aria-label="Difficulté">
@@ -341,7 +348,7 @@ watch(step, async () => {
                 <div class="choices">
                   <PortraitChoice v-for="(modular, index) in AVAILABLE_MODULAR_SETS" :key="modular.id" :style="{ '--i': index }"
                     :label="modular.name" v-bind="portraitOf('modular', modular.id)" :selected="pickedModulars.includes(modular.id)"
-                    :advised="advisedModularsOf(form.scenario).includes(modular.id)" :fan-made="!!modular.fanMade"
+                    :multiple="picksSeveralModulars" :advised="advisedModularsOf(form.scenario).includes(modular.id)" :fan-made="!!modular.fanMade"
                     v-on="pointing(modular.name, modularDetail(modular))"
                     @pick="pickModular(modular.id)" />
                   <PortraitChoice :style="{ '--i': AVAILABLE_MODULAR_SETS.length }" label="Au hasard" special

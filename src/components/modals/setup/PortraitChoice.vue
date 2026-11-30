@@ -1,7 +1,8 @@
 <script setup>
 // Une case de la grille de la fenêtre « Préparation de la partie » (maquette Figma, 2e version) : 88 × 88 px,
 // fond sombre, filet discret et coins marqués de traits de 20 px ; dedans, le portrait (78 px, coins de 8 px,
-// cerné de noir). Choisie, ses coins et son filet passent au lavande. Une case spéciale (« Au hasard ») montre
+// cerné de noir). Choisie, ses coins et son filet passent au lavande ; au jaune dans un choix à plusieurs (les sets
+// modulaires d'un méchant qui en prend plusieurs). Une case spéciale (« Au hasard ») montre
 // son nom sur un carré violet, comme la case « Random » de la maquette ; le slot peut y ajouter un signe
 // au-dessus du nom. Une case vide (filler) complète la rangée, comme sur la maquette.
 // Le nom et le détail ne s'affichent pas dans la case : la fenêtre les montre au pied quand on la survole ou
@@ -20,6 +21,8 @@ defineProps({
   crop: { type: Array, default: () => [0, 0, 1] },
   /** La case est le choix fait. */
   selected: Boolean,
+  /** Une case d'un choix à plusieurs (les 3 sets modulaires de Crossbones) : choisie, elle se cerne de jaune. */
+  multiple: Boolean,
   /** Choix conseillé (set modulaire du méchant) : une petite pastille jaune. */
   advised: Boolean,
   /** Scénario ou set fait par des fans : un badge « Fan-made » sur le bas du portrait. */
@@ -36,7 +39,7 @@ defineEmits(['pick'])
 
 <template>
   <span v-if="filler" class="choice filler" aria-hidden="true" />
-  <button v-else type="button" class="choice" :class="{ selected, special, busy }" :aria-pressed="selected" :aria-busy="busy || undefined"
+  <button v-else type="button" class="choice" :class="{ selected, multiple, special, busy }" :aria-pressed="selected" :aria-busy="busy || undefined"
     :aria-label="[label, detail, advised ? 'conseillé' : '', fanMade ? 'fan-made' : ''].filter(Boolean).join(', ')" @click="$emit('pick')">
     <span class="thumb">
       <span v-if="special" class="special-label" aria-hidden="true"><slot />{{ label }}</span>
@@ -97,6 +100,10 @@ defineEmits(['pick'])
 /* choisie : coins, filet et cadre du portrait en lavande */
 .choice.selected { --corner: #c2c3fd; border-color: rgb(194 195 253 / .45); }
 .selected .thumb { border-color: #c2c3fd; }
+/* choisie parmi plusieurs (sets modulaires de Crossbones, de Crâne Rouge) : en jaune, on compte d'un coup d'œil
+   les sets pris ; le cadre du portrait s'épaissit */
+.choice.selected.multiple { --corner: var(--yellow); border-color: rgb(255 194 25 / .55); }
+.selected.multiple .thumb { border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow), 0 0 0 3px rgb(0 0 0 / .45); }
 .choice:active .thumb { transform: scale(.96); }
 
 /* conseillé : une pastille jaune, à cheval sur le coin haut droit, par-dessus la case voisine (dessinée après) */
@@ -131,6 +138,7 @@ defineEmits(['pick'])
 @media (hover: hover) and (pointer: fine) {
   .choice:not(.filler):hover { --corner: #6567c6; }
   .choice.selected:hover { --corner: #c2c3fd; }
+  .choice.selected.multiple:hover { --corner: var(--yellow); }
   .choice:hover .thumb img { filter: brightness(1.12); }
 }
 .choice:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }

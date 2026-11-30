@@ -10,7 +10,7 @@
   {"id": "wsp-09", "code": "9", "n": "Ailes Biosynthétiques", "t": "upgrade", "f": "hero", "s": "wasp", "q": 1, "l": 0, "en": "Bio-Synthetic Wings", "tr": ["objet", "tech"]},
   {"id": "wsp-10", "code": "10", "n": "Casque de la Guêpe", "t": "upgrade", "f": "hero", "s": "wasp", "q": 1, "l": 0, "en": "Wasp's Helmet", "tr": ["armure", "tech"]},
   {"id": "wsp-11", "code": "11", "n": "Thor", "t": "ally", "f": "aggression", "s": "", "q": 1, "l": 0, "hp": 4, "en": "Thor"},
-  {"id": "wsp-12", "code": "12", "n": "La Guêpe", "t": "ally", "f": "aggression", "s": "", "q": 1, "l": 0, "hp": 0, "en": "Wasp"},
+  {"id": "wsp-12", "code": "12", "n": "La Guêpe", "t": "ally", "f": "aggression", "s": "", "q": 1, "l": 0, "hp": 0, "hpt": 1, "tkn": "Pym", "en": "Wasp"},
   {"id": "wsp-13", "code": "13", "n": "Au Cœur de la Mêlée", "t": "event", "f": "aggression", "s": "", "q": 3, "l": 0, "en": "Into the Fray"},
   {"id": "wsp-14", "code": "14", "n": "Attaque Surprise", "t": "event", "f": "aggression", "s": "", "q": 3, "l": 0, "en": "Surprise Attack"},
   {"id": "wsp-16", "code": "16", "n": "Camp d'Entraînement", "t": "support", "f": "aggression", "s": "", "q": 3, "l": 0, "en": "Boot Camp"},

@@ -1,7 +1,7 @@
 // Menus contextuels (clic droit, ou appui long sur écran tactile) des cartes et des piles.
 
 import {
-  definitionOf, isCharacter, counterKindOf, discardZoneOf, cardName, takesTokens, isAlterEgo, kangStage3Scheme
+  definitionOf, isCharacter, counterKindOf, discardZoneOf, deckZoneOf, zoneLabel, cardName, takesTokens, isAlterEgo, kangStage3Scheme
 } from '../game/engine.js'
 import { STATUS_CARDS } from '../game/data.js'
 import { SHADOW_OF_THE_PAST_ID } from '../game/rules.js'
@@ -10,8 +10,8 @@ import { useUiStore } from '../stores/ui.js'
 
 /** Les pioches : une carte de l'une d'elles ouvre le menu de la pile. */
 export const DECK_PILES = ['playerDeck', 'encounterDeck', 'invocationDeck', 'scenarioDeck']
-/** Les piles qui ont leur propre menu au clic droit ou à l'appui long : les pioches et les défausses. */
-export const PILES_WITH_MENU = [...DECK_PILES, 'playerDiscard', 'encounterDiscard', 'invocationDiscard', 'scenarioDiscard']
+/** Les piles qui ont leur propre menu au clic droit ou à l'appui long : les pioches, les défausses et « De côté ». */
+export const PILES_WITH_MENU = [...DECK_PILES, 'playerDiscard', 'encounterDiscard', 'invocationDiscard', 'scenarioDiscard', 'setAside']
 
 /** Une ligne de menu : son libellé, l'action, et le raccourci clavier affiché à droite. */
 const menuItem = (label, run, shortcut) => ({ label, run, key: shortcut })
@@ -182,9 +182,10 @@ export function useCardMenu() {
   }
 
   /**
-   * Lignes pour ranger une carte ailleurs (pas l'identité) : main, défausse, de côté, sur ou sous sa pioche.
-   * Une carte d'une pioche qu'on fouille n'a pas « Sur / Sous le paquet » : la pioche est mélangée à la
-   * fermeture de sa fenêtre.
+   * Lignes pour ranger une carte ailleurs (pas l'identité) : main, défausse, de côté, sur ou sous sa pioche, nommée
+   * (« Sur le paquet » pour une carte du joueur, « Sur le paquet Rencontre » pour une carte Rencontre, celles de
+   * « De côté » comprises, « Sur le deck Armes »…). Une carte d'une pioche qu'on fouille n'a pas « Sur / Sous le
+   * paquet » : la pioche est mélangée à la fermeture de sa fenêtre.
    */
   function moveItems(card) {
     if (card.isIdentity) return []
@@ -194,9 +195,10 @@ export function useCardMenu() {
     // une carte que l'identité met de côté va dans sa pile « De côté » (moteur, moveCard)
     if (!['setAside', 'heroSetAside', 'heroSetAside2'].includes(card.zone)) items.push(menuItem('Mettre de côté', () => gameStore.moveCard(card.id, 'setAside'), 'X'))
     if (!DECK_PILES.includes(card.zone)) {
+      const deck = zoneLabel(gameStore.game, deckZoneOf(gameStore.game, card))
       items.push(
-        menuItem('Sur le paquet', () => gameStore.moveCard(card.id, 'deck')),
-        menuItem('Sous le paquet', () => gameStore.moveCard(card.id, 'deck', { bottom: true }))
+        menuItem(`Sur le ${deck}`, () => gameStore.moveCard(card.id, 'deck')),
+        menuItem(`Sous le ${deck}`, () => gameStore.moveCard(card.id, 'deck', { bottom: true }))
       )
     }
     return items
@@ -208,6 +210,8 @@ export function useCardMenu() {
       playerDeck: ['Paquet joueur', [
         menuItem('Piocher 1', () => gameStore.drawCard(), 'D'),
         menuItem('Piocher 3', () => gameStore.drawCards(3)),
+        // la carte du dessus, montrée dans une fenêtre (TopCardModal) sans la déplacer ; rien si le paquet est vide
+        topCardItem('playerDeck', () => 'Regarder la première carte', () => ui.openModal('topCard', { zone: 'playerDeck' })),
         menuItem('Mélanger', () => gameStore.shuffle('playerDeck')),
         menuItem('Défausser la carte du dessus', () => gameStore.discardTopOfDeck()),
         menuItem('Chercher dans le paquet…', () => ui.openModal('pile', { zone: 'playerDeck' }))
@@ -250,6 +254,10 @@ export function useCardMenu() {
       invocationDiscard: ['Défausse Invocation', [
         menuItem('Chercher dans la défausse…', () => ui.openModal('pile', { zone: 'invocationDiscard' })),
         topCardItem('invocationDiscard', name => `Remettre « ${name} » sur le deck Invocation`, cardId => gameStore.moveCard(cardId, 'deck'))
+      ]],
+      // les cartes mises de côté (étapes suivantes du méchant, set Némésis…) : y chercher, comme un clic sur la pile
+      setAside: ['De côté', [
+        menuItem('Chercher dans le paquet…', () => ui.openModal('pile', { zone: 'setAside' }))
       ]],
       // la défausse du deck du scénario, quand il en a une (Piège, Kraven)
       scenarioDiscard: [`Défausse ${gameStore.scenarioDeck?.name ?? ''}`, [

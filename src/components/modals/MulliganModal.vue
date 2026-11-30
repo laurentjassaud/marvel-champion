@@ -17,6 +17,8 @@ const gameStore = useGameStore()
 const ui = useUiStore()
 const handCards = computed(() => gameStore.cardsIn('hand'))
 const targetHandSize = computed(() => handSize(gameStore.game))
+/** « de Spider-Man », « d'Iron Man » : le héros de la partie, après « Votre main de départ ». */
+const ofHero = computed(() => (gameStore.matchup?.hero ? ofName(gameStore.matchup.hero) : ''))
 /**
  * La mise en place de l'identité qui ajoute une carte à la main, ou la met en jeu : {alterEgoName, label,
  * candidates, fromDiscard, intoPlay}, ou null.
@@ -75,9 +77,9 @@ function confirm() {
 </script>
 
 <template>
-  <BaseModal :title="step === 'mulligan' ? 'Mulligan' : `Mise en place${ofAlterEgo}`" without-zoom>
+  <BaseModal :title="step === 'mulligan' ? 'Mulligan' : `Mise en place${ofAlterEgo}`">
     <template v-if="step === 'mulligan'">
-      <p>Votre main de départ : défaussez autant de cartes que vous voulez, puis repiochez jusqu'à votre taille de main ({{ targetHandSize }}). Les cartes défaussées vont dans votre défausse, elles ne retournent pas dans le paquet. Une seule fois par partie.</p>
+      <p>Votre main de départ {{ ofHero }} : défaussez autant de cartes que vous voulez, puis repiochez jusqu'à votre taille de main ({{ targetHandSize }}). Les cartes défaussées vont dans votre défausse, elles ne retournent pas dans le paquet. Une seule fois par partie.</p>
       <p v-if="setupCardNote">{{ setupCardNote }}</p>
       <p class="note">Cliquez sur les cartes à défausser.</p>
       <div class="grid-cards">

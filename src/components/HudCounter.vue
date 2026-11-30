@@ -124,8 +124,9 @@ input:focus-visible { outline: none; border-bottom-color: var(--yellow); }
 .value .number { display: inline-block; min-width: 1.02em; text-align: right; }
 .value small { font-size: inherit; margin-left: .2em; }
 .value .limit { margin-left: .06em; font-size: .62em; color: var(--muted); text-shadow: none; }
-/* ce qu'ajoutent les cartes attachées : (+4), en orange comme le contour d'une carte où l'on attache */
-.value .bonus { margin-left: .14em; font-size: .5em; color: var(--enc); text-shadow: none; }
+/* ce qu'ajoutent les cartes attachées : (+4), plus petit, d'un blanc bleuté, cerné de la couleur du compteur comme
+   le nombre (violet pour la menace, rouge pour le méchant, bleu pour le héros) */
+.value .bonus { margin-left: .14em; font-size: .5em; color: #e0e3fd; }
 .steps { display: flex; }
 .step { --h: 38px; --lip-h: 5px; padding-inline: 26px; font-size: 26px; }
 .step + .step { margin-left: -15px; }

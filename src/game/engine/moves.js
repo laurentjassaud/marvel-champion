@@ -37,7 +37,8 @@ const MULLIGAN_ENDING_ZONES = ['hand', 'playerDeck']
  *     face A ; l'identité revient en alter ego) ;
  *   - dans une pioche elle est face cachée (le deck Invocation, lui, est face visible) ; dans la main ou
  *     une défausse, face visible ; ailleurs elle garde sa face, sauf si elle arrive d'une autre zone ;
- *   - en entrant en jeu face visible : ses jetons d'entrée et sa carte Tenace (enterPlay), et un
+ *   - en entrant en jeu face visible : ses jetons d'entrée et sa carte Tenace (enterPlay), la menace de départ
+ *     d'une manigance annexe (glissée depuis « De côté », où attend celle du set Némésis), et un
  *     environnement défausse les autres si le scénario le veut (discardOtherEnvironments) ;
  *   - une étape du méchant ou une manigance principale qui arrive de « De côté » met à jour son compteur ;
  *   - une manigance qui donne des PV au méchant (Klaw « l'Immortel ») les lui donne en entrant en jeu, et
@@ -104,6 +105,12 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
 
   const entersPlayFaceUp = zone === 'table' && fromZone !== 'table' && card.faceUp
   const entryTokensText = entersPlayFaceUp ? enterPlay(card) : ''
+  // une manigance annexe qui entre en jeu, glissée depuis une pile (la manigance du set Némésis, mise de côté à la
+  // mise en place ; une manigance prise dans le paquet Rencontre) : sa menace de départ, comme révélée
+  const startingThreatText = entersPlayFaceUp && !card.isBoost && !card.threat && definitionOf(card).type === 'side_scheme'
+    ? placeStartingThreat(card)
+    : ''
+  const enteringText = [entryTokensText, startingThreatText].filter(Boolean).join(', ')
   if (entersPlayFaceUp) discardOtherEnvironments(game, card)
   if (zone === 'table' && fromZone === 'setAside') updateCountersForNewStage(game, card)
   const isInPlay = zone === 'table' && card.faceUp && !card.isBoost
@@ -118,7 +125,7 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
     else if (underHeroPile) destination = `→ sous le ${zoneLabel(game, zone)}`
     const hitPointsText = hitPointsChange ? ` ${hitPointsChange.text}.` : ''
     const detachedText = detached?.host ? ` (${detached.text})` : ''
-    logMessage(game, `${name}${detachedText} : ${zoneLabel(game, fromZone)} ${destination}${entryTokensText && `, avec ${entryTokensText}`}.${hitPointsText}`, !!hitPointsChange)
+    logMessage(game, `${name}${detachedText} : ${zoneLabel(game, fromZone)} ${destination}${enteringText && `, avec ${enteringText}`}.${hitPointsText}`, !!hitPointsChange)
   } else if (hitPointsChange && !isInPlay) {
     // entrée sans bruit : l'appelant l'écrit (applyStartingThreat) ; une sortie l'est toujours
     logMessage(game, `« ${cardName(card)} » quitte le jeu : ${hitPointsChange.text}.`, true)
@@ -216,6 +223,12 @@ export const entryTokensNote = card => (entryTokensText(card) && card.tokens ? `
  * jeu avec » : Lance-toile, Hawkeye, Mitrailleuse de Crossbones…) et, avec le mot-clé Ténacité, une carte
  * d'état Tenace. Rend les jetons pour le journal ("3 jetons Toile"), ou ''.
  */
+/** Une manigance annexe reçoit sa menace de départ (startingThreatOf) ; rend "3 menaces" pour le journal, ou '' sans menace. */
+function placeStartingThreat(card) {
+  card.threat = startingThreatOf(card)
+  return card.threat ? plural(card.threat, 'menace') : ''
+}
+
 export function enterPlay(card) {
   const definition = definitionOf(card)
   if (definition.toughness) card.tough = true

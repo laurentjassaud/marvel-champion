@@ -133,7 +133,7 @@ export default defineConfig(({ mode, command }) => {
           // Les polices (woff2, src/styles/fonts.css) aussi : le texte garde sa police hors ligne ; et les SVG (le
           // grand logo de l'accueil)
           globPatterns: ['**/*.{js,css,html,png,webp,woff2,svg}', 'backs/*.jpg', 'cards/base/*.jpg', 'cards/bouffon vert/*.jpg',
-            'cards/captain america/*.jpg', 'cards/hulk/*.jpg', 'cards/thor/*.jpg', 'cards/kraven/*.jpg'],
+            'cards/crane rouge/*.jpg', 'cards/kang/*.jpg', 'cards/captain america/*.jpg', 'cards/hulk/*.jpg', 'cards/thor/*.jpg', 'cards/kraven/*.jpg'],
           // les pages du script d'inscription (api/unsubscribe.php, ouverte depuis le lien d'un e-mail) ne sont pas
           // l'appli : le service worker ne les remplace pas par index.html
           navigateFallbackDenylist: [/\/api\//],

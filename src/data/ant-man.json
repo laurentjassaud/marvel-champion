@@ -9,7 +9,7 @@
   {"id": "ant-08", "code": "8", "n": "Casque d'Ant-Man", "t": "upgrade", "f": "hero", "s": "ant_man", "q": 1, "l": 0, "en": "Ant-Man's Helmet", "tr": ["armure", "tech"]},
   {"id": "ant-09", "code": "9", "n": "Force de Géant", "t": "upgrade", "f": "hero", "s": "ant_man", "q": 2, "l": 0, "en": "Giant Strength", "tr": ["condition", "géant"]},
   {"id": "ant-10", "code": "10", "n": "Gantelets de Poignet", "t": "upgrade", "f": "hero", "s": "ant_man", "q": 1, "l": 0, "en": "Wrist Gauntlets", "tr": ["objet", "tech"]},
-  {"id": "ant-11", "code": "11", "n": "Ant-Man", "t": "ally", "f": "leadership", "s": "", "q": 1, "l": 0, "hp": 0, "en": "Ant-Man"},
+  {"id": "ant-11", "code": "11", "n": "Ant-Man", "t": "ally", "f": "leadership", "s": "", "q": 1, "l": 0, "hp": 0, "hpt": 1, "tkn": "Pym", "en": "Ant-Man"},
   {"id": "ant-12", "code": "12", "n": "Giant-Man", "t": "ally", "f": "leadership", "s": "", "q": 1, "l": 0, "hp": 4, "en": "Giant-Man"},
   {"id": "ant-13", "code": "13", "n": "Ronin", "t": "ally", "f": "leadership", "s": "", "q": 1, "l": 0, "hp": 3, "en": "Ronin"},
   {"id": "ant-14", "code": "14", "n": "Stinger", "t": "ally", "f": "leadership", "s": "", "q": 1, "l": 0, "hp": 2, "en": "Stinger"},
