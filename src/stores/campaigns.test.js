@@ -1,0 +1,81 @@
+// Les campagnes gardées dans le navigateur, et leur synchronisation avec l'espace connecté : la fusion des deux listes,
+// et ce que le store envoie au compte (un faux client d'API : ni réseau ni serveur ; un faux localStorage).
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+import { mergeCampaigns } from './campaigns.js'
+
+const campaign = (id, updatedAt, extra = {}) => ({
+  id, campaign: 'rise_of_red_skull', hero: 'spider_man', deckKey: 'precon:spider_man', deckLabel: 'précon Justice', expert: false,
+  startedAt: '2026-11-30T09:00:00.000Z', abandonedAt: null, games: [], updatedAt, ...extra
+})
+
+describe('campagnes du compte : mergeCampaigns', () => {
+  it('la plus récente de chaque campagne l’emporte ; celles qui manquent au compte lui sont envoyées', () => {
+    const local = [campaign('a', '2026-11-30T10:00:00.000Z', { deckLabel: 'a ici' }), campaign('b', '2026-11-30T12:00:00.000Z'), campaign('c', '2026-11-30T09:30:00.000Z')]
+    const remote = [campaign('a', '2026-11-30T11:00:00.000Z', { deckLabel: 'a compte' }), campaign('b', '2026-11-30T08:00:00.000Z'), campaign('d', '2026-11-30T13:00:00.000Z')]
+    const { campaigns, upload } = mergeCampaigns(local, remote, [])
+    expect(campaigns.map(entry => entry.id)).toEqual(['d', 'b', 'a', 'c'])
+    expect(campaigns.find(entry => entry.id === 'a').deckLabel).toBe('a compte')
+    expect(upload.map(entry => entry.id)).toEqual(['b', 'c'])
+  })
+
+  it('une campagne effacée ailleurs après son dernier changement ici disparaît', () => {
+    const local = [campaign('a', '2026-11-30T10:00:00.000Z'), campaign('b', '2026-11-30T14:00:00.000Z')]
+    const deleted = [{ id: 'a', deletedAt: '2026-11-30T12:00:00.000Z' }, { id: 'b', deletedAt: '2026-11-30T12:00:00.000Z' }]
+    const { campaigns, upload } = mergeCampaigns(local, [], deleted)
+    expect(campaigns.map(entry => entry.id)).toEqual(['b'])
+    expect(upload.map(entry => entry.id)).toEqual(['b'])
+  })
+})
+
+describe('campagnes du compte : ce que le store envoie', () => {
+  let calls
+  let remote
+  beforeEach(() => {
+    calls = []
+    remote = { campaigns: [], deleted: [] }
+    vi.resetModules()
+    vi.doMock('../api/account.js', async original => ({
+      ...(await original()),
+      fetchCampaigns: async () => remote,
+      saveCampaign: async entry => { calls.push(['saveCampaign', entry.id, entry.games.length]); return { status: 'saved' } },
+      deleteCampaign: async id => { calls.push(['deleteCampaign', id]); return {} }
+    }))
+    const items = new Map()
+    globalThis.localStorage = { getItem: key => items.get(key) ?? null, setItem: (key, value) => items.set(key, String(value)), removeItem: key => items.delete(key) }
+    setActivePinia(createPinia())
+  })
+
+  it('sans compte, rien ne part ; connecté, chaque changement part au compte', async () => {
+    const { useCampaignsStore } = await import('./campaigns.js')
+    const { useAccountStore } = await import('./account.js')
+    const campaigns = useCampaignsStore()
+    const offline = campaigns.start({ campaign: 'rise_of_red_skull', hero: 'hulk', deckKey: 'precon:hulk', deckLabel: 'précon Agressivité', expert: false })
+    expect(calls).toEqual([])
+    expect(offline.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    useAccountStore().account = { id: 1, email: 'peter@example.com', name: 'Peter', verified: true, createdAt: '' }
+    const online = campaigns.start({ campaign: 'rise_of_red_skull', hero: 'spider_man', deckKey: 'precon:spider_man', deckLabel: 'précon Justice', expert: true })
+    campaigns.recordGameEnd({ setup: { campaignId: online.id, uid: 'partie-0001', scenario: 'crossbones' } }, 'victory')
+    campaigns.abandon(online.id)
+    campaigns.remove(offline.id)
+    await Promise.resolve()
+    expect(calls).toEqual([['saveCampaign', online.id, 0], ['saveCampaign', online.id, 1], ['saveCampaign', online.id, 1], ['deleteCampaign', offline.id]])
+  })
+
+  it('la synchronisation : les campagnes du compte arrivent, celles d’ici partent, les effacées disparaissent', async () => {
+    const { useCampaignsStore } = await import('./campaigns.js')
+    const campaigns = useCampaignsStore()
+    const kept = campaigns.start({ campaign: 'rise_of_red_skull', hero: 'hulk', deckKey: 'precon:hulk', deckLabel: 'précon Agressivité', expert: false })
+    const erased = campaigns.start({ campaign: 'rise_of_red_skull', hero: 'thor', deckKey: 'precon:thor', deckLabel: 'précon Agressivité', expert: false })
+    remote = {
+      campaigns: [campaign('autre-appareil', '2099-01-01T00:00:00.000Z', { games: [{ uid: 'partie-0002', scenario: 'crossbones', result: 'victory', finishedAt: '2099-01-01T00:00:00.000Z' }] })],
+      deleted: [{ id: erased.id, deletedAt: '2099-01-01T00:00:00.000Z' }]
+    }
+    await campaigns.syncWithAccount()
+    expect(campaigns.campaigns.map(entry => entry.id)).toEqual(['autre-appareil', kept.id])
+    expect(calls).toEqual([['saveCampaign', kept.id, 0]])
+    expect(campaigns.rows[0].progress).toMatchObject({ status: 'active', nextScenario: 'absorbing_man' })
+    // gardées dans le navigateur
+    expect(JSON.parse(localStorage.getItem('mc-table-campaigns')).map(entry => entry.id)).toEqual(['autre-appareil', kept.id])
+  })
+})

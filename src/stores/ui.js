@@ -216,12 +216,13 @@ export const useUiStore = defineStore('ui', () => {
   /**
    * « Nouvelle partie » depuis la partie (la barre, les fenêtres de fin de partie) : la fenêtre s'ouvre sur la page
    * d'accueil, comme depuis son lien « Scénarios ». Fermée sans lancer de partie, elle ramène à la table, là où on
-   * en était (overGame, closeModal) ; « Lancer la partie » fait sa sortie habituelle (launchGame).
+   * en était (overGame, closeModal) ; « Lancer la partie » fait sa sortie habituelle (launchGame). `extra` :
+   * {campaign} pour commencer une campagne de l'espace connecté (la fenêtre s'ouvre sur son premier scénario).
    */
-  const openNewGame = () => {
+  const openNewGame = (extra = {}) => {
     const overGame = !introOpen.value
     openIntro()
-    openModal('setup', overGame ? { overGame } : {})
+    openModal('setup', { ...(overGame ? { overGame } : {}), ...extra })
   }
   /** Ouvre ou ferme la liste des pions. */
   const togglePawnTray = () => { contextMenu.value = null; pawnTrayOpen.value = !pawnTrayOpen.value }

@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { addImportedDefinitions, PRECON_DECKS, DEFINITION_BY_ID } from '../game/data.js'
-import { useDecksStore, importedDefinitionsOf } from './decks.js'
+import { useDecksStore, importedDefinitionsOf, mergeDecks } from './decks.js'
 
 /** Un faux localStorage, vide à chaque test. */
 function fakeStorage() {
@@ -73,5 +73,31 @@ describe('decks sauvegardés', () => {
     globalThis.localStorage.setItem('mc-table-decks', '{pas du JSON')
     setActivePinia(createPinia())
     expect(useDecksStore().decks).toEqual([])
+  })
+})
+
+describe('decks du compte (espace connecté) : mergeDecks', () => {
+  const deck = (key, savedAt, label = key) => ({ key, label, hero: 'spider_man', deckList: [], importedDefinitions: [], savedAt })
+
+  it('réunit les decks du navigateur et du compte : le plus récent de chaque clé l’emporte', () => {
+    const local = [deck('a', '2026-11-30T10:00:00.000Z', 'a ici'), deck('b', '2026-11-30T12:00:00.000Z', 'b ici'), deck('c', '2026-11-30T09:00:00.000Z')]
+    const remote = [deck('a', '2026-11-30T11:00:00.000Z', 'a compte'), deck('b', '2026-11-30T08:00:00.000Z', 'b compte'), deck('d', '2026-11-30T13:00:00.000Z')]
+    const { decks, upload } = mergeDecks(local, remote, [])
+    expect(decks.map(entry => entry.label)).toEqual(['d', 'b ici', 'a compte', 'c'])
+    // à envoyer au compte : ce qu'il n'a pas, ou dans une version plus ancienne
+    expect(upload.map(entry => entry.key)).toEqual(['b', 'c'])
+  })
+
+  it('un deck supprimé ailleurs après l’avoir été gardé ici disparaît ; gardé ici après, il revient au compte', () => {
+    const local = [deck('a', '2026-11-30T10:00:00.000Z'), deck('b', '2026-11-30T14:00:00.000Z')]
+    const deleted = [{ key: 'a', deletedAt: '2026-11-30T12:00:00.000Z' }, { key: 'b', deletedAt: '2026-11-30T12:00:00.000Z' }]
+    const { decks, upload } = mergeDecks(local, [], deleted)
+    expect(decks.map(entry => entry.key)).toEqual(['b'])
+    expect(upload.map(entry => entry.key)).toEqual(['b'])
+  })
+
+  it('le même deck des deux côtés : rien à envoyer', () => {
+    const same = deck('a', '2026-11-30T10:00:00.000Z')
+    expect(mergeDecks([same], [{ ...same }], [])).toEqual({ decks: [same], upload: [] })
   })
 })

@@ -10,13 +10,20 @@
 //                        du deck), comme setup.importedDefinitions
 //                        d'une partie : remises dans les fiches de la table à l'ouverture, pour les portraits et
 //                        la partie
-// Gardés dans ce navigateur seulement (localStorage, clé mc-table-decks) ; le stockage peut manquer
-// (navigation privée) ou être plein : la lecture et l'écriture ne font jamais échouer l'application.
+// Gardés dans ce navigateur (localStorage, clé mc-table-decks) ; le stockage peut manquer (navigation privée) ou
+// être plein : la lecture et l'écriture ne font jamais échouer l'application.
+// Connecté à l'espace connecté (stores/account.js), ils sont aussi gardés sur le compte : à la connexion, et à
+// l'ouverture de l'appli avec une session, les decks du navigateur et ceux du compte se rejoignent (mergeDecks : le
+// plus récent l'emporte, un deck supprimé ailleurs l'est ici aussi) ; ensuite, chaque deck gardé ou retiré l'est
+// aussi sur le compte. Un envoi raté (hors ligne) se rattrape à la synchronisation suivante.
 
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { ref, computed } from 'vue'
 import { CARD_DEFINITIONS, addImportedDefinitions } from '../game/data.js'
 import { heroPileCodes, unavailableHeroOf } from '../game/rules.js'
+import * as AccountApi from '../api/account.js'
+import { useAccountStore } from './account.js'
+import { mergeRecords } from './syncMerge.js'
 import { STORAGE_PREFIX } from './storagePrefix.js'
 
 // préfixée dans la copie de test (storagePrefix.js)
@@ -48,6 +55,15 @@ export function importedDefinitionsOf(hero, deckList) {
     .map(({ pack, imageFolder, ...definition }) => definition)
 }
 
+/**
+ * Les decks du navigateur et ceux du compte, réunis (syncMerge.js mergeRecords, par leur clé et leur savedAt) : rend
+ * {decks : la liste réunie, du plus récent au plus ancien ; upload : les decks d'ici à envoyer au compte}.
+ */
+export function mergeDecks(local = [], remote = [], deleted = []) {
+  const { items, upload } = mergeRecords(local, remote, deleted, 'key', 'savedAt')
+  return { decks: items, upload }
+}
+
 export const useDecksStore = defineStore('decks', () => {
   /** Les decks sauvegardés, le plus récent en tête. */
   const decks = ref(readDecks())
@@ -58,12 +74,35 @@ export const useDecksStore = defineStore('decks', () => {
   const playableDecks = computed(() => decks.value.filter(deck => !unavailableHeroOf({ set: deck.hero })))
   for (const deck of decks.value) addImportedDefinitions(deck.importedDefinitions)
 
+  /** Connecté : un envoi au compte, sans bloquer l'appli ; raté, il se rattrape à la synchronisation suivante. */
+  const toAccount = send => {
+    if (!useAccountStore().account) return
+    send().catch(error => console.warn('[decks] compte non mis à jour :', error.message))
+  }
+
   /** Garde un deck ({key, label, hero, deckList, importedDefinitions}) en tête de la liste ; rend le deck gardé. */
   function saveDeck(deck) {
     const saved = { ...deck, savedAt: new Date().toISOString() }
     decks.value = [saved, ...decks.value.filter(other => other.key !== deck.key)]
     writeDecks(decks.value)
+    toAccount(() => AccountApi.saveDeck(saved))
     return saved
+  }
+
+  /**
+   * Réunit les decks du navigateur et ceux du compte (mergeDecks), et envoie au compte ceux qui lui manquent.
+   * Appelé à la connexion, et à l'ouverture de l'appli avec une session (stores/account.js). Lance une
+   * AccountError si le compte ne répond pas : la liste du navigateur reste alors telle quelle.
+   */
+  async function syncWithAccount() {
+    const { decks: remote = [], deleted = [] } = await AccountApi.fetchDecks()
+    // un deck gardé avant que la table note l'heure : le plus ancien de tous
+    const local = decks.value.map(deck => (deck.savedAt ? deck : { ...deck, savedAt: '2000-01-01T00:00:00.000Z' }))
+    const { decks: merged, upload } = mergeDecks(local, remote, deleted)
+    for (const deck of merged) addImportedDefinitions(deck.importedDefinitions)
+    decks.value = merged
+    writeDecks(decks.value)
+    for (const deck of upload) await AccountApi.saveDeck(deck).catch(error => console.warn('[decks] deck non envoyé :', error.message))
   }
   /**
    * Les decks sauvegardés de ce héros reprennent leurs fiches (importedDefinitionsOf) : après la lecture des
@@ -74,13 +113,14 @@ export const useDecksStore = defineStore('decks', () => {
     decks.value = decks.value.map(deck => (deck.hero === hero ? { ...deck, importedDefinitions: importedDefinitionsOf(hero, deck.deckList) } : deck))
     writeDecks(decks.value)
   }
-  /** Retire un deck de la liste. */
+  /** Retire un deck de la liste (et du compte : les autres appareils le retireront à leur tour). */
   function removeDeck(key) {
     decks.value = decks.value.filter(deck => deck.key !== key)
     writeDecks(decks.value)
+    toAccount(() => AccountApi.deleteDeck(key, new Date().toISOString()))
   }
 
-  return { decks, playableDecks, saveDeck, removeDeck, refreshImportedDefinitions }
+  return { decks, playableDecks, saveDeck, removeDeck, refreshImportedDefinitions, syncWithAccount }
 })
 
 // En développement, une modification de ce store met à jour celui de la page ouverte (Pinia, acceptHMRUpdate) :

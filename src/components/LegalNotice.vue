@@ -1,6 +1,6 @@
 <script setup>
 // Les mentions légales de l'appli et ce qu'elle fait des données personnelles : l'inscription « Rester
-// informé » et les rapports de « Signaler un bug ». Le minimum légal pour un site édité par un particulier :
+// informé », les rapports de « Signaler un bug » et l'espace joueur (comptes, decks, parties, campagnes). Le minimum légal pour un site édité par un particulier :
 // l'éditeur, son contact et l'hébergeur (LCEN, article 6-III), puis, pour chacun, qui collecte quoi, pourquoi,
 // combien de temps, et comment exercer ses droits (RGPD, article 13). Montré par la fenêtre « Mentions légales »
 // (lien en bas de l'accueil, LegalModal), dans « Rester informé », sous le formulaire (SignupModal), et dans
@@ -11,7 +11,7 @@ const CONTACT = 'contact@gameboxheroes.fr'
 
 <template>
   <div class="legal-notice">
-    <p class="updated">Mise à jour le 23 novembre 2026.</p>
+    <p class="updated">Mise à jour le 30 novembre 2026.</p>
 
     <section>
       <h3>Éditeur</h3>
@@ -49,13 +49,26 @@ const CONTACT = 'contact@gameboxheroes.fr'
     </section>
 
     <section>
+      <h3>Espace joueur (compte)</h3>
+      <ul>
+        <li><strong>Responsable :</strong> Laurent Jassaud ({{ CONTACT }}).</li>
+        <li><strong>Données :</strong> Votre adresse e-mail, votre nom affiché, votre mot de passe (jamais en clair&nbsp;: seulement une empreinte chiffrée), les dates de création du compte et de dernière connexion&nbsp;; vos decks&nbsp;; le résultat de vos parties finies (héros, deck, méchant, sets modulaires, difficulté, nombre de tours, victoire ou défaite, date)&nbsp;; vos campagnes (héros, deck, difficulté, scénarios joués et leurs résultats).</li>
+        <li><strong>But :</strong> Retrouver vos decks et vos campagnes sur tous vos appareils, et suivre vos statistiques. Rien d'autre&nbsp;!<br>Vos données ne sont ni vendues, ni cédées.</li>
+        <li><strong>Base légale :</strong> Votre consentement, donné en cochant la case à la création du compte.</li>
+        <li><strong>Accès :</strong> L'éditeur seul. Les données sont enregistrées chez l'hébergeur (Diatem)&nbsp;; les mails du compte (confirmation de l'adresse, mot de passe oublié) partent par OVH.</li>
+        <li><strong>Durée :</strong> Jusqu'à la suppression de votre compte, possible à tout moment (Mon compte → Compte → Supprimer mon compte)&nbsp;: tout est alors effacé aussitôt. Un compte dont l'adresse n'est jamais confirmée est effacé au bout de 30 jours.</li>
+        <li><strong>Anti-abus :</strong> Une empreinte de votre adresse IP et de votre adresse e-mail (jamais les adresses elles-mêmes) limite les tentatives répétées pendant une heure.</li>
+      </ul>
+    </section>
+
+    <section>
       <h3>Vos droits</h3>
       <p>À tout moment, vous pouvez consulter vos données, les corriger, les faire effacer, en recevoir une copie ou retirer votre consentement : écrivez à <a :href="`mailto:${CONTACT}`">{{ CONTACT }}</a>. Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la CNIL (<a href="https://www.cnil.fr" target="_blank" rel="noopener noreferrer">cnil.fr</a>).</p>
     </section>
 
     <section>
       <h3>Cookies</h3>
-      <p>Aucun cookie, aucune mesure d'audience, aucune publicité. L'appli garde seulement dans votre navigateur votre partie en cours, vos réglages et, après une inscription, votre nom.<br>Ces données ne quittent pas votre appareil, sauf la partie jointe à un rapport de bug que vous envoyez.</p>
+      <p>Un seul cookie, posé quand vous vous connectez à votre espace joueur&nbsp;: il garde votre session (30 jours après votre dernière visite), sert seulement à vous reconnaître et disparaît à la déconnexion. Nécessaire au service, il ne demande pas d'accord à part. Aucune mesure d'audience, aucune publicité.<br>L'appli garde aussi dans votre navigateur votre partie en cours, vos réglages, vos decks, vos campagnes et, après une inscription, votre nom. Ces données ne quittent pas votre appareil, sauf la partie jointe à un rapport de bug que vous envoyez et, si vous êtes connecté, vos decks, vos campagnes et le résultat de vos parties.</p>
     </section>
 
     <section>

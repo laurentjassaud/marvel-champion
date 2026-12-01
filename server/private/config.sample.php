@@ -71,6 +71,33 @@ return [
         'rate_limit' => ['max' => 300, 'window' => 3600],
     ],
 
+    // ── Espace connecté (comptes des joueurs : public/api/account.php et account-email.php) ─────────────
+    // Sans ce bloc, l'espace connecté est fermé (503). Les e-mails du compte (confirmation de l'adresse, mot de
+    // passe oublié) demandent le bloc « mail » rempli et site_url : leurs liens ouvrent site_url/api/account-email.php.
+    // Toutes les valeurs sont facultatives : celles ci-dessous sont les valeurs par défaut.
+    'account' => [
+        // Durée d'une session, en jours depuis la dernière visite.
+        'session_days' => 30,
+        // Le cookie de session : HttpOnly et SameSite=Lax toujours ; Secure (HTTPS seulement) : false sur un poste
+        // de dev en http://localhost. Le chemin limite son envoi à l'API.
+        'cookie_name' => 'gbh_session',
+        'cookie_path' => '/api/',
+        'cookie_secure' => true,
+        // L'adresse doit être confirmée (lien par e-mail) avant la première connexion. false : seulement en dev.
+        'require_verification' => true,
+        // Longueur minimale d'un mot de passe (caractères).
+        'password_min' => 10,
+        // Validité des liens des e-mails.
+        'verify_hours' => 48,
+        'reset_minutes' => 60,
+        // Anti-abus. Fenêtres en secondes, pas plus longues que celle de rate_limit (plus haut) : la même table.
+        'rate_limit' => ['max' => 30, 'window' => 3600],      // demandes par connexion (IP)
+        'login_failures' => ['max' => 10, 'window' => 3600],  // échecs de connexion par adresse
+        'mail_quota' => ['max' => 3, 'window' => 3600],       // e-mails envoyés à une même adresse
+        // Où mène le lien « Ouvrir Marvel Champions Table » des pages des e-mails ('' : site_url).
+        'app_url' => 'https://www.gameboxheroes.fr/marvel-champions-table/',
+    ],
+
     'mail' => [
         // 'smtp' : passe par un serveur SMTP authentifié (hébergeur, Brevo, Mailjet, Google Workspace…).
         //          C'est le choix conseillé pour la délivrabilité.

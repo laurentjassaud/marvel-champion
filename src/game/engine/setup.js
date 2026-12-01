@@ -88,6 +88,9 @@ export function drawRandomHeroAndScenario(options) {
  *   deckLabel            nom du deck pour le journal ("précon Justice")
  *   randomChoices?       ce qui a déjà été tiré au hasard (« Recommencer » rejoue le même tirage)
  *   importedDefinitions? fiches lues sur MarvelCDB avec un deck importé
+ *   deckKey?             la clé du deck (un deck perso, « precon:<héros> ») ; campaignId? sa campagne
+ *                        (stores/campaigns.js) ; uid? l'identifiant de la partie, noté avec son résultat dans sa
+ *                        campagne et envoyé au compte (game/playerStats.js)
  * @param {{width, height, cardWidth}} layout  disposition de la table
  * Ce qui a été tiré au hasard est gardé secret (setupSummary). Rend l'état de la nouvelle partie.
  */
@@ -116,7 +119,11 @@ export function newGame(options, layout) {
     cards: [], log: [], counters: [], turn: 1, phase: 'hero', accelerationTokens: 0, mulliganTaken: false, topZIndex: 10,
     setup: {
       hero: options.hero, deckList: options.deckList, scenario: scenario.id, modulars, expert: !!expert,
-      deckLabel: options.deckLabel, randomChoices: [...(options.randomChoices ?? []), ...newRandomChoices]
+      deckLabel: options.deckLabel, randomChoices: [...(options.randomChoices ?? []), ...newRandomChoices],
+      // pour les campagnes et l'espace connecté (game/playerStats.js) : le deck joué, la campagne, l'identifiant de la partie
+      ...(options.deckKey ? { deckKey: options.deckKey } : {}),
+      ...(options.campaignId ? { campaignId: options.campaignId } : {}),
+      ...(options.uid ? { uid: options.uid } : {})
     }
   }
   /** Crée une carte de la partie : face cachée dans une pioche, face visible ailleurs, sans rien dessus. */

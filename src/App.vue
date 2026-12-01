@@ -31,8 +31,11 @@ import SchemeModal from './components/modals/SchemeModal.vue'
 import DefeatModal from './components/modals/DefeatModal.vue'
 import ReshuffleModal from './components/modals/ReshuffleModal.vue'
 import TopCardModal from './components/modals/TopCardModal.vue'
+import AccountModal from './components/modals/AccountModal.vue'
+import CampaignsModal from './components/modals/CampaignsModal.vue'
 import { useGameStore } from './stores/game.js'
 import { useUiStore } from './stores/ui.js'
+import { useAccountStore } from './stores/account.js'
 import { usePointer } from './composables/usePointer.js'
 import { useKeyboard } from './composables/useKeyboard.js'
 import { usePreload } from './composables/usePreload.js'
@@ -40,6 +43,7 @@ import { useDealAnimation } from './composables/useDealAnimation.js'
 
 const gameStore = useGameStore()
 const ui = useUiStore()
+const accountStore = useAccountStore()
 usePointer()
 useKeyboard()
 // les images des cartes de la partie, chargées en tâche de fond et gardées (aussi hors ligne)
@@ -49,6 +53,8 @@ useDealAnimation()
 
 // les composants enfants sont montés d'abord : la table est déjà mesurée ici
 onMounted(() => { if (!gameStore.isReady) gameStore.startExampleGame() })
+// l'espace connecté : le joueur a-t-il une session ? Si oui, ses decks se synchronisent (stores/account.js)
+onMounted(() => accountStore.refresh())
 
 // La partie commence par le choix de la main de départ : tant que le mulligan reste à faire (ou, après lui, le
 // choix de la mise en place de l'identité : T'Challa), sa fenêtre s'ouvre d'elle-même dès que la table est à
@@ -124,5 +130,7 @@ watch(mulliganDue, due => {
     <DefeatModal v-else-if="ui.modal?.type === 'defeat' && gameStore.isReady" />
     <ReshuffleModal v-else-if="ui.modal?.type === 'reshuffle' && gameStore.isReady" />
     <TopCardModal v-else-if="ui.modal?.type === 'topCard' && gameStore.isReady" />
+    <AccountModal v-else-if="ui.modal?.type === 'account' && accountStore.available" />
+    <CampaignsModal v-else-if="ui.modal?.type === 'campaigns'" />
   </div>
 </template>

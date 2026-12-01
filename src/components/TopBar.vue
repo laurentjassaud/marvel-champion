@@ -4,8 +4,8 @@
 // onglets en biais : les pions (leur liste, PawnTray), recommencer, nouvelle partie, puis signaler un bug (sa
 // fenêtre, BugReportModal), plein écran et aide
 // (la taille des cartes se règle à la tirette du bas de l'écran, CardSizeSlider). Le titre ramène à
-// l'accueil. Sur l'accueil (intro), la barre n'a que ses liens : à propos, buy me a coffee, rester informé,
-// contact (en rouge). Quand la barre manque de place, le titre devient « MC Table » (fitTitle).
+// l'accueil. Sur l'accueil (intro), la barre n'a que ses liens : à propos, buy me a coffee, rester informé, mon
+// compte (l'espace connecté, AccountModal : « Se connecter » tant que le joueur ne l'est pas), contact (en rouge). Quand la barre manque de place, le titre devient « MC Table » (fitTitle).
 import { watch, ref, onMounted, onBeforeUnmount } from 'vue'
 import SoonHint from './SoonHint.vue'
 import FullscreenButton from './FullscreenButton.vue'
@@ -16,6 +16,7 @@ import expertBarUrl from '../assets/table/expert-bar.svg'
 import expertHookUrl from '../assets/table/expert-hook.svg'
 import { useGameStore } from '../stores/game.js'
 import { useUiStore } from '../stores/ui.js'
+import { useAccountStore } from '../stores/account.js'
 
 defineProps({
   /** La barre de la page d'accueil (IntroScreen), et non celle de la partie. */
@@ -23,6 +24,7 @@ defineProps({
 })
 const gameStore = useGameStore()
 const ui = useUiStore()
+const accountStore = useAccountStore()
 /** L'inscription aux nouvelles demande le script serveur du site : absente de la version artefact. */
 const canSignUp = import.meta.env.MODE !== 'artifact'
 /** « Contact » ouvre la messagerie du visiteur, vers l'adresse des mentions légales. */
@@ -107,6 +109,9 @@ watch(() => gameStore.matchup, fitTitle, { deep: true, flush: 'post' })
         <SoonHint v-else v-slot="{ attrs }" placement="below">
           <button type="button" class="slant tab wide" v-bind="attrs">Rester informé</button>
         </SoonHint>
+        <button v-if="accountStore.available" type="button" class="slant tab wide" @click="ui.openModal('account')">
+          {{ accountStore.account ? 'Mon compte' : 'Se connecter' }}
+        </button>
         <a class="slant tab wide red" :href="CONTACT_HREF">Contact</a>
       </nav>
       <nav v-else class="tabs" aria-label="Partie">

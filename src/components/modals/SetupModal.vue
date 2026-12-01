@@ -14,6 +14,10 @@
 // Seuls les scénarios et sets modulaires des boîtes proposées (AVAILABLE_PACKS, data.js) y figurent ; les héros,
 // tous (sauf ceux que la table refuse pour l'instant), avec leur précon : hors ligne pour ceux de la table, lu sur
 // MarvelCDB pour les autres (HeroDecks, game/precons.js).
+// Ouverte pour commencer une campagne (ui.modal.campaign, fenêtre « Campagnes ») : le méchant est son premier
+// scénario, imposé, ses sets conseillés déjà choisis, la difficulté standard ou expert ; « Commencer la campagne »
+// la crée dans le navigateur (stores/campaigns.js), avec le héros et le deck choisis (un héros au hasard est tiré
+// avant), puis la partie en fait partie (setup.campaignId). Pas besoin de compte.
 import { reactive, ref, computed, watch, nextTick, onMounted } from 'vue'
 import BaseModal from './BaseModal.vue'
 import SetupHex from './setup/SetupHex.vue'
@@ -28,16 +32,23 @@ import heroIconUrl from '../../assets/setup/icon-hero.svg'
 import villainIconUrl from '../../assets/setup/icon-villain.svg'
 import modularIconUrl from '../../assets/setup/icon-modular.svg'
 import {
-  HEROES, SCENARIOS, MODULAR_SETS, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, heroName
+  HEROES, SCENARIOS, MODULAR_SETS, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, CAMPAIGNS, heroName
 } from '../../game/data.js'
 import { scenarioRules } from '../../game/rules.js'
+import { drawRandomHeroAndScenario } from '../../game/engine.js'
 import { useGameStore } from '../../stores/game.js'
 import { useUiStore } from '../../stores/ui.js'
 import { useDecksStore } from '../../stores/decks.js'
+import { useCampaignsStore } from '../../stores/campaigns.js'
 
 const gameStore = useGameStore()
 const ui = useUiStore()
 const decksStore = useDecksStore()
+const campaignsStore = useCampaignsStore()
+/** La campagne à commencer (data.js CAMPAIGNS), si la fenêtre est ouverte pour elle (ui.modal.campaign), sinon null. */
+const campaign = CAMPAIGNS.find(candidate => candidate.id === ui.modal?.campaign) ?? null
+/** Son premier scénario, imposé. */
+const campaignScenario = campaign ? campaign.scenarios[0] : null
 /** Les deux bandes des decks (maquette) : leur fond sombre et leur filet, en variables CSS. */
 const bandStyle = { '--band': `url("${deckBandUrl}")`, '--rule': `url("${deckRuleUrl}")` }
 
@@ -55,6 +66,10 @@ const DIFFICULTIES = [
   { id: 'expert', label: 'Expert', title: 'Étapes II et III du méchant, set Expert' },
   { id: 'random', label: 'Hasard', title: 'Standard ou expert, tiré à la mise en place' }
 ]
+/** Les difficultés proposées : une campagne garde la sienne d'un scénario à l'autre, choisie ici (pas de hasard). */
+const difficulties = campaign ? DIFFICULTIES.filter(option => option.id !== 'random') : DIFFICULTIES
+/** Les méchants proposés : en campagne, son premier scénario seulement. */
+const scenarioChoices = campaign ? AVAILABLE_SCENARIOS.filter(scenario => scenario.id === campaignScenario) : AVAILABLE_SCENARIOS
 
 /** Étape affichée (0 héros, 1 méchant, 2 set modulaire). */
 const step = ref(0)
@@ -80,9 +95,15 @@ const form = reactive({
   scenario: null,
   /** null : à choisir ; 'random' ; ou les sets modulaires choisis (autant que le scénario en prend). */
   modulars: null,
-  /** 'standard', 'expert' ou 'random'. */
-  difficulty: previousSetup.randomChoices?.includes('expert') ? 'random' : previousSetup.expert ? 'expert' : 'standard'
+  /** 'standard', 'expert' ou 'random' (pas en campagne). */
+  difficulty: previousSetup.randomChoices?.includes('expert') && !campaign ? 'random' : previousSetup.expert ? 'expert' : 'standard'
 })
+// une campagne : son premier scénario et ses sets conseillés sont déjà choisis
+if (campaign) {
+  form.scenario = campaignScenario
+  form.modulars = [...(SCENARIOS.find(scenario => scenario.id === campaignScenario)?.advisedModulars ?? [])]
+  if (!form.modulars.length) form.modulars = null
+}
 
 /* ---------- héros, scénario et sets modulaires ---------- */
 
@@ -206,7 +227,7 @@ const stageElement = ref(null)
 const columns = useGridColumns(stageElement)
 /** Nombre de cases de l'étape affichée (méchant, set modulaire) : ses choix et sa case « Au hasard ». */
 const cellCount = computed(() => {
-  if (step.value === 1) return AVAILABLE_SCENARIOS.length + 1
+  if (step.value === 1) return scenarioChoices.length + (campaign ? 0 : 1)
   return isCrew.value ? 0 : AVAILABLE_MODULAR_SETS.length + 1
 })
 const fillerCount = computed(() => Math.max(2 * columns.value, Math.ceil(cellCount.value / columns.value) * columns.value) - cellCount.value)
@@ -252,15 +273,25 @@ async function startGame() {
   if (form.hero !== 'random') await gameStore.ensureHeroSetAsideCards(form.hero)
   const randomHero = form.hero === 'random'
   const { deck } = form
-  const options = {
+  let options = {
     hero: form.hero,
     deckList: randomHero ? null : deck ? deck.deckList : gameStore.preconDeck(form.hero),
     scenario: form.scenario,
     modulars: isCrew.value ? [] : form.modulars === 'random' ? 'random' : [...form.modulars],
     expert: form.difficulty === 'random' ? 'random' : form.difficulty === 'expert',
     deckLabel: randomHero ? null : deck ? deck.label : `précon ${heroOf(form.hero).aspect}`,
+    // le deck joué, pour les statistiques de l'espace connecté : un deck perso ou un précon lu en ligne a sa clé
+    deckKey: randomHero ? null : deck ? deck.key : `precon:${form.hero}`,
     // les cartes lues sur MarvelCDB d'un deck chargé : la partie les garde (engine/setup.js)
     ...(deck?.importedDefinitions?.length ? { importedDefinitions: deck.importedDefinitions } : {})
+  }
+  if (campaign) {
+    // la campagne garde son héros et son deck : un héros au hasard est tiré maintenant, puis elle est créée
+    options = drawRandomHeroAndScenario(options)
+    options.deckKey ??= `precon:${options.hero}`
+    options.campaignId = campaignsStore.start({
+      campaign: campaign.id, hero: options.hero, deckKey: options.deckKey, deckLabel: options.deckLabel, expert: options.expert
+    }).id
   }
   ui.launchGame(() => gameStore.newGame(options))
 }
@@ -287,7 +318,7 @@ watch(step, async () => {
 </script>
 
 <template>
-  <BaseModal title="Préparation de la partie" wide>
+  <BaseModal :title="campaign ? `Nouvelle campagne · ${campaign.name}` : 'Préparation de la partie'" wide>
     <!-- l'en-tête : les trois étapes au milieu, la difficulté à droite -->
     <template #header>
       <div class="setup-head">
@@ -298,7 +329,7 @@ watch(step, async () => {
           </li>
         </ol>
         <div class="difficulty" role="radiogroup" aria-label="Difficulté">
-          <label v-for="option in DIFFICULTIES" :key="option.id" :title="option.title">
+          <label v-for="option in difficulties" :key="option.id" :title="option.title">
             <input v-model="form.difficulty" type="radio" name="difficulty" :value="option.id">
             <span>{{ option.label }}</span>
           </label>
@@ -332,11 +363,11 @@ watch(step, async () => {
               @pick="pickHero" @forget="forgetHero" />
 
             <div v-else-if="step === 1" class="choices">
-              <PortraitChoice v-for="(scenario, index) in AVAILABLE_SCENARIOS" :key="scenario.id" :style="{ '--i': index }"
+              <PortraitChoice v-for="(scenario, index) in scenarioChoices" :key="scenario.id" :style="{ '--i': index }"
                 :label="scenario.villainName" :detail="scenario.title ?? scenario.level" v-bind="portraitOf('villain', scenario.id)"
                 :fan-made="!!scenario.fanMade" :selected="form.scenario === scenario.id" v-on="pointing(scenario.villainName, scenarioDetail(scenario))"
                 @pick="pickScenario(scenario.id)" />
-              <PortraitChoice :style="{ '--i': AVAILABLE_SCENARIOS.length }" label="Au hasard" :detail="DRAWN_AT_LAUNCH" special
+              <PortraitChoice v-if="!campaign" :style="{ '--i': scenarioChoices.length }" label="Au hasard" :detail="DRAWN_AT_LAUNCH" special
                 :selected="form.scenario === 'random'" v-on="pointing('Méchant au hasard', DRAWN_AT_LAUNCH)" @pick="pickScenario('random')" />
               <PortraitChoice v-for="n in fillerCount" :key="`filler-${n}`" filler />
             </div>
@@ -380,7 +411,9 @@ watch(step, async () => {
         </p>
       </div>
       <button type="button" class="modal-btn" @click="ui.closeModal()">Annuler</button>
-      <button type="button" class="modal-btn primary" :disabled="!isReady" @click="startGame">Lancer la partie</button>
+      <button type="button" class="modal-btn primary" :disabled="!isReady" @click="startGame">
+        {{ campaign ? 'Commencer la campagne' : 'Lancer la partie' }}
+      </button>
     </template>
   </BaseModal>
 </template>

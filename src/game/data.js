@@ -407,6 +407,17 @@ export const AVAILABLE_HEROES = HEROES.filter(hero => PRECON_DECKS[hero.id])
 export const AVAILABLE_SCENARIOS = SCENARIOS.filter(scenario => isAvailableSet(scenario.id))
 export const AVAILABLE_MODULAR_SETS = MODULAR_SETS.filter(modular => isAvailableSet(modular.id))
 
+/**
+ * Les campagnes (fenêtre « Campagnes », stores/campaigns.js, gardées dans le navigateur, sans compte) : leurs
+ * scénarios, dans l'ordre où ils se jouent ; un scénario perdu se rejoue, la campagne est gagnée quand le dernier
+ * l'est. Seules ses parties sont gardées : l'état d'une campagne (scénario suivant, gagnée) se déduit de cet ordre
+ * (game/playerStats.js campaignProgress). Seules celles dont tous les scénarios sont proposés (AVAILABLE_CAMPAIGNS).
+ */
+export const CAMPAIGNS = [
+  { id: 'rise_of_red_skull', name: "L'Avènement de Crâne Rouge", scenarios: ['crossbones', 'absorbing_man', 'taskmaster', 'zola', 'red_skull'] }
+]
+export const AVAILABLE_CAMPAIGNS = CAMPAIGNS.filter(campaign => campaign.scenarios.every(id => AVAILABLE_SCENARIOS.some(scenario => scenario.id === id)))
+
 /* ---------------------------------------------------------------------------------------------------- */
 /* Libellés et constantes                                                                                */
 /* ---------------------------------------------------------------------------------------------------- */

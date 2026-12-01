@@ -3,7 +3,7 @@
 Rubrique « Restez informé » pour l'appli Marvel Champions de Gamebox Hero.
 Le visiteur laisse son nom et son e-mail, un script PHP les enregistre dans une base SQLite sur le VPS.
 Un second script envoie ensuite la mailing list à partir d'un template HTML (voir la partie 4).
-Le même dossier reçoit aussi les rapports de bug de l'appli, envoyés par e-mail (« Signaler un bug », partie 6), et relaie l'API de MC4DB pour l'appli (partie 7).
+Le même dossier reçoit aussi les rapports de bug de l'appli, envoyés par e-mail (« Signaler un bug », partie 6), relaie l'API de MC4DB pour l'appli (partie 7), et porte le back de l'espace connecté, les comptes des joueurs (partie 9).
 
 Version courte, pour l'usage courant (réglages, newsletter, commandes, dépannage) : [MEMO NEWSLETTER.md](<MEMO NEWSLETTER.md>).
 
@@ -14,14 +14,19 @@ server/
     unsubscribe.php          → idem : page de désinscription
     bug-report.php           → idem : rapports de bug (« Signaler un bug », partie 6)
     mc4db.php                → idem : relais vers MC4DB, données et images (partie 7)
+    account.php              → idem : espace connecté, l'API JSON de l'appli (partie 9)
+    account-email.php        → idem : pages des liens des e-mails du compte (partie 9)
   private/                   → à copier HORS de la racine web
     lib.php                  validation, anti-spam, base, liens de désinscription
     mail.php                 envoi des e-mails (mailing list et mail de confirmation)
     bug-report.php           rapports de bug : validation, envoi par e-mail avec la partie jointe
     mc4db.php                relais MC4DB : demandes acceptées, cache, appel à l'API
+    account.php              espace connecté : comptes, sessions, liens des e-mails, anti-abus
+    player.php               espace connecté : decks, parties, statistiques et campagnes du joueur
     config.sample.php        à copier en config.php
     bin/signups.php          outil d'admin (liste, export, suppression, suivi des campagnes)
     bin/mailing.php          envoi de la mailing list
+    bin/accounts.php         outil d'admin des comptes (liste, confirmation, déconnexion, suppression)
     templates/               confirmation.html (mail de confirmation), template d'exemple
     vendor/                  PHPMailer 7.2 (déjà installé)
     composer.json / .lock
@@ -34,6 +39,8 @@ server/
     confirmation-test.php    test du mail de confirmation et de l’avis (42 vérifications)
     bug-report-test.php      test des rapports de bug (40 vérifications)
     mc4db-test.php           test du relais MC4DB (52 vérifications), avec un faux MC4DB (mc4db-fake.php)
+    account-test.php         test de l'espace connecté (66 vérifications)
+    player-test.php          test des données du joueur : decks, parties, statistiques, campagnes (49 vérifications)
     smtp-sink.php            faux serveur SMTP utilisé par le test
 ```
 
@@ -354,6 +361,97 @@ curl -sI -u <identifiant> https://www.gameboxheroes.fr/test/ | head -1   # deman
 
 La copie de test n'a pas de service worker. Il servirait la page depuis son cache sans que le navigateur redemande le mot de passe, et ses propres demandes (nouvelle version, images) seraient alors refusées. Elle se recharge donc toujours depuis le serveur. Les scripts `/api/…` de la racine, qu'elle appelle comme la production, ne sont pas protégés : ils doivent rester ouverts pour la production.
 
+## 9. Espace connecté (comptes des joueurs)
+
+L'appli s'en sert depuis « Mon compte » (l'onglet de la barre de l'accueil) : voir le README de l'appli. Un joueur crée un compte avec son adresse e-mail, un nom affiché et un mot de passe ; il confirme son adresse par un lien reçu par e-mail ; il se connecte, et une session s'ouvre, gardée dans un cookie. Il peut ensuite changer son nom et son mot de passe, se déconnecter, ou effacer son compte. Mot de passe oublié : un lien par e-mail.
+
+Quatre fichiers, plus l'outil d'administration :
+
+- `private/account.php` : les règles (validation, comptes, sessions, liens des e-mails, anti-abus, e-mails) ; les tables `accounts`, `account_sessions` et `account_tokens`, créées d'elles-mêmes dans la base de l'inscription (`data/signups.sqlite`) ;
+- `private/player.php` : les données du joueur (decks, parties, statistiques, campagnes : plus bas) ;
+- `public/api/account.php` : l'API JSON de l'appli ;
+- `public/api/account-email.php` : les pages ouvertes par les liens des e-mails (confirmer l'adresse, choisir un nouveau mot de passe), à l'allure de la page de désinscription ;
+- `private/bin/accounts.php` : liste, nombre, confirmation à la main, déconnexion, suppression.
+
+### Installer
+
+```bash
+sudo cp server/private/account.php server/private/player.php /home/prod/gamebox-private/
+sudo cp server/private/bin/accounts.php /home/prod/gamebox-private/bin/
+sudo cp server/public/api/account.php server/public/api/account-email.php /home/prod/WWW/base/api/
+sudo nano /home/prod/gamebox-private/config.php   # ajouter le bloc « account » (voir config.sample.php)
+curl -s "https://gameboxheroes.fr/api/account.php?action=me"   # {"ok":false,"message":"Vous n’êtes pas connecté."}
+```
+
+**Sans bloc `account` dans `config.php`, l'espace est fermé** (503) : copier les fichiers ne l'ouvre pas. Le bloc et ses réglages, tous facultatifs, sont décrits dans `config.sample.php` : durée des sessions (30 jours depuis la dernière visite), cookie (`gbh_session`, réservé à `/api/`), confirmation de l'adresse obligatoire, longueur minimale du mot de passe (10), validité des liens (48 h pour confirmer, 1 h pour un nouveau mot de passe), limites anti-abus, et `app_url`, l'adresse de l'appli où mènent les pages des liens. Les e-mails du compte demandent le bloc `mail` rempli et `site_url` (leurs liens ouvrent `site_url/api/account-email.php`) ; sans eux, la création de compte, le renvoi du lien et le mot de passe oublié répondent 503, la connexion marche toujours.
+
+PHP hache les mots de passe en Argon2id s'il l'a (`php -r "var_dump(defined('PASSWORD_ARGON2ID'));"`), sinon en bcrypt ; un hachage plus ancien est refait à la connexion suivante.
+
+### L'API (`/api/account.php?action=…`)
+
+| Action | Corps (JSON) | Réponse |
+| --- | --- | --- |
+| `GET me` | | 200 `{ ok, account }`, ou 401 |
+| `POST register` | `{ name, email, password, consent: true, website: "", elapsedMs }` | 200 `{ ok, verification }` (un e-mail part), 422, 503 |
+| `POST login` | `{ email, password }` | 200 `{ ok, account }` et le cookie, 401, 403 `{ code: "unverified" }`, 429 |
+| `POST logout` | `{}` | 200, cookie effacé |
+| `POST resend` | `{ email }` | 200 : renvoie le lien de confirmation, si le compte attend sa confirmation |
+| `POST forgot` | `{ email }` | 200 : envoie le lien d'un nouveau mot de passe |
+| `POST profile` | `{ name }` | 200 `{ ok, account }`, 401, 422 |
+| `POST password` | `{ current, password }` | 200 (les autres sessions sont fermées), 401, 422 |
+| `POST delete` | `{ password }` | 200 (compte, sessions et liens effacés), 401, 422 |
+
+`account` vaut `{ id, email, name, verified, createdAt }`, jamais le hachage du mot de passe. Les erreurs ont un `message` en français à montrer tel quel, et 422 donne `errors` par champ (`name`, `email`, `password`, `consent`, `current`). Un `POST` doit venir de `allowed_origins`, en JSON (sinon 403 ou 415). L'appli appellera l'API avec `fetch(…, { credentials: 'include' })` ; en développement, le proxy `/api` de Vite garde tout sur la même origine (ajouter `http://localhost:5173` à `allowed_origins`, et `'cookie_secure' => false` dans le bloc `account`).
+
+### Les liens des e-mails (`/api/account-email.php`)
+
+- **Confirmer l'adresse** (`?action=confirm&t=…`) : une page avec un bouton « Confirmer mon adresse » ; seul le bouton confirme, car les antivirus de messagerie ouvrent les liens.
+- **Nouveau mot de passe** (`?action=reset&t=…`) : un formulaire (le mot de passe deux fois). Changé, toutes les sessions du compte sont fermées, et l'adresse est confirmée par la même occasion.
+- Un lien sert une fois ; un nouveau lien du même genre annule le précédent ; expiré, déjà utilisé ou faux, il donne la même page « Lien expiré » (410).
+
+### Sécurité
+
+- Mots de passe hachés (Argon2id, sinon bcrypt), jamais gardés en clair ; une connexion avec une adresse inconnue vérifie un hachage factice, pour durer autant.
+- Session : un jeton aléatoire de 32 octets dans un cookie `HttpOnly`, `SameSite=Lax`, `Secure`, dont la base ne garde que l'empreinte SHA-256 (une copie de la base n'ouvre aucune session). Liens des e-mails : même principe.
+- **Aucune réponse ne dit si une adresse a un compte** : création, renvoi du lien et mot de passe oublié répondent pareil ; l'e-mail dit la différence à son seul propriétaire (« Vous avez déjà un compte », avec un lien de nouveau mot de passe).
+- Pas de connexion avant la confirmation de l'adresse. Un compte jamais confirmé qu'on recrée prend le nouveau mot de passe : celui qui confirme l'adresse ne trouve pas celui d'un autre. Un compte jamais confirmé est effacé au bout de 30 jours.
+- Anti-abus, dans la table `rate_hits` de l'inscription sous des clés à part (IP et adresses hachées avec `ip_salt`) : 30 demandes par heure et par connexion ; 10 échecs de connexion par heure et par adresse, après quoi même le bon mot de passe attend ; 3 e-mails par heure à une même adresse (le formulaire ne peut pas inonder une boîte). La création de compte a aussi le champ piège et le délai minimal de l'inscription.
+- Changer de mot de passe ferme les sessions des autres appareils ; un nouveau mot de passe par e-mail les ferme toutes.
+
+### Les données du joueur : decks, parties, statistiques, campagnes
+
+`private/player.php` garde, pour chaque compte, ses decks (ceux de « Mes decks »), ses parties finies et ses campagnes, dans les tables `player_decks`, `player_games` et `player_campaigns` (créées avec celles du compte, effacées avec lui). L'appli s'en sert depuis « Mon compte » et « Campagnes ». Les campagnes se jouent sans compte, gardées dans le navigateur (`src/stores/campaigns.js`) ; connecté, elles se synchronisent ici, comme les decks.
+
+| Action | Corps (JSON) | Réponse |
+| --- | --- | --- |
+| `GET decks` | | 200 `{ ok, decks, deleted }` : les decks, et les clés de ceux qui ont été supprimés |
+| `POST deck-save` | `{ deck: { key, label, hero, deckList, importedDefinitions, savedAt } }` | 200 `{ ok, status: "saved" \| "older" }`, 409 au-delà de 200 decks, 413 au-delà de 256 Ko |
+| `POST deck-delete` | `{ key, deletedAt }` | 200 |
+| `POST game` | `{ uid, hero, deckKey, deckLabel, aspects, scenario, modulars, expert, result: "victory" \| "defeat", turns }` | 200, 409 au-delà de 20 000 parties, 422 |
+| `POST game-cancel` | `{ uid }` | 200 : la partie est retirée (« Annuler » sur la fenêtre de fin) |
+| `GET stats` | | 200 `{ ok, totals, decks, opponents }` |
+| `GET campaigns` | | 200 `{ ok, campaigns, deleted }` : les campagnes, et celles qui ont été effacées |
+| `POST campaign-save` | `{ campaign: { id, campaign, hero, deckKey, deckLabel, expert, startedAt, abandonedAt, updatedAt, games: [{ uid, scenario, result, finishedAt }] } }` | 200 `{ ok, status: "saved" \| "older" }`, 409 au-delà de 200 campagnes, 413 au-delà de 128 Ko |
+| `POST campaign-delete` | `{ id, deletedAt }` | 200 |
+
+- **Decks** : gardés tels quels (les fiches des cartes lues sur MarvelCDB comprises) ; `savedAt` (l'heure du navigateur) départage deux versions : la plus récente reste. Un deck supprimé laisse une trace (`deleted_at`, sans ses cartes), pour qu'un autre appareil le supprime aussi au lieu de le renvoyer ; gardé de nouveau plus tard, il revient.
+- **Parties** : une ligne par partie finie (victoire, héros battu, manigance achevée), reconnue par l'identifiant que l'appli lui donne (`uid`) : la même partie finie deux fois garde son dernier résultat. Elle garde le héros, le deck (clé, nom, affinités), le scénario, les sets modulaires, la difficulté et le nombre de tours.
+- **Campagnes** : gardées telles que l'appli les envoie (une campagne et ses parties : `{ uid, scenario, result, finishedAt }`), comme les decks : `updatedAt` (l'heure du navigateur) départage deux versions, la plus récente reste ; une campagne effacée laisse une trace (`deleted_at`) pour que les autres appareils l'effacent aussi. Le serveur ne calcule rien : l'appli déduit l'état d'une campagne de ses parties et de l'ordre de ses scénarios (`CAMPAIGNS` de `src/game/data.js`).
+- **Statistiques** : calculées à chaque demande. `totals` `{ played, wins }` ; `decks` : par deck, du plus récemment joué au plus ancien, `{ key, label, hero, aspects, played, wins, lastPlayedAt, opponents: [{ scenario, played, wins }] }` ; `opponents` : par adversaire, du plus joué au moins joué, `{ scenario, played, wins, byAspects: [{ aspects, played, wins }] }` (par affinité du deck joué).
+- Ces actions demandent une session (sinon 401) ; elles ne comptent pas dans la limite par connexion, mais chaque compte est plafonné (200 decks, 20 000 parties, 200 campagnes de 500 parties). Un compte ne voit jamais les données d'un autre.
+
+### Administrer
+
+```bash
+sudo -u www-data php bin/accounts.php liste
+sudo -u www-data php bin/accounts.php compte
+sudo -u www-data php bin/accounts.php confirmer adresse@exemple.fr     # e-mail de confirmation perdu
+sudo -u www-data php bin/accounts.php deconnecter adresse@exemple.fr   # ferme toutes ses sessions
+sudo -u www-data php bin/accounts.php supprimer adresse@exemple.fr     # droit à l'effacement
+```
+
+Les erreurs sont dans le journal d'erreurs Apache, préfixées `[gamebox-account]`.
+
 ## Ce que fait le script d'inscription
 
 - **Validation** : nom de 1 à 80 caractères, sans lien ni balise ; e-mail valide, mis en minuscules ; domaine qui reçoit du courrier (`check_mx`) ; case de consentement cochée.
@@ -372,6 +470,7 @@ Si le site passe derrière Cloudflare ou un reverse proxy, active `mod_remoteip`
 - **Politique de confidentialité** : rédigée dans l'appli Marvel (`src/components/LegalNotice.vue`), montrée par « Mentions légales » en bas de l'accueil, par « Vos données et vos droits » sous le formulaire et par « Ce que devient votre rapport » dans « Signaler un bug ». La tenir à jour si ce qui est collecté, les prestataires ou la durée de conservation changent.
 - **Rapports de bug** : les mentions légales annoncent que l'éditeur garde un rapport « le temps de traiter le problème » : supprime les mails de rapports (et leur pièce jointe) une fois le bug réglé.
 - **Désinscription** : gérée par `bin/mailing.php` et `api/unsubscribe.php` (partie 4). Si tu envoies un jour depuis un autre outil, il faudra y mettre un lien de désinscription.
+- **Espace connecté** (partie 9) : les mentions légales (« Espace joueur », « Cookies ») disent ce qu'un compte garde (adresse, nom, empreinte du mot de passe, dates, decks, parties, campagnes), combien de temps (jusqu'à sa suppression ; un compte jamais confirmé, 30 jours), et comment l'effacer (« Mon compte → Compte », ou `bin/accounts.php supprimer`). À tenir à jour si ce qui est gardé change.
 - **Durée de conservation** : les mentions légales annoncent « jusqu'à la désinscription, ou 3 ans après le dernier contact », ce que recommande la CNIL pour ce type de liste. Le script ne purge rien de lui-même : supprime à la main les inscrits de plus de 3 ans avec `bin/signups.php supprimer`.
 
 ## Tests
@@ -382,6 +481,8 @@ php server/tests/mailing-test.php        # mailing list et désinscription
 php server/tests/confirmation-test.php   # mail de confirmation et avis de nouvelle inscription
 php server/tests/bug-report-test.php     # rapports de bug
 php server/tests/mc4db-test.php          # relais MC4DB
+php server/tests/account-test.php        # espace connecté
+php server/tests/player-test.php         # decks, parties, statistiques et campagnes du joueur
 ```
 
 Sans PHP sur le poste : `docker run --rm -v "$PWD/server:/srv:ro" -w /srv php:8.3-cli php tests/confirmation-test.php` (idem pour les autres).
@@ -391,4 +492,5 @@ Les tests lancent des serveurs locaux sur une copie temporaire, dont un faux ser
 - **Inscription** : cas valides et invalides, anti-spam, doublons, codes HTTP, outil en ligne de commande.
 - **Mailing list** : personnalisation, échappement, en-têtes, version texte, images jointes, reprise, échecs, cadence, verrou, panne SMTP et page de désinscription.
 - **Rapports de bug** : mail reçu (destinataires, sujet, « Répondre », texte, partie jointe), champs invalides, anti-spam, codes HTTP, service fermé, panne SMTP, limite par connexion à part de celle de l'inscription.
+- **Espace connecté** : création (validation, champ piège, délai, adresse déjà prise sans rien révéler), confirmation par le lien (la page seule ne confirme rien), connexion et cookie (attributs, empreinte seule en base), compte non confirmé recréé, mot de passe oublié, nom et mot de passe changés, sessions fermées, déconnexion, échecs de connexion, suppression complète, outil d'administration, limites par adresse et par connexion, e-mails non configurés.
 - **Relais MC4DB** : les six demandes et les adresses demandées (le deck privé : partagé, refusé, jamais resservi), images, cache (puis ancienne réponse quand MC4DB tombe), demandes espacées et « 429 » retenté une fois, valeurs piégées refusées sans rien demander à MC4DB, erreurs de MC4DB, limite par connexion. Un faux MC4DB local : le vrai n'est jamais contacté.

@@ -213,6 +213,36 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 .note { font-size: 14px; color: var(--muted); }
 .err { color: var(--danger); font-size: 14px; }
 
+/* ---------- formulaires des fenêtres de l'espace connecté (AccountModal et ses volets) : ceux de « Rester informé »
+   (SignupForm) ; libellés en Barlow, champs sombres, contour jaune au focus, erreurs en rouge clair ---------- */
+.form { display: grid; gap: 14px; max-width: 30rem; }
+.form-field { display: grid; gap: 6px; }
+.form-label { font: italic 700 18px/1.1 var(--font-display); letter-spacing: -.01em; text-transform: uppercase; color: var(--label); }
+.form-input {
+  width: 100%; min-height: 40px; padding: 8px 12px;
+  background: rgb(17 23 50 / .6); border: 1px solid #34426c; border-radius: 6px; color: var(--fg);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.form-input:focus-visible { outline: none; border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
+.form-input[aria-invalid='true'] { border-color: var(--danger); }
+.form-error { margin: 0; font-size: 14px; color: var(--danger); }
+.form-error::before { content: '⚠ '; }
+.form-alert { margin: 0; padding: 8px 12px; border-left: 3px solid var(--danger); background: rgb(255 106 90 / .1); color: var(--fg); font-size: 14px; }
+.form-success { margin: 0; padding: 8px 12px; border-left: 3px solid var(--yellow); background: rgb(255 194 25 / .08); color: var(--fg); }
+.form-check { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: start; }
+.form-check .checkbox { margin-top: 1px; }
+.form-check .check-label { line-height: 1.45; color: var(--muted); cursor: pointer; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+/* un lien d'action dans un texte (« Créer un compte », « Mot de passe oublié ? ») */
+.link-btn { padding: 0; border: 0; background: none; color: var(--label); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.link-btn:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+/* le champ piège des robots, hors de l'écran ; un texte lu seulement par les lecteurs d'écran */
+.form-trap, .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.form-trap { left: -10000px; }
+@media (pointer: coarse) {
+  .form-input { font-size: 16px; min-height: 44px; } /* sous 16 px, iOS zoome la page au focus */
+}
+
 /* ---------- piles, main ---------- */
 .drop { position: relative; min-width: 0; }
 /* zone où l'on glisse une carte (table, main) : un filet blanc pointillé à 15 %, aux coins arrondis, pendant

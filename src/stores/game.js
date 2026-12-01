@@ -8,8 +8,11 @@ import * as Engine from '../game/engine.js'
 import { PRECON_DECKS, SCENARIOS, DEFINITION_BY_ID, addImportedDefinitions, heroName } from '../game/data.js'
 import { migrateSavedGame } from '../game/savedGame.js'
 import { readMissingSetAsideCards } from '../game/marvelcdb.js'
+import { GAME_END_KINDS, newGameUid } from '../game/playerStats.js'
 import { useUiStore } from './ui.js'
 import { useDecksStore } from './decks.js'
+import { useAccountStore } from './account.js'
+import { useCampaignsStore } from './campaigns.js'
 import { STORAGE_PREFIX } from './storagePrefix.js'
 
 /**
@@ -130,10 +133,14 @@ export const useGameStore = defineStore('game', () => {
    * Gardé hors de l'état réactif : ce n'est pas une partie, et il n'est pas enregistré.
    */
   let stateBeforeChange = null
+  /** La partie dont la fenêtre ouverte présente la fin (son identifiant), notée dans sa campagne et au compte : « Annuler » l'en retire. */
+  let presentedEndUid = null
   /**
    * Lance une action du moteur qui peut changer d'étape (dégâts au méchant, menace sur la manigance, fin de
    * phase) ; si elle a rendu un changement, il est présenté dans sa fenêtre, avec la possibilité de
-   * l'annuler. Rend ce qu'a rendu l'action.
+   * l'annuler. Une fin de partie (victoire, héros battu, manigance achevée) est notée dans sa campagne, s'il y en a
+   * une (stores/campaigns.js), et envoyée à l'espace connecté, si le joueur est connecté (stores/account.js). Rend ce
+   * qu'a rendu l'action.
    */
   function runAndPresentChange(action) {
     const before = game.value ? JSON.stringify(game.value) : null
@@ -146,6 +153,14 @@ export const useGameStore = defineStore('game', () => {
       if (String(result.kind).startsWith('scheme')) modalType = 'scheme'
       else if (['heroDefeat', 'heroRegenerates'].includes(result.kind)) modalType = 'defeat'
       ui.openModal(modalType, { result })
+      presentedEndUid = null
+      if (GAME_END_KINDS[result.kind] && game.value) {
+        // une partie d'avant l'identifiant des parties le reçoit ici
+        game.value.setup.uid ??= newGameUid()
+        useCampaignsStore().recordGameEnd(game.value, result.kind)
+        useAccountStore().recordGameEnd(game.value, result.kind)
+        presentedEndUid = game.value.setup.uid
+      }
     }
     return result
   }
@@ -155,7 +170,14 @@ export const useGameStore = defineStore('game', () => {
       game.value = JSON.parse(stateBeforeChange)
       Engine.logMessage(game.value, 'Changement annulé : la partie revient à l\'état d\'avant.', true)
     }
+    if (presentedEndUid) {
+      useCampaignsStore().cancelGameEnd(presentedEndUid)
+      useAccountStore().cancelGameEnd(presentedEndUid)
+      // l'état d'avant la fin n'avait peut-être pas encore son identifiant (une partie d'avant l'espace connecté)
+      if (game.value) game.value.setup.uid = presentedEndUid
+    }
     stateBeforeChange = null
+    presentedEndUid = null
     ui.closeModal()
   }
   /** Ajoute un message en tête du journal, à l'heure du premier message. */
@@ -163,11 +185,14 @@ export const useGameStore = defineStore('game', () => {
 
   /* ---------- parties ---------- */
 
-  /** Commence une nouvelle partie (options : voir engine/setup.js newGame) et vide la sélection. */
+  /**
+   * Commence une nouvelle partie (options : voir engine/setup.js newGame) et vide la sélection. Elle reçoit son
+   * identifiant (uid), envoyé avec son résultat à l'espace connecté.
+   */
   function newGame(options) {
     // le décor du méchant de la nouvelle partie, pas celui de la partie qu'elle remplace : un méchant tiré au
     // hasard l'est avant de disposer la table
-    const drawn = Engine.drawRandomHeroAndScenario(options)
+    const drawn = Engine.drawRandomHeroAndScenario({ ...options, uid: newGameUid() })
     game.value = Engine.newGame(drawn, ui.layout(drawn.scenario))
     ui.selectCard(null)
     ui.preview = null
@@ -203,7 +228,8 @@ export const useGameStore = defineStore('game', () => {
     const setup = game.value.setup
     newGame({
       hero: setup.hero, deckList: setup.deckList, scenario: setup.scenario, modulars: setup.modulars, expert: setup.expert,
-      deckLabel: setup.deckLabel, randomChoices: setup.randomChoices, importedDefinitions: setup.importedDefinitions
+      deckLabel: setup.deckLabel, randomChoices: setup.randomChoices, importedDefinitions: setup.importedDefinitions,
+      deckKey: setup.deckKey, campaignId: setup.campaignId // une nouvelle partie de la même campagne
     })
     prependLog('Partie recommencée avec la même mise en place.')
   }

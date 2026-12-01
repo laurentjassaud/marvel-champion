@@ -1,0 +1,156 @@
+// Les parties finies : ce que le compte en garde (les affinités d'un deck, la partie envoyée), les campagnes gardées
+// dans le navigateur (leurs résultats, leur état), et ce que fait le store de la partie à la fin d'une partie (un
+// faux client d'API : ni réseau ni serveur ; un faux localStorage).
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+import { PRECON_DECKS, CAMPAIGNS, AVAILABLE_CAMPAIGNS, AVAILABLE_SCENARIOS } from './data.js'
+import { newGame } from './engine.js'
+import {
+  deckAspects, aspectsLabel, gameRecordOf, deckKeyOf, campaignProgress, campaignResults, opponentLabel, winRateLabel, newGameUid
+} from './playerStats.js'
+
+const LAYOUT = { width: 1400, height: 700, cardWidth: 110, villainInset: 0, heroInset: 0, villainHud: null }
+const aGame = (options = {}) => newGame({
+  hero: 'spider_man', deckList: PRECON_DECKS.spider_man, scenario: 'rhino', modulars: ['bomb_scare'], expert: false,
+  deckLabel: 'précon Justice', uid: 'partie-test-1', ...options
+}, LAYOUT)
+const redSkull = CAMPAIGNS.find(campaign => campaign.id === 'rise_of_red_skull')
+
+describe('espace connecté : parties, decks, campagnes', () => {
+  it('les affinités d’un deck : celles de ses cartes, ni héros ni basiques, de la plus présente à la moins présente', () => {
+    expect(deckAspects(PRECON_DECKS.spider_man)).toEqual(['justice'])
+    expect(deckAspects(PRECON_DECKS.iron_man)).toEqual(['aggression'])
+    // un deck à deux affinités : la plus présente en tête
+    const mixed = [...PRECON_DECKS.spider_man, ...PRECON_DECKS.iron_man.filter((_, index) => index % 3 === 0)]
+    expect(deckAspects(mixed)[0]).toBe('justice')
+    expect(deckAspects([])).toEqual([])
+    expect(aspectsLabel(['aggression', 'justice'])).toBe('Agressivité + Justice')
+    expect(aspectsLabel([])).toBe('Sans affinité')
+  })
+
+  it('la partie finie envoyée au compte : victoire ou défaite, deck, affinité, scénario, tours (pas sa campagne)', () => {
+    const game = aGame()
+    game.turn = 6
+    expect(gameRecordOf(game, 'victory')).toEqual({
+      uid: 'partie-test-1', hero: 'spider_man', deckKey: 'precon:spider_man', deckLabel: 'précon Justice', aspects: ['justice'],
+      scenario: 'rhino', modulars: ['bomb_scare'], expert: false, result: 'victory', turns: 6
+    })
+    expect(gameRecordOf(game, 'heroDefeat').result).toBe('defeat')
+    expect(gameRecordOf(game, 'schemeDefeat').result).toBe('defeat')
+    // ni un changement d'étape, ni Deadpool qui se relève ; ni une partie sans identifiant
+    expect(gameRecordOf(game, 'heroRegenerates')).toBeNull()
+    expect(gameRecordOf(game, 'stage')).toBeNull()
+    expect(gameRecordOf(aGame({ uid: undefined }), 'victory')).toBeNull()
+    // un deck perso garde sa clé ; la campagne reste dans le navigateur
+    const custom = aGame({ deckKey: 'marvelcdb:deck:7:spider_man', deckLabel: 'Toile', campaignId: 'campagne-1' })
+    expect(gameRecordOf(custom, 'victory')).toMatchObject({ deckKey: 'marvelcdb:deck:7:spider_man', deckLabel: 'Toile' })
+    expect(gameRecordOf(custom, 'victory')).not.toHaveProperty('campaignId')
+    expect(deckKeyOf({ hero: 'hulk' })).toBe('precon:hulk')
+    // un identifiant que le serveur accepte (UID_PATTERN de private/player.php)
+    expect(newGameUid()).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+  })
+
+  it('la mise en place garde la clé du deck, la campagne et l’identifiant ; « Recommencer » les reprend', () => {
+    const game = aGame({ deckKey: 'precon:spider_man', campaignId: 'campagne-3' })
+    expect(game.setup).toMatchObject({ deckKey: 'precon:spider_man', campaignId: 'campagne-3', uid: 'partie-test-1' })
+    // une partie d'avant : rien de plus dans sa mise en place
+    expect(Object.keys(aGame({ uid: undefined }).setup)).not.toContain('uid')
+  })
+
+  it('l’état d’une campagne : le premier scénario pas encore gagné, dans l’ordre ; gagnée avec le dernier', () => {
+    expect(AVAILABLE_CAMPAIGNS.map(campaign => campaign.id)).toEqual(['rise_of_red_skull'])
+    for (const id of redSkull.scenarios) expect(AVAILABLE_SCENARIOS.map(scenario => scenario.id)).toContain(id)
+    expect(campaignProgress(redSkull, [])).toMatchObject({ status: 'active', step: 0, nextScenario: 'crossbones', scenariosWon: 0, wins: 0, played: 0, total: 5 })
+    const results = [
+      { scenario: 'crossbones', played: 1, wins: 1 },
+      { scenario: 'absorbing_man', played: 3, wins: 1 },
+      { scenario: 'taskmaster', played: 2, wins: 0 }
+    ]
+    const progress = campaignProgress(redSkull, results)
+    expect(progress).toMatchObject({ status: 'active', step: 2, nextScenario: 'taskmaster', scenariosWon: 2, wins: 2, played: 6 })
+    expect(progress.scenarios.map(scenario => scenario.state)).toEqual(['won', 'won', 'next', 'todo', 'todo'])
+    const all = redSkull.scenarios.map(scenario => ({ scenario, played: 1, wins: 1 }))
+    expect(campaignProgress(redSkull, all)).toMatchObject({ status: 'won', step: 5, nextScenario: null, scenariosWon: 5 })
+    expect(campaignProgress(redSkull, results, '2026-11-30T12:00:00Z')).toMatchObject({ status: 'abandoned', step: 2, nextScenario: null })
+    // les résultats, d'après les parties notées dans la campagne
+    expect(campaignResults([
+      { uid: 'a', scenario: 'crossbones', result: 'victory' },
+      { uid: 'b', scenario: 'absorbing_man', result: 'defeat' },
+      { uid: 'c', scenario: 'absorbing_man', result: 'victory' }
+    ])).toEqual([{ scenario: 'crossbones', played: 1, wins: 1 }, { scenario: 'absorbing_man', played: 2, wins: 1 }])
+  })
+
+  it('les libellés des statistiques', () => {
+    expect(opponentLabel('rhino')).toBe('Rhino')
+    expect(opponentLabel('crossbones')).toBe('Crossbones · Attaque sur le Mont Athéna')
+    expect(opponentLabel('inconnu')).toBe('inconnu')
+    expect(winRateLabel({ played: 12, wins: 7 })).toBe('7 victoires sur 12 (58 %)')
+    expect(winRateLabel({ played: 1, wins: 1 })).toBe('1 victoire sur 1 (100 %)')
+    expect(winRateLabel({ played: 0, wins: 0 })).toBe('Aucune partie')
+  })
+})
+
+describe('la fin d’une partie : notée dans sa campagne, envoyée au compte (store de la partie)', () => {
+  let calls
+  beforeEach(async () => {
+    calls = []
+    vi.resetModules()
+    vi.doMock('../api/account.js', async original => ({
+      ...(await original()),
+      recordGame: async record => { calls.push(['recordGame', record]); return {} },
+      cancelGame: async uid => { calls.push(['cancelGame', uid]); return {} }
+    }))
+    const items = new Map()
+    globalThis.localStorage = { getItem: key => items.get(key) ?? null, setItem: (key, value) => items.set(key, String(value)), removeItem: key => items.delete(key) }
+    setActivePinia(createPinia())
+  })
+
+  it('connecté : la victoire part au compte, « Annuler » la retire ; déconnecté : rien', async () => {
+    const { useGameStore } = await import('../stores/game.js')
+    const { useAccountStore } = await import('../stores/account.js')
+    const gameStore = useGameStore()
+    const accountStore = useAccountStore()
+    gameStore.game = aGame()
+    accountStore.account = { id: 1, email: 'peter@example.com', name: 'Peter', verified: true, createdAt: '' }
+    // le méchant à 0 PV, deux fois : étape II, puis victoire
+    gameStore.addDamage(null, 99)
+    expect(calls).toEqual([]) // un changement d'étape ne compte pas
+    gameStore.addDamage(null, 99)
+    expect(calls.map(([kind]) => kind)).toEqual(['recordGame'])
+    expect(calls[0][1]).toMatchObject({ uid: 'partie-test-1', result: 'victory', scenario: 'rhino' })
+    gameStore.cancelPresentedChange()
+    expect(calls.at(-1)).toEqual(['cancelGame', 'partie-test-1'])
+    // déconnecté : la même victoire ne part pas
+    accountStore.account = null
+    calls.length = 0
+    gameStore.addDamage(null, 99)
+    expect(calls).toEqual([])
+  })
+
+  it('une partie de campagne, même sans compte : notée dans sa campagne, gardée dans le navigateur ; « Annuler » la retire', async () => {
+    const { useGameStore } = await import('../stores/game.js')
+    const { useCampaignsStore } = await import('../stores/campaigns.js')
+    const gameStore = useGameStore()
+    const campaignsStore = useCampaignsStore()
+    const campaign = campaignsStore.start({ campaign: 'rise_of_red_skull', hero: 'spider_man', deckKey: 'precon:spider_man', deckLabel: 'précon Justice', expert: false })
+    gameStore.game = aGame({ scenario: 'crossbones', modulars: ['hydra_assault', 'weapon_master', 'legions_of_hydra'], campaignId: campaign.id, uid: 'partie-campagne-1' })
+    for (let i = 0; i < 3 && campaignsStore.campaigns[0].games.length === 0; i++) gameStore.addDamage(null, 999)
+    expect(calls).toEqual([]) // pas de compte : rien n'est envoyé
+    expect(campaignsStore.campaigns[0].games).toMatchObject([{ uid: 'partie-campagne-1', scenario: 'crossbones', result: 'victory' }])
+    expect(campaignsStore.rows[0].progress).toMatchObject({ status: 'active', step: 1, nextScenario: 'absorbing_man', scenariosWon: 1 })
+    // gardée dans le navigateur : un nouveau store la relit
+    expect(JSON.parse(localStorage.getItem('mc-table-campaigns'))[0].games).toHaveLength(1)
+    gameStore.cancelPresentedChange()
+    expect(campaignsStore.campaigns[0].games).toEqual([])
+    // la partie suivante : le scénario suivant, avec le même héros, le même deck, la même difficulté
+    campaignsStore.campaigns[0].games = [{ uid: 'x', scenario: 'crossbones', result: 'victory' }]
+    expect(await campaignsStore.nextGameOptions(campaignsStore.campaigns[0])).toMatchObject({
+      hero: 'spider_man', scenario: 'absorbing_man', modulars: ['hydra_patrol'], expert: false, deckKey: 'precon:spider_man', campaignId: campaign.id
+    })
+    // abandonnée : plus de scénario à jouer, plus de partie notée
+    campaignsStore.abandon(campaign.id)
+    await expect(campaignsStore.nextGameOptions(campaignsStore.campaigns[0])).rejects.toThrow('plus de scénario')
+    campaignsStore.remove(campaign.id)
+    expect(campaignsStore.campaigns).toEqual([])
+  })
+})

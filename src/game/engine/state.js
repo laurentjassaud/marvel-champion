@@ -11,7 +11,8 @@
 //   counters: [{label, value, color}, …]  les trois compteurs du haut de l'écran :
 //                                 0 PV du héros, 1 PV du méchant, 2 menace de la manigance principale
 //                                 (libellé "Menace /7" : le seuil est après la barre)
-//   setup: {hero, deckList, scenario, modulars, expert, deckLabel, randomChoices, importedDefinitions?}
+//   setup: {hero, deckList, scenario, modulars, expert, deckLabel, randomChoices, importedDefinitions?, deckKey?,
+//           campaignId?, uid?}  (les trois derniers pour les campagnes et l'espace connecté : game/playerStats.js)
 //                                 la mise en place jouée (choix au hasard résolus) : « Recommencer » la rejoue.
 //                                 deckList : [identifiant de carte, exemplaires][] ; modulars : identifiants
 //                                 des sets modulaires ; randomChoices : ce qui a été tiré au hasard
