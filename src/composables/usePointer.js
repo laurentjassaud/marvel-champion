@@ -8,6 +8,8 @@
 // Attacher : une carte qui s'attache, glissée au-dessus d'une carte de la table qui peut la recevoir, lui donne un
 // contour orange (.attach-target) ; lâchée là, elle s'y attache et glisse dessous (engine/attachments.js). Une
 // carte qui porte des cartes attachées les emmène : leurs fantômes la suivent pendant le glisser.
+// Pendant la lecture d'une partie chargée (stores/gameReplay.js), on regarde sans jouer : une carte se sélectionne et
+// s'affiche en grand (survol, toucher), mais rien ne se glisse, le lasso ne se trace pas et les menus ne s'ouvrent pas.
 
 import { onMounted, onBeforeUnmount } from 'vue'
 import { PAWN_KIND_BY_ID } from '../game/data.js'
@@ -108,6 +110,15 @@ export function usePointer() {
   function onPointerDown(event) {
     if (!event.isPrimary || event.button !== 0) return
     const target = pressableUnder(event.target)
+    // lecture d'une partie chargée : seul l'appui sur une carte compte, pour la montrer en grand (finishPress), et
+    // celui qui fait défiler une main qui déborde, au doigt
+    if (gameStore.isReplaying) {
+      const hit = target && !target.closest('.menu') ? cardUnder(event.target) : null
+      const scrollRow = target ? scrollableHandUnder(event.target) : null
+      if (hit) ui.selectCard(hit.card.id)
+      if (hit || scrollRow) press = { hit, scrollRow, isScrolling: false, scrollStart: 0, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, longPressTimer: null }
+      return
+    }
     if (!target) {
       // sur la table, hors des cartes : un glisser y tracera le lasso (un simple appui retire la sélection, GameTable) ;
       // pas depuis les boutons + et − de la carte sélectionnée (CardCounterSteps)
@@ -255,8 +266,9 @@ export function usePointer() {
       }
       if (press.lassoTable) startLasso()
       else if (press.pawnSource) startPawnDrag()
-      // une pile, une carte dans une fenêtre de pile ou la main ne se glissent pas : bouger annule seulement l'appui long
-      else if (!press.hit) { clearTimeout(press.longPressTimer); press = null; return }
+      // une pile, une carte dans une fenêtre de pile ou la main ne se glissent pas, ni rien pendant la lecture d'une
+      // partie chargée : bouger annule seulement l'appui long
+      else if (!press.hit || gameStore.isReplaying) { clearTimeout(press.longPressTimer); press = null; return }
       else startDrag()
     }
     if (lasso && event.pointerId === lasso.pointerId) {
@@ -473,6 +485,11 @@ export function usePointer() {
   // une pile du plateau (sa carte du dessus comprise) ouvre le menu de la pile ; une carte dans une
   // fenêtre de pile garde son propre menu (PileModal)
   function onContextMenu(event) {
+    // lecture d'une partie chargée : ni menu de la table, ni celui du navigateur sur les cartes
+    if (gameStore.isReplaying) {
+      if (event.target.closest?.('.card, [data-zone]')) event.preventDefault()
+      return
+    }
     const pileElement = event.target.closest?.(PILE_SELECTOR)
     if (pileElement && !isInsideOverlay(pileElement)) {
       event.preventDefault()

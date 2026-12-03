@@ -62,9 +62,10 @@ onMounted(() => accountStore.refresh())
 // « Recommencer », ou une partie reprise depuis l'accueil). Elle attend une réponse : « Garder cette main »
 // compte aussi. Elle attend aussi que s'éteigne le filet bleu des cartes que la mise en place a mises en jeu
 // (Griffes de Wolverine…, ui.flashedCardIds). Le léger délai laisse la distribution commencer (elle part au même
-// rendu que la fin de l'entrée de la table) et la dernière carte se poser.
+// rendu que la fin de l'entrée de la table) et la dernière carte se poser. Pas pendant la lecture d'une partie
+// chargée : sa mise en place se revoit, elle ne se joue pas.
 const MULLIGAN_DELAY = 300
-const mulliganDue = computed(() => (gameStore.canMulligan || gameStore.identitySetupChoice)
+const mulliganDue = computed(() => (gameStore.canMulligan || gameStore.identitySetupChoice) && !gameStore.isReplaying
   && !ui.introOpen && !ui.scene && !ui.isDealing && !ui.flashedCardIds.length && !ui.modal)
 watch(mulliganDue, due => {
   if (due) setTimeout(() => { if (mulliganDue.value) ui.openModal('mulligan', { required: true }) }, MULLIGAN_DELAY)

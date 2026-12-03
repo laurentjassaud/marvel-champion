@@ -1,4 +1,5 @@
-// Ce que fait un simple clic sur une pile ou sur une carte.
+// Ce que fait un simple clic sur une pile ou sur une carte. Pendant la lecture d'une partie chargée
+// (stores/gameReplay.js), une pile ne fait rien : la partie se regarde, elle ne se joue pas.
 
 import { useGameStore } from '../stores/game.js'
 import { useUiStore } from '../stores/ui.js'
@@ -19,6 +20,7 @@ export function useZoneActions() {
    * et Dons d'Hercule, Sens de Daredevil) ; une autre pile s'ouvre dans une fenêtre.
    */
   function activateZone(zone) {
+    if (gameStore.isReplaying) return
     if (zone === 'playerDeck') gameStore.drawCard()
     else if (zone === 'encounterDeck') gameStore.revealEncounterCard()
     else if (zone === 'invocationDeck') gameStore.castInvocation()
@@ -33,7 +35,8 @@ export function useZoneActions() {
    * formes d'énergie de Spectrum : gameStore.previewsFaceDownCard).
    */
   function activateCard(card) {
-    if (PILE_ZONES.includes(card.zone)) {
+    // pendant la lecture d'une partie chargée, celle du dessus d'une pile se montre en grand, comme les autres
+    if (PILE_ZONES.includes(card.zone) && !gameStore.isReplaying) {
       activateZone(card.zone)
       return
     }

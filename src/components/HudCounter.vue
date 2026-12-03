@@ -1,7 +1,8 @@
 <script setup>
 // Un compteur en grand (maquette « RHINO II / 21 PV ») : son nom au-dessus de sa valeur, avec − et + à côté.
 // Sert aux PV du méchant et à la menace (VillainHud), et aux PV du héros (PlayerDock). Le nom de la menace
-// se modifie ; ceux du méchant et du héros sont un simple texte, qui ne prend jamais le focus.
+// se modifie ; ceux du méchant et du héros sont un simple texte, qui ne prend jamais le focus. Pendant la lecture
+// d'une partie chargée, rien ne change : − et + sont éteints, le nom ne se modifie pas.
 import { ref, computed, watch } from 'vue'
 import { useGameStore } from '../stores/game.js'
 
@@ -64,6 +65,7 @@ watch(() => counter.value?.value, (value, previousValue) => {
           :id="`counter-${index}`"
           size="1"
           :value="shownLabel"
+          :readonly="gameStore.isReplaying"
           aria-label="Nom du compteur"
           @focus="isEditing = true"
           @blur="isEditing = false"
@@ -75,8 +77,8 @@ watch(() => counter.value?.value, (value, previousValue) => {
     <div class="value-row">
       <output ref="valueElement" class="value" :for="renamable ? `counter-${index}` : undefined"><span class="number">{{ counter.value }}</span><small v-if="limit" class="limit">{{ limit }}</small><small v-if="unit">{{ unit }}</small><small v-if="bonus" class="bonus" :title="index === 2 ? 'Seuil de menace ajouté par une carte attachée' : 'PV ajoutés par une carte attachée'">(+{{ bonus }})</small></output>
       <span class="steps">
-        <button type="button" class="slant step" :aria-label="`${counter.label} : retirer 1`" @click="gameStore.changeCounter(index, -1)">−</button>
-        <button type="button" class="slant step" :aria-label="`${counter.label} : ajouter 1`" @click="gameStore.changeCounter(index, 1)">+</button>
+        <button type="button" class="slant step" :disabled="gameStore.isReplaying" :aria-label="`${counter.label} : retirer 1`" @click="gameStore.changeCounter(index, -1)">−</button>
+        <button type="button" class="slant step" :disabled="gameStore.isReplaying" :aria-label="`${counter.label} : ajouter 1`" @click="gameStore.changeCounter(index, 1)">+</button>
       </span>
     </div>
   </div>

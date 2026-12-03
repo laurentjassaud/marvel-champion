@@ -3,7 +3,9 @@
 // Malicia et Iceberg ou « Climat » de Tornade, défausse, deck Invocation de Docteur Strange) ; au milieu sa main en éventail ;
 // à droite le tour, les deux phases et ses PV en grand, et dessous ce qu'on fait de sa main (carte au hasard,
 // piocher) en onglets posés sur la bande rouge du bas de l'écran ; le mulligan n'y est pas, sa fenêtre
-// s'ouvre d'elle-même au début de la partie (App.vue). Tout au bout, en bas à droite de
+// s'ouvre d'elle-même au début de la partie (App.vue). Pendant la lecture d'une partie chargée (onglet Journal,
+// stores/gameReplay.js), ces onglets laissent la place aux boutons du lecteur : début, étape précédente, lecture ou
+// pause, étape suivante, fin ; les phases ne se changent pas. Tout au bout, en bas à droite de
 // l'écran, la tirette « Taille » des cartes de la table.
 import { computed, nextTick } from 'vue'
 import CardPile from './CardPile.vue'
@@ -19,6 +21,9 @@ const handCount = computed(() => gameStore.cardsIn('hand').length)
 // Les Démolisseurs : plusieurs méchants. Le début du libellé (« Phase du ») disparaît sur les écrans moins larges.
 const villainPhaseStart = computed(() => (gameStore.game?.crew ? 'Phase des ' : 'Phase du '))
 const villainPhaseNoun = computed(() => (gameStore.game?.crew ? 'méchants' : 'méchant'))
+/** La lecture d'une partie chargée en est au début ou à la fin : les boutons qui y mènent n'ont rien à faire. */
+const atStart = computed(() => !gameStore.replay?.position)
+const atEnd = computed(() => !!gameStore.replay && gameStore.replay.position >= gameStore.replay.length - 1)
 
 /** La bulle d'aide d'une pile de l'identité : ce que fait un clic. */
 function heroPileTitle(pile) {
@@ -35,7 +40,7 @@ async function pickRandomCard() {
 </script>
 
 <template>
-  <footer class="dock" :class="{ inv: gameStore.hasInvocationDeck }">
+  <footer class="dock" :class="{ inv: gameStore.hasInvocationDeck, replaying: gameStore.isReplaying }">
     <div class="dock-left">
       <div class="piles">
         <CardPile zone="playerDeck" label="Paquet" variant="p" title="Clic : piocher" />
@@ -75,8 +80,36 @@ async function pickRandomCard() {
         </div>
       </div>
       <HudCounter class="hero-hp" :index="0" tone="hero" size="l" unit="PV" :renamable="false" />
+      <!-- lecture d'une partie chargée : les boutons du lecteur, sur la bande rouge, à la place des onglets de la main ;
+           lecture et pause, au milieu, ont la place et le rouge de « Piocher » -->
+      <div v-if="gameStore.replay" class="actions player" role="group" aria-label="Lecture de la partie chargée">
+        <button type="button" class="slant foot ctl" :disabled="atStart" title="Début de la partie (Origine)" aria-label="Début de la partie"
+          @click="gameStore.seekReplay(0)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h3v14H5zM19 5v14L9 12z" /></svg>
+        </button>
+        <button type="button" class="slant foot ctl" :disabled="atStart" title="Étape précédente (←)" aria-label="Étape précédente"
+          @click="gameStore.stepReplay(-1)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14L6 12z" /></svg>
+        </button>
+        <button type="button" class="slant foot draw play" :aria-pressed="gameStore.replay.playing"
+          :title="gameStore.replay.playing ? 'Pause (Espace)' : 'Lecture (Espace)'" @click="gameStore.toggleReplayPlay()">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path v-if="gameStore.replay.playing" d="M6 5h4v14H6zM14 5h4v14h-4z" />
+            <path v-else d="M7 4.5v15L19.5 12z" />
+          </svg>
+          <span class="sr-only">{{ gameStore.replay.playing ? 'Pause' : 'Lecture' }}</span>
+        </button>
+        <button type="button" class="slant foot ctl" :disabled="atEnd" title="Étape suivante (→)" aria-label="Étape suivante"
+          @click="gameStore.stepReplay(1)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z" /></svg>
+        </button>
+        <button type="button" class="slant foot ctl" :disabled="atEnd" title="Fin de la partie (Fin)" aria-label="Fin de la partie"
+          @click="gameStore.seekReplay(gameStore.replay.length - 1)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l10-7zM16 5h3v14h-3z" /></svg>
+        </button>
+      </div>
       <!-- les onglets de la main, posés sur la bande rouge, dans l'ordre de la maquette -->
-      <div class="actions" role="group" aria-label="Actions sur la main">
+      <div v-else class="actions" role="group" aria-label="Actions sur la main">
         <button type="button" class="slant foot random" :disabled="!handCount"
           title="Marque en rouge une carte de la main tirée au hasard" @click="pickRandomCard">Au hasard</button>
         <button type="button" class="slant foot draw" @click="gameStore.drawCard()">Piocher<kbd>D</kbd></button>
@@ -182,6 +215,35 @@ async function pickRandomCard() {
 .foot:disabled {
   opacity: 1;
   color: rgb(255 255 255 / .2);
+}
+
+/* le lecteur d'une partie chargée : des onglets étroits de part et d'autre de lecture / pause, aussi haut que
+   « Piocher » ; leurs icônes penchent comme le texte des onglets */
+.foot.ctl {
+  --fill: #990000;
+  --lip: #860909;
+  width: 64px;
+}
+
+.player .slant + .slant {
+  margin-left: -13.75px;
+}
+
+.foot svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  transform: skewX(-10deg);
+}
+
+.foot.play svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* les phases se revoient, elles ne se changent pas */
+.dock.replaying .phases {
+  pointer-events: none;
 }
 
 .turn-row {

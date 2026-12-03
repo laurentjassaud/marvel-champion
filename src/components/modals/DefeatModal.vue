@@ -1,6 +1,7 @@
 <script setup>
 // La fenêtre de fin quand le héros tombe à 0 PV (moteur : addDamage, heroDefeated) : « Spider-Man a été
-// battu par Rhino. » La partie est perdue ; « Annuler » remet la partie dans l'état d'avant le dernier dégât.
+// battu par Rhino. » La partie est perdue ; « Annuler » remet la partie dans l'état d'avant le dernier dégât ;
+// « Enregistrer » la télécharge, pour la revoir ensuite (onglet Journal, stores/gameReplay.js).
 // Deadpool, lui, n'est pas battu sous forme de héros (heroRegenerates, rules.js regeneratesAtZero) : la même
 // fenêtre explique ce qui s'est passé (1 PV, alter ego, 1 pion Accélération), et la partie continue. Elle montre
 // l'identité : elle se passe de la carte agrandie de la colonne de droite et se centre sur tout l'écran (withoutZoom).
@@ -49,6 +50,8 @@ function restart() {
     <template #actions>
       <!-- un clic de trop sur les PV : la partie revient à l'état d'avant ce dégât -->
       <button type="button" class="modal-btn" title="Revenir à l'état d'avant ce dernier dégât" @click="gameStore.cancelPresentedChange()">Annuler</button>
+      <button v-if="!regenerates" type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Charger une partie » dans l'onglet Journal"
+        @click="gameStore.downloadReplay('defeat')">Enregistrer</button>
       <span class="sp" />
       <button v-if="regenerates" type="button" class="modal-btn primary" @click="ui.closeModal()">Continuer</button>
       <template v-else>

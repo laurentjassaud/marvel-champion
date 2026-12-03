@@ -64,15 +64,19 @@ export function useCardMenu() {
   }
 
   /**
-   * Menu du groupe sélectionné au lasso : incliner ou redresser toutes ses cartes, ou les envoyer ensemble dans
-   * la main, la défausse ou « De côté ». L'identité, le méchant et la manigance principale restent sur la table :
-   * le nombre de cartes qui partent est alors précisé.
+   * Menu du groupe sélectionné au lasso : incliner ou redresser toutes ses cartes, révéler celles qui sont face
+   * cachée, ou les envoyer ensemble dans la main, la défausse ou « De côté ». L'identité, le méchant et la manigance
+   * principale restent sur la table : le nombre de cartes qui partent est alors précisé ; de même, le nombre de
+   * cartes révélées quand certaines sont déjà face visible.
    */
   function openGroupMenu(group, x, y) {
     const leaving = group.filter(gameStore.leavesTableWithGroup)
     const count = leaving.length < group.length ? ` (${leaving.length})` : ''
+    const hidden = group.filter(gameStore.revealedWithGroup)
+    const hiddenCount = hidden.length < group.length ? ` (${hidden.length})` : ''
     const items = [
       menuItem(group.some(card => !card.exhausted) ? 'Tout incliner' : 'Tout redresser', () => gameStore.toggleGroupExhausted(), 'T'),
+      hidden.length ? menuItem(`Tout révéler${hiddenCount}`, () => gameStore.revealGroup(), 'F') : null,
       null,
       ...(leaving.length
         ? [

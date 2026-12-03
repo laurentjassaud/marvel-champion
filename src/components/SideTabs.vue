@@ -18,8 +18,11 @@ const log = computed(() => gameStore.game?.log ?? [])
 /** Le dernier message lu ; à l'ouverture de la page, le journal de la partie enregistrée compte comme lu. */
 const lastReadEntry = ref(log.value.at(-1) ?? null)
 watch(() => ui.sideTab, (tab, previousTab) => { if (previousTab === 'log') lastReadEntry.value = log.value.at(-1) ?? null })
+// la lecture d'une partie chargée (stores/gameReplay.js) ne compte pas ses messages ; à sa fin, le journal de la
+// partie en cours revient lu
+watch(() => gameStore.isReplaying, () => { lastReadEntry.value = log.value.at(-1) ?? null })
 const unreadCount = computed(() => {
-  if (ui.sideTab === 'log') return 0
+  if (ui.sideTab === 'log' || gameStore.isReplaying) return 0
   const lastReadIndex = lastReadEntry.value ? log.value.lastIndexOf(lastReadEntry.value) : -1
   return log.value.length - 1 - lastReadIndex
 })

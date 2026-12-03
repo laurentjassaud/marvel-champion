@@ -1,7 +1,8 @@
 <script setup>
 // La fenêtre du méchant : ce qu'a donné la défaite d'un méchant (moteur, defeatVillain) — l'étape suivante,
 // le nouveau méchant actif des Démolisseurs, un changement de stade de Kang en attente, ou la victoire.
-// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant. La victoire,
+// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant. À la victoire,
+// « Enregistrer » la télécharge, pour la revoir ensuite (onglet Journal, stores/gameReplay.js). La victoire,
 // comme les fenêtres de défaite, se passe de la carte agrandie de la colonne de droite (BaseModal withoutZoom) :
 // le fond couvre tout l'écran et la fenêtre s'y centre.
 import { computed } from 'vue'
@@ -86,6 +87,8 @@ function restart() {
       <!-- un clic de trop sur les dégâts ou la phase : la partie revient à l'état d'avant -->
       <button type="button" class="modal-btn" title="Revenir à l'état d'avant ce changement (dégâts, phase…)" @click="gameStore.cancelPresentedChange()">Annuler</button>
       <template v-if="result.kind === 'victory'">
+        <button type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Charger une partie » dans l'onglet Journal"
+          @click="gameStore.downloadReplay('victory')">Enregistrer</button>
         <span class="sp" />
         <button type="button" class="modal-btn" @click="ui.closeModal()">Fermer</button>
         <button type="button" class="modal-btn" @click="restart">Recommencer la partie</button>

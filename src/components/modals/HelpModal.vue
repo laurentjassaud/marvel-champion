@@ -1,5 +1,6 @@
 <script setup>
-// La fenêtre d'aide : les gestes sur écran tactile, la colonne de droite, et tous les raccourcis clavier ; dessous,
+// La fenêtre d'aide : les gestes sur écran tactile, la colonne de droite, et tous les raccourcis clavier (ceux de la
+// lecture d'une partie chargée en une phrase, sous le lasso) ; dessous,
 // la case « Raccourcis OCTGN » (ui.octgnShortcuts, gardée dans le navigateur), ceux qu'elle ajoute
 // (composables/octgnKeys.js : tenir les deux à jour ensemble), et ce qu'il faut savoir des touches F.
 import BaseModal from './BaseModal.vue'
@@ -15,7 +16,7 @@ const OCTGN_GROUPS = [
       ['F5', 'Menace +1 (sans carte : la manigance principale)'], ['⇧ F5', 'Menace −1'],
       ['→', 'Jeton +1'], ['←', 'Jeton −1'],
       ['↑', 'Compteur de la carte +1 (dégâts, menace ou jetons, sans défausser à 0)'], ['↓', 'Compteur de la carte −1'],
-      ['F7', 'Incliner / redresser (le groupe du lasso aussi)'], ['Ctrl F', 'Retourner, changer de forme'],
+      ['F7', 'Incliner / redresser (le groupe du lasso aussi)'], ['Ctrl F', 'Retourner, changer de forme (le groupe du lasso : le révéler)'],
       ['Alt S', 'Sonné'], ['Alt C', 'Désorienté'], ['Alt T', 'Tenace'],
       ['Ctrl Alt S', 'Retirer Sonné (C : Désorienté, T : Tenace)'],
       ['Ctrl A', 'Rendre actif ce méchant (Les Démolisseurs)'], ['Suppr', 'Défausser']
@@ -63,12 +64,17 @@ const SHORTCUT_GROUPS = [
         </template>
       </div>
     </div>
-    <!-- le lasso (usePointer) : ce n'est pas un raccourci, mais T, H, X et Suppr s'y appliquent -->
+    <!-- le lasso (usePointer) : ce n'est pas un raccourci, mais T, F, H, X et Suppr s'y appliquent -->
     <p class="note">Plusieurs cartes à la fois : glissez sur la table, hors des cartes, pour les entourer (lasso). Le groupe se
-      glisse d'un bloc, sur la table ou dans une défausse ; T, H, X, Suppr et le clic droit agissent sur toutes ses cartes.
+      glisse d'un bloc, sur la table ou dans une défausse ; T, H, X, Suppr et le clic droit agissent sur toutes ses cartes,
+      F révèle toutes celles qui sont face cachée.
       Un allié, un sbire, une manigance ou une carte à jetons sélectionnés ont leurs boutons + et − à côté d'eux : les
       dégâts d'un personnage (+ : un dégât de plus), sinon la menace ou les jetons ; à 0 PV, sans menace ou sans jeton
       d'Utilisations, la carte part à la défausse.</p>
+    <!-- revoir une partie (stores/gameReplay.js, useKeyboard.js) : ses touches ne marchent que pendant la lecture -->
+    <p class="note">Revoir une partie : « Enregistrer », dans la fenêtre de fin d'une partie, la télécharge ; « Charger une partie »
+      dans l'onglet Journal la rejoue sur la table. Pendant la lecture : <kbd>←</kbd> <kbd>→</kbd> étape précédente,
+      suivante, <kbd>Espace</kbd> lecture ou pause, <kbd>Origine</kbd> <kbd>Fin</kbd> début, fin de la partie.</p>
 
     <!-- les raccourcis d'OCTGN : la case, ce qu'elle ajoute (estompé tant qu'elle n'est pas cochée), où ils marchent -->
     <section class="fieldset octgn" aria-labelledby="octgn-title">

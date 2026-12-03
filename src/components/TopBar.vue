@@ -116,9 +116,10 @@ watch(() => gameStore.matchup, fitTitle, { deep: true, flush: 'post' })
       </nav>
       <nav v-else class="tabs" aria-label="Partie">
         <!-- ouvre la liste des pions à glisser sur la table (PawnTray, posée sous l'onglet : data-pawn-anchor) -->
-        <button type="button" class="slant tab" title="Des pions à glisser sur la table" data-pawn-anchor
+        <!-- pendant la lecture d'une partie chargée (onglet Journal), elle ne se joue pas : ni pions, ni « Recommencer » -->
+        <button type="button" class="slant tab" title="Des pions à glisser sur la table" data-pawn-anchor :disabled="gameStore.isReplaying"
           aria-controls="pawn-tray" :aria-expanded="ui.pawnTrayOpen" @click="ui.togglePawnTray()">Pions</button>
-        <button type="button" class="slant tab" :disabled="!gameStore.isReady" title="Même héros, même deck, même scénario, depuis le début" @click="ui.openModal('restart')">Recommencer</button>
+        <button type="button" class="slant tab" :disabled="!gameStore.isReady || gameStore.isReplaying" title="Même héros, même deck, même scénario, depuis le début" @click="ui.openModal('restart')">Recommencer</button>
         <!-- la fenêtre s'ouvre sur la page d'accueil ; fermée sans lancer de partie, retour à la table (ui.openNewGame) -->
         <button type="button" class="slant tab red" @click="ui.openNewGame()">Nouvelle partie</button>
         <!-- au bout de la barre : signaler un bug (sa fenêtre, BugReportModal : le rapport part par e-mail, avec

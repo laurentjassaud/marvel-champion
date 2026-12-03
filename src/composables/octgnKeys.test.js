@@ -8,7 +8,7 @@ const ALLY = Object.values(DEFINITION_BY_ID).find(definition => definition.type 
 const DECK_CARD = Object.values(DEFINITION_BY_ID).find(definition => definition.type === 'event')
 
 /** Une table : un allié sur la table, une carte dans la main, la carte du dessus du paquet ; les appels au store notés. */
-function setUp({ modal = null } = {}) {
+function setUp({ modal = null, group = null } = {}) {
   const cards = {
     ally: { id: 'ally', definitionId: ALLY.id, zone: 'table', faceUp: true, damage: 0, threat: 0, tokens: 0 },
     inHand: { id: 'inHand', definitionId: ALLY.id, zone: 'hand', faceUp: true, damage: 0, threat: 0, tokens: 0 },
@@ -19,7 +19,7 @@ function setUp({ modal = null } = {}) {
   const gameStore = {
     isReady: true, phase: 'hero', game: { crew: null },
     cardById: id => cards[id] ?? null,
-    ...Object.fromEntries(['addDamage', 'addThreat', 'addTokens', 'addAccelerationTokens', 'toggleExhausted', 'toggleGroupExhausted',
+    ...Object.fromEntries(['addDamage', 'addThreat', 'addTokens', 'addAccelerationTokens', 'toggleExhausted', 'toggleGroupExhausted', 'revealGroup',
       'startVillainPhase', 'startHeroPhase', 'flipCard', 'setActiveVillain', 'drawCard', 'drawCards', 'shuffle', 'readyPlayerCards',
       'dealBoostCard', 'toggleStatus'].map(name => [name, record(name)]))
   }
@@ -27,7 +27,7 @@ function setUp({ modal = null } = {}) {
   const handle = octgnKeyHandler({
     gameStore, ui,
     targetCard: () => cards[ui.hoveredCardId] ?? cards[ui.selectedCardId] ?? null,
-    targetGroup: () => null
+    targetGroup: () => group
   })
   return { cards, calls, ui, handle }
 }
@@ -66,6 +66,12 @@ describe('Raccourcis OCTGN', () => {
     press(handle, { key: 'D', ctrlKey: true, shiftKey: true })
     press(handle, { key: 'v', ctrlKey: true })
     expect(calls).toEqual([['shuffle', 'playerDeck'], ['flipCard', 'ally'], ['drawCards', 3], ['openNewGame']])
+    // le groupe du lasso visé : Ctrl+F révèle ses cartes face cachée, comme F, et F7 l'incline
+    const withGroup = setUp({ group: ['ally', 'inHand'] })
+    withGroup.ui.hoveredCardId = 'ally'
+    press(withGroup.handle, { key: 'f', ctrlKey: true })
+    press(withGroup.handle, { key: 'F7' })
+    expect(withGroup.calls).toEqual([['revealGroup'], ['toggleGroupExhausted']])
     // une autre combinaison avec Maj reste au navigateur ; une fenêtre ouverte aussi
     expect(press(handle, { key: 'F', ctrlKey: true, shiftKey: true }).taken).toBe(false)
     expect(press(setUp({ modal: { type: 'help' } }).handle, { key: 'f', ctrlKey: true })).toEqual({ taken: false, prevented: false })

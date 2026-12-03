@@ -1,7 +1,9 @@
 <script setup>
 // La table de jeu : la zone du méchant en haut, celle du héros en bas, et toutes les cartes posées dessus.
 // Transparente, elle laisse voir le fond et le décor du méchant (maquette). Sa taille est mesurée en
-// continu pour que le moteur place les cartes (ui.layout).
+// continu pour que le moteur place les cartes (ui.layout). Pendant la lecture d'une partie chargée
+// (stores/gameReplay.js), les cartes glissent d'une place à l'autre d'une étape à la suivante, et la carte
+// sélectionnée n'a pas ses boutons + et −.
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import GameCard from './GameCard.vue'
 import CardCounterSteps from './CardCounterSteps.vue'
@@ -15,7 +17,7 @@ const tableCards = computed(() => gameStore.cardsIn('table'))
 /** La carte sélectionnée, si elle est sur la table (pas un pion) : ses boutons + et − (CardCounterSteps). */
 const selectedTableCard = computed(() => {
   const card = gameStore.cardById(ui.selectedCardId)
-  return card?.zone === 'table' && !card.isPawn ? card : null
+  return card?.zone === 'table' && !card.isPawn && !gameStore.isReplaying ? card : null
 })
 
 let resizeObserver
@@ -43,7 +45,7 @@ function onPointerDown(event) {
   <section
     ref="tableElement"
     class="table"
-    :class="{ dealing: ui.isDealing }"
+    :class="{ dealing: ui.isDealing, replaying: gameStore.isReplaying }"
     data-zone="table"
     aria-label="Table de jeu (glisser les cartes, double-clic pour incliner, clic droit ou appui long pour le menu, ? pour les raccourcis)"
     :style="{ '--cw': `${ui.cardWidth}px` }"
@@ -63,10 +65,12 @@ function onPointerDown(event) {
 /* incliner une carte la fait pivoter sur place */
 .table > .card { position: absolute; transition: transform 200ms var(--ease-in-out); }
 .table > .card.tapped { transform: rotate(90deg); }
+/* lecture d'une partie chargée : une carte déplacée glisse jusqu'à sa nouvelle place */
+.table.replaying > .card { transition: transform 200ms var(--ease-in-out), left 350ms var(--ease-in-out), top 350ms var(--ease-in-out); }
 @media (max-width: 700px) {
   .table { height: 68vh; min-height: 420px; border-block: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .table > .card { transition: none; }
+  .table > .card, .table.replaying > .card { transition: none; }
 }
 </style>

@@ -1,7 +1,8 @@
 <script setup>
 // La fenêtre de la manigance principale achevée (sa menace a atteint son seuil, moteur : addThreat) : le
 // stade suivant l'a remplacée, avec sa menace de départ et son seuil — ou, au dernier stade, c'est la défaite.
-// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant. Elle montre
+// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant. À la défaite,
+// « Enregistrer » la télécharge, pour la revoir ensuite (onglet Journal, stores/gameReplay.js). Elle montre
 // sa carte : elle se passe de la carte agrandie de la colonne de droite et se centre sur tout l'écran (withoutZoom).
 import { computed } from 'vue'
 import BaseModal from './BaseModal.vue'
@@ -64,6 +65,8 @@ function restart() {
       <!-- un clic de trop sur la menace : la partie revient à l'état d'avant, menace comprise -->
       <button type="button" class="modal-btn" title="Revenir à l'état d'avant (la menace ajoutée est retirée)" @click="gameStore.cancelPresentedChange()">Annuler</button>
       <template v-if="isDefeat">
+        <button type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Charger une partie » dans l'onglet Journal"
+          @click="gameStore.downloadReplay('defeat')">Enregistrer</button>
         <span class="sp" />
         <button type="button" class="modal-btn" @click="ui.closeModal()">Fermer</button>
         <button type="button" class="modal-btn" @click="restart">Recommencer la partie</button>

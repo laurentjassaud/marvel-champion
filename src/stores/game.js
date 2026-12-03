@@ -1,6 +1,8 @@
 // Store de la partie : l'état de la partie en cours (réactif, enregistré dans le navigateur) et les actions
 // des écrans. Chaque action est une mince enveloppe autour d'une fonction du moteur de règles
 // (src/game/engine.js), à qui elle passe l'état et la disposition actuelle de la table.
+// Il enregistre aussi la partie étape par étape et rejoue une partie chargée (gameReplay.js, réexporté ici) : pendant
+// la lecture, `game` est la partie chargée, rien ne s'enregistre et les actions de la partie ne font rien.
 
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { ref, computed, watch } from 'vue'
@@ -14,6 +16,7 @@ import { useDecksStore } from './decks.js'
 import { useAccountStore } from './account.js'
 import { useCampaignsStore } from './campaigns.js'
 import { STORAGE_PREFIX } from './storagePrefix.js'
+import { useGameReplay } from './gameReplay.js'
 
 /**
  * Clé de la partie enregistrée dans le navigateur (gardée telle quelle pour retrouver les anciennes parties ; préfixée
@@ -27,6 +30,8 @@ function loadSavedGame() {
     const saved = migrateSavedGame(JSON.parse(localStorage.getItem(SAVED_GAME_KEY)))
     if (!(saved?.cards?.length && saved.counters?.length === 3)) return null
     addImportedDefinitions(saved.setup?.importedDefinitions) // cartes lues sur MarvelCDB avec un deck importé
+    // une partie d'avant l'identifiant des parties le reçoit : son historique s'y rattache (gameReplay.js)
+    if (saved.setup) saved.setup.uid ??= newGameUid()
     return saved
   } catch {
     return null
@@ -37,15 +42,37 @@ export const useGameStore = defineStore('game', () => {
   const ui = useUiStore()
   /** L'état de la partie en cours (voir engine/state.js), ou null avant la première partie. */
   const game = ref(loadSavedGame())
+  /**
+   * Le titre d'une partie enregistrée (gameReplay.js) : le héros contre le méchant du scénario, sans son étape
+   * (« Spider-Man contre Rhino · expert »).
+   */
+  function replayTitle() {
+    const setup = game.value?.setup
+    if (!setup) return ''
+    const scenario = SCENARIOS.find(candidate => candidate.id === setup.scenario)
+    return `${heroName(setup.hero)} contre ${scenario?.villainName ?? setup.scenario}${setup.expert ? ' · expert' : ''}`
+  }
+  /** L'enregistrement de la partie, étape par étape, et la lecture d'une partie chargée (gameReplay.js). */
+  const replayer = useGameReplay({ game, ui, title: replayTitle, saveGame })
+  const { isReplaying } = replayer
 
-  // enregistrement dans le navigateur, un quart de seconde après le dernier changement
+  // enregistrement dans le navigateur, un quart de seconde après le dernier changement ; pas pendant la lecture d'une
+  // partie chargée (la partie en cours y reste telle qu'elle était)
   let saveTimer
-  watch(game, () => {
+  /** Enregistre tout de suite la partie dans le navigateur, et note l'étape qui y mène (gameReplay.js). */
+  function saveGame() {
     clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => {
-      try { localStorage.setItem(SAVED_GAME_KEY, JSON.stringify(game.value)) } catch { /* stockage plein ou navigation privée */ }
-    }, 250)
+    if (isReplaying.value) return
+    const saved = JSON.stringify(game.value)
+    try { localStorage.setItem(SAVED_GAME_KEY, saved) } catch { /* stockage plein ou navigation privée */ }
+    replayer.recordState(JSON.parse(saved))
+  }
+  watch(game, () => {
+    if (isReplaying.value) return
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(saveGame, 250)
   }, { deep: true })
+  replayer.resumeRecording(game.value ? JSON.parse(JSON.stringify(game.value)) : null)
 
   /* ---------- lecture de l'état ---------- */
 
@@ -106,12 +133,17 @@ export const useGameStore = defineStore('game', () => {
 
   /* ---------- outils ---------- */
 
-  /** Appelle une fonction du moteur avec l'état de la partie, puis les autres arguments ; rien sans partie. */
-  const run = (engineFunction, ...args) => (game.value ? engineFunction(game.value, ...args) : undefined)
-  /** Appelle `action` avec la carte de cet identifiant, si elle existe. */
+  /** La partie se joue : il y en a une, et ce n'est pas une partie chargée qu'on revoit (gameReplay.js). */
+  const isPlayable = () => !!game.value && !isReplaying.value
+  /**
+   * Appelle une fonction du moteur avec l'état de la partie, puis les autres arguments ; rien sans partie, ni pendant
+   * la lecture d'une partie chargée (ses positions ne se jouent pas).
+   */
+  const run = (engineFunction, ...args) => (isPlayable() ? engineFunction(game.value, ...args) : undefined)
+  /** Appelle `action` avec la carte de cet identifiant, si elle existe ; rien pendant la lecture d'une partie chargée. */
   const withCard = (cardId, action) => {
     const card = cardById(cardId)
-    if (card) action(card)
+    if (card && isPlayable()) action(card)
   }
   /** La disposition actuelle de la table (le décor du méchant dépend du scénario en cours). */
   const layout = () => ui.layout(game.value?.setup?.scenario)
@@ -126,6 +158,8 @@ export const useGameStore = defineStore('game', () => {
   }
   /** Une carte du groupe qui le suit hors de la table : ni l'identité, ni le méchant, ni une manigance principale. */
   const leavesTableWithGroup = card => !card.isIdentity && !['villain', 'main_scheme'].includes(Engine.definitionOf(card).type)
+  /** Une carte du groupe que « Tout révéler » retourne : face cachée, ni pion ni identité (qui change de forme, elle). */
+  const revealedWithGroup = card => !card.faceUp && !card.isPawn && !card.isIdentity
 
   /**
    * L'état de la partie juste avant le changement présenté par la fenêtre ouverte (étape du méchant,
@@ -190,6 +224,8 @@ export const useGameStore = defineStore('game', () => {
    * identifiant (uid), envoyé avec son résultat à l'espace connecté.
    */
   function newGame(options) {
+    // une partie chargée qu'on revoyait : la lecture s'arrête, la nouvelle partie remplace celle qui était mise de côté
+    replayer.stopReplay({ restore: false })
     // le décor du méchant de la nouvelle partie, pas celui de la partie qu'elle remplace : un méchant tiré au
     // hasard l'est avant de disposer la table
     const drawn = Engine.drawRandomHeroAndScenario({ ...options, uid: newGameUid() })
@@ -224,6 +260,7 @@ export const useGameStore = defineStore('game', () => {
    * héros met de côté hors du deck sont lues d'abord si elles manquent (ensureHeroSetAsideCards).
    */
   async function restartGame() {
+    if (!isPlayable()) return
     await ensureHeroSetAsideCards(game.value.setup.hero)
     const setup = game.value.setup
     newGame({
@@ -241,7 +278,7 @@ export const useGameStore = defineStore('game', () => {
    * piocher, ou `thenEncounter`, l'action Rencontre à refaire (nom d'une action du store).
    */
   function offerReshuffle(discardZone, { thenDraw = 0, thenEncounter = null } = {}) {
-    if (!pileOf(discardZone).length || ui.modal) return
+    if (!isPlayable() || !pileOf(discardZone).length || ui.modal) return
     ui.openModal('reshuffle', { zone: discardZone, thenDraw, thenEncounter })
   }
 
@@ -287,6 +324,7 @@ export const useGameStore = defineStore('game', () => {
     discardTopOfDeck: () => run(Engine.discardTopOfDeck),
     /** Mélange une zone et l'écrit au journal ("Paquet Rencontre mélangé."). */
     shuffle: zone => {
+      if (!isPlayable()) return
       const label = run(Engine.zoneLabel, zone)
       run(Engine.shuffleZone, zone)
       run(Engine.logMessage, `${label[0].toUpperCase()}${label.slice(1)} mélangé.`)
@@ -364,7 +402,8 @@ export const useGameStore = defineStore('game', () => {
     /* ---------- table ---------- */
     /** Pose un pion de cette sorte (PAWN_KINDS) : à `spot` ({x, y} sur la table), sinon au milieu ; rend le pion. */
     addPawn: (pawnId, spot) => run(Engine.addPawn, layout(), pawnId, spot),
-    keepCardsOnTable: () => run(Engine.keepCardsOnTable, layout()),
+    /** Ramène sur la table les cartes qui en dépassent (table redimensionnée, tirette « Taille »), aussi pendant la lecture d'une partie chargée. */
+    keepCardsOnTable: () => { if (game.value) Engine.keepCardsOnTable(game.value, layout()) },
     // une manigance qui sort du jeu peut reprendre au méchant des PV qui le gardaient en vie (Klaw
     // « l'Immortel ») : sa défaite est présentée
     moveCard: (cardId, zone, options) => withCard(cardId, card => runAndPresentChange(() => run(Engine.moveCard, card, zone, { ...options, layout: layout() }))),
@@ -413,7 +452,7 @@ export const useGameStore = defineStore('game', () => {
     toggleStatus: (cardId, statusId) => withCard(cardId, card => run(Engine.toggleStatus, card, statusId)),
     /** Redresse toutes les cartes du joueur sur la table (raccourci OCTGN Ctrl+Q). */
     readyPlayerCards: () => {
-      if (!game.value) return
+      if (!isPlayable()) return
       for (const card of cardsIn('table')) if (!Engine.isEncounterCard(card)) card.exhausted = false
       run(Engine.logMessage, 'Toutes vos cartes sont redressées.')
     },
@@ -461,6 +500,26 @@ export const useGameStore = defineStore('game', () => {
         Engine.keepCardOnTable(card, layout())
       }
     },
+    revealedWithGroup,
+    /**
+     * « Tout révéler » (F) : les cartes face cachée du groupe passent face visible, chacune comme flipCard (elle entre
+     * en jeu : jetons, menace de départ…), de la plus basse à la plus haute ; les cartes déjà face visible et
+     * l'identité ne bougent pas. Un environnement révélé défausse les autres, même du groupe. Un changement présenté
+     * l'est une fois, et son « Annuler » défait tout. Le groupe reste sélectionné.
+     */
+    revealGroup: () => {
+      const cards = selectedGroup().filter(revealedWithGroup)
+      runAndPresentChange(() => {
+        let change
+        for (const card of cards) {
+          if (card.zone !== 'table' || card.faceUp) continue
+          const result = run(Engine.flipCard, card, layout())
+          Engine.keepCardOnTable(card, layout())
+          if (!change) change = result
+        }
+        return change
+      })
+    },
 
     /* ---------- dégâts, menace, jetons ---------- */
     // un méchant vaincu (étape suivante, victoire), une manigance principale achevée ou le héros tombé à 0 PV
@@ -488,6 +547,7 @@ export const useGameStore = defineStore('game', () => {
      * qui atteint son seuil soit achevée.
      */
     changeCounter(index, amount) {
+      if (!isPlayable()) return undefined
       const identity = index === 0 ? run(Engine.identityCard) : null
       if (identity && Engine.counterKindOf(identity) === 'damage') return runAndPresentChange(() => run(Engine.addDamage, identity, -amount, layout()))
       if (index === 1) return runAndPresentChange(() => run(Engine.addDamage, null, -amount, layout()))
@@ -498,7 +558,22 @@ export const useGameStore = defineStore('game', () => {
       return undefined
     },
     /** Renomme un compteur (clic sur son libellé). */
-    renameCounter(index, label) { if (label) game.value.counters[index].label = label }
+    renameCounter(index, label) { if (label && isPlayable()) game.value.counters[index].label = label },
+
+    /* ---------- revoir une partie (gameReplay.js) ---------- */
+    /** La lecture d'une partie chargée : {title, result, savedAt, position, length, playing, speed}, ou null. */
+    replay: replayer.replay,
+    isReplaying,
+    /** « Enregistrer » des fenêtres de fin : la partie, de sa mise en place à maintenant, en JSON ('victory' ou 'defeat'). */
+    downloadReplay: replayer.downloadReplay,
+    /** « Charger une partie » (onglet Journal) : le texte du fichier ; une erreur au message à montrer s'il ne se revoit pas. */
+    startReplay: replayer.startReplay,
+    /** « Quitter la lecture » : la partie en cours revient. */
+    stopReplay: () => replayer.stopReplay(),
+    toggleReplayPlay: replayer.toggleReplayPlay,
+    stepReplay: replayer.stepReplay,
+    seekReplay: replayer.seekReplay,
+    cycleReplaySpeed: replayer.cycleReplaySpeed
   }
 })
 

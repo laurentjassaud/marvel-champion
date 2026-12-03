@@ -57,8 +57,11 @@ export function octgnKeyHandler({ gameStore, ui, targetCard, targetGroup }) {
   function runCtrlLetter(letter, shift) {
     if (!CTRL_LETTERS.includes(letter) || (shift && letter !== 'd')) return false
     const card = targetCard()
-    if (letter === 'f' && card) gameStore.flipCard(card.id)
-    else if (letter === 'a' && card) {
+    if (letter === 'f') {
+      // le groupe du lasso : ses cartes face cachée sont révélées (comme F)
+      if (targetGroup()) gameStore.revealGroup()
+      else if (card) gameStore.flipCard(card.id)
+    } else if (letter === 'a' && card) {
       // Les Démolisseurs : ce méchant prend le jeton Actif
       const definition = definitionOf(card)
       if (gameStore.game.crew && definition.type === 'villain') gameStore.setActiveVillain(definition.set)
