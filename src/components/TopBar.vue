@@ -5,7 +5,8 @@
 // fenêtre, BugReportModal), plein écran et aide
 // (la taille des cartes se règle à la tirette du bas de l'écran, CardSizeSlider). Le titre ramène à
 // l'accueil. Sur l'accueil (intro), la barre n'a que ses liens : à propos, buy me a coffee, rester informé, mon
-// compte (l'espace connecté, AccountModal : « Se connecter » tant que le joueur ne l'est pas), contact (en rouge). Quand la barre manque de place, le titre devient « MC Table » (fitTitle).
+// compte (l'espace connecté, AccountModal : « Se connecter » tant que le joueur ne l'est pas ; masqué pour
+// l'instant, .tab.account), contact (en rouge). Quand la barre manque de place, le titre devient « MC Table » (fitTitle).
 import { watch, ref, onMounted, onBeforeUnmount } from 'vue'
 import SoonHint from './SoonHint.vue'
 import FullscreenButton from './FullscreenButton.vue'
@@ -109,7 +110,8 @@ watch(() => gameStore.matchup, fitTitle, { deep: true, flush: 'post' })
         <SoonHint v-else v-slot="{ attrs }" placement="below">
           <button type="button" class="slant tab wide" v-bind="attrs">Rester informé</button>
         </SoonHint>
-        <button v-if="accountStore.available" type="button" class="slant tab wide" @click="ui.openModal('account')">
+        <!-- masqué pour l'instant (.tab.account, display: none) -->
+        <button v-if="accountStore.available" type="button" class="slant tab wide account" @click="ui.openModal('account')">
           {{ accountStore.account ? 'Mon compte' : 'Se connecter' }}
         </button>
         <a class="slant tab wide red" :href="CONTACT_HREF">Contact</a>
@@ -231,6 +233,8 @@ button.brand:active { transform: translateY(2px); }
    pendant la partie, fait 194 px, comme sur la maquette. « Contact » est un lien : pas de soulignement */
 .tab.wide { width: auto; padding-inline: var(--wide-pad, 74px); }
 .tab.bug { width: 194px; padding-inline: 0; }
+/* « Se connecter » / « Mon compte » : masqué pour l'instant, l'espace connecté n'est pas encore ouvert */
+.tab.account { display: none; }
 a.slant { text-decoration: none; }
 /* « Pions », sa liste ouverte : le liseré jaune, comme au focus */
 .tab[aria-expanded='true'] { --lip: var(--yellow); }
