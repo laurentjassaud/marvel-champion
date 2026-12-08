@@ -404,7 +404,8 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
             </Transition>
           </section>
 
-          <section v-else-if="row" :key="row.campaign.id" class="page empty">
+          <!-- clé préfixée : deux branches d'un même v-if ne peuvent pas avoir la même clé -->
+          <section v-else-if="row" :key="`inconnue-${row.campaign.id}`" class="page empty">
             <p class="note slide">Campagne inconnue de cette version de l’appli ({{ row.campaign.campaign }}).</p>
           </section>
 
