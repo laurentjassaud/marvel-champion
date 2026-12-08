@@ -6,7 +6,8 @@ import { setActivePinia, createPinia } from 'pinia'
 import { PRECON_DECKS, CAMPAIGNS, AVAILABLE_CAMPAIGNS, AVAILABLE_SCENARIOS } from './data.js'
 import { newGame } from './engine.js'
 import {
-  deckAspects, aspectsLabel, gameRecordOf, deckKeyOf, campaignProgress, campaignResults, opponentLabel, winRateLabel, newGameUid
+  deckAspects, aspectsLabel, gameRecordOf, deckKeyOf, campaignProgress, campaignResults, opponentLabel, winRateLabel, newGameUid,
+  statsOfGames, statsScenarios, heroBoard, decksAgainst, isPreconKey, winRate
 } from './playerStats.js'
 
 const LAYOUT = { width: 1400, height: 700, cardWidth: 110, villainInset: 0, heroInset: 0, villainHud: null }
@@ -90,6 +91,86 @@ describe('espace connecté : parties, decks, campagnes', () => {
   })
 })
 
+describe('la page « Statistiques » : héros × méchants, decks d’un héros contre un méchant', () => {
+  // des parties gardées dans le navigateur (gameRecordOf, avec finishedAt)
+  const played = (hero, deckKey, deckLabel, aspects, scenario, result, finishedAt) =>
+    ({ uid: `${hero}-${scenario}-${finishedAt}`, hero, deckKey, deckLabel, aspects, scenario, modulars: [], expert: false, result, turns: 5, finishedAt })
+  const GAMES = [
+    played('spider_man', 'precon:spider_man', 'précon Justice', ['justice'], 'rhino', 'victory', '2026-12-01T10:00:00Z'),
+    played('spider_man', 'precon:spider_man', 'précon Justice', ['justice'], 'rhino', 'defeat', '2026-12-02T10:00:00Z'),
+    played('spider_man', 'perso-1', 'Spidey agressif', ['aggression'], 'rhino', 'victory', '2026-12-03T10:00:00Z'),
+    played('spider_man', 'perso-1', 'Spidey agressif v2', ['aggression', 'justice'], 'klaw', 'defeat', '2026-12-04T10:00:00Z'),
+    played('hulk', 'precon:hulk', 'précon Agressivité', ['aggression'], 'kang', 'defeat', '2026-12-05T10:00:00Z')
+  ]
+
+  it('les parties du navigateur, dans la forme des statistiques du compte : totaux, decks du plus récent au plus ancien', () => {
+    const stats = statsOfGames(GAMES)
+    expect(stats.totals).toEqual({ played: 5, wins: 2 })
+    expect(stats.decks.map(deck => deck.key)).toEqual(['precon:hulk', 'perso-1', 'precon:spider_man'])
+    // le nom et l'affinité de sa dernière partie, comme le serveur ; ses adversaires, du plus joué au moins joué
+    expect(stats.decks[1]).toEqual({
+      key: 'perso-1', label: 'Spidey agressif v2', hero: 'spider_man', aspects: ['aggression', 'justice'], played: 2, wins: 1,
+      lastPlayedAt: '2026-12-04T10:00:00Z', opponents: [{ scenario: 'klaw', played: 1, wins: 0 }, { scenario: 'rhino', played: 1, wins: 1 }]
+    })
+    expect(statsOfGames([])).toEqual({ totals: { played: 0, wins: 0 }, decks: [] })
+  })
+
+  it('les méchants en colonnes : ceux de « Nouvelle partie », puis ceux d’une partie finie qui n’y sont plus', () => {
+    const available = AVAILABLE_SCENARIOS.map(scenario => scenario.id)
+    expect(statsScenarios(statsOfGames([]))).toEqual(available)
+    expect(statsScenarios(null)).toEqual(available)
+    // Kang n'est pas proposé pour l'instant : sa colonne vient de la partie jouée contre lui ; un inconnu, à la fin
+    const withUnknown = statsOfGames([...GAMES, played('hulk', 'precon:hulk', 'précon Agressivité', ['aggression'], 'inconnu', 'victory', '2026-12-06T10:00:00Z')])
+    expect(available).not.toContain('kang')
+    expect(statsScenarios(withUnknown)).toEqual([...available, 'kang', 'inconnu'])
+  })
+
+  it('une ligne par héros, du plus joué au moins joué ; chaque méchant de la ligne : score, battu ou non', () => {
+    const stats = statsOfGames(GAMES)
+    const rows = heroBoard(stats, ['rhino', 'klaw', 'ultron', 'kang'])
+    expect(rows.map(row => [row.hero, row.played, row.wins, row.beatenCount])).toEqual([['spider_man', 4, 2, 1], ['hulk', 1, 0, 0]])
+    expect(rows[0].cells).toEqual([
+      { scenario: 'rhino', played: 3, wins: 2, losses: 1, beaten: true },
+      { scenario: 'klaw', played: 1, wins: 0, losses: 1, beaten: false },
+      { scenario: 'ultron', played: 0, wins: 0, losses: 0, beaten: false },
+      { scenario: 'kang', played: 0, wins: 0, losses: 0, beaten: false }
+    ])
+    expect(heroBoard(null, ['rhino'])).toEqual([])
+  })
+
+  it('les decks d’un héros contre un méchant : précons signalés, affinités, victoires et défaites', () => {
+    const stats = statsOfGames(GAMES)
+    expect(decksAgainst(stats, 'spider_man', 'rhino')).toEqual([
+      { key: 'precon:spider_man', label: 'précon Justice', aspects: ['justice'], precon: true, played: 2, wins: 1, losses: 1 },
+      { key: 'perso-1', label: 'Spidey agressif v2', aspects: ['aggression', 'justice'], precon: false, played: 1, wins: 1, losses: 0 }
+    ])
+    expect(decksAgainst(stats, 'spider_man', 'ultron')).toEqual([])
+    expect(decksAgainst(stats, 'hulk', 'rhino')).toEqual([])
+    expect(isPreconKey('precon:storm')).toBe(true)
+    expect(isPreconKey('deck-123')).toBe(false)
+    expect(winRate({ played: 3, wins: 2 })).toBe(67)
+    expect(winRate({ played: 0, wins: 0 })).toBe(0)
+  })
+
+  it('les statistiques du compte (player.php stats) donnent la même grille', () => {
+    // la forme que rend le serveur : des decks et leurs adversaires (et d'autres champs que la page ne lit pas)
+    const fromServer = {
+      totals: { played: 3, wins: 2 },
+      decks: [
+        { key: 'precon:thor', label: 'précon Agressivité', hero: 'thor', aspects: ['aggression'], played: 3, wins: 2, lastPlayedAt: '2026-12-01 10:00:00',
+          opponents: [{ scenario: 'crossbones', played: 2, wins: 2 }, { scenario: 'zola', played: 1, wins: 0 }] }
+      ],
+      opponents: []
+    }
+    const [row] = heroBoard(fromServer, statsScenarios(fromServer))
+    expect(row).toMatchObject({ hero: 'thor', played: 3, wins: 2, beatenCount: 1 })
+    expect(row.cells.find(cell => cell.scenario === 'crossbones')).toMatchObject({ wins: 2, losses: 0, beaten: true })
+    expect(decksAgainst(fromServer, 'thor', 'zola')).toEqual([
+      { key: 'precon:thor', label: 'précon Agressivité', aspects: ['aggression'], precon: true, played: 1, wins: 0, losses: 1 }
+    ])
+  })
+})
+
 describe('la fin d’une partie : notée dans sa campagne, envoyée au compte (store de la partie)', () => {
   let calls
   beforeEach(async () => {
@@ -125,6 +206,31 @@ describe('la fin d’une partie : notée dans sa campagne, envoyée au compte (s
     calls.length = 0
     gameStore.addDamage(null, 99)
     expect(calls).toEqual([])
+  })
+
+  it('sans compte : la partie finie est gardée dans le navigateur (page « Statistiques »), « Annuler » la retire ; connecté, non', async () => {
+    const { useGameStore } = await import('../stores/game.js')
+    const { useAccountStore } = await import('../stores/account.js')
+    const { useFinishedGamesStore } = await import('../stores/finishedGames.js')
+    const gameStore = useGameStore()
+    const finishedGames = useFinishedGamesStore()
+    gameStore.game = aGame()
+    // le méchant à 0 PV, deux fois : étape II, puis victoire
+    gameStore.addDamage(null, 99)
+    expect(finishedGames.games).toEqual([])
+    gameStore.addDamage(null, 99)
+    expect(calls).toEqual([]) // rien ne part au serveur
+    expect(finishedGames.games).toMatchObject([{ uid: 'partie-test-1', hero: 'spider_man', deckKey: 'precon:spider_man', scenario: 'rhino', result: 'victory' }])
+    expect(finishedGames.games[0].finishedAt).toMatch(/^\d{4}-\d\d-\d\dT/)
+    expect(JSON.parse(localStorage.getItem('mc-table-games'))).toHaveLength(1)
+    gameStore.cancelPresentedChange()
+    expect(finishedGames.games).toEqual([])
+    expect(JSON.parse(localStorage.getItem('mc-table-games'))).toEqual([])
+    // connecté : la partie part au compte, rien n'est gardé ici
+    useAccountStore().account = { id: 1, email: 'peter@example.com', name: 'Peter', verified: true, createdAt: '' }
+    gameStore.addDamage(null, 99)
+    expect(calls.map(([kind]) => kind)).toEqual(['recordGame'])
+    expect(finishedGames.games).toEqual([])
   })
 
   it('une partie de campagne, même sans compte : notée dans sa campagne, gardée dans le navigateur ; « Annuler » la retire', async () => {

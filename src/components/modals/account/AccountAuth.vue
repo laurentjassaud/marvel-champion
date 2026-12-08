@@ -3,7 +3,7 @@
 // oublié, puis le message « un e-mail vient de partir ». Les erreurs sont celles du serveur (api/account.js), par
 // champ et en tête ; une adresse pas encore confirmée propose de renvoyer le lien. La création de compte a le champ
 // piège invisible et le délai minimal de « Rester informé » (anti-robots), et demande l'accord du joueur. Le texte
-// d'en-tête de la connexion peut être remplacé (loginIntro : celui de « Statistiques », menu de l'accueil).
+// d'en-tête de la connexion peut être remplacé (loginIntro : celui de « Se connecter » de la page « Statistiques »).
 import { ref, reactive, computed, nextTick, onMounted, useId } from 'vue'
 import { useAccountStore } from '../../../stores/account.js'
 

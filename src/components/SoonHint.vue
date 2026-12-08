@@ -3,17 +3,13 @@
 // reçoit ses attributs (attrs : désactivé pour les lecteurs d'écran, décrit par l'étiquette) ; au survol de la
 // souris, au focus clavier ou à l'appui du doigt (qui ne survole pas), une petite étiquette rouge, comme celle
 // du titre, l'annonce à côté de lui.
-// Avec `operable`, le lien garde son propre clic (« Statistiques » sans connexion, qui ouvre la connexion) :
-// l'étiquette (`label`) le décrit au survol et au focus clavier, sans le désactiver.
 import { ref, useId, onBeforeUnmount } from 'vue'
 
-const props = defineProps({
+defineProps({
   /** Où l'étiquette apparaît : 'end' à droite du lien (menu), 'below' dessous (onglets de la barre). */
   placement: { type: String, default: 'end' },
   /** Le texte de l'étiquette. */
-  label: { type: String, default: 'Bientôt disponible' },
-  /** Le lien reste un lien qui marche : il n'est pas désactivé, et son appui ne montre pas l'étiquette. */
-  operable: { type: Boolean, default: false }
+  label: { type: String, default: 'Bientôt disponible' }
 })
 const id = useId()
 /** Montrée par un appui : elle reste un instant, puis s'efface. */
@@ -25,7 +21,7 @@ function show() {
   hideTimer = setTimeout(() => { isShown.value = false }, 1600)
 }
 onBeforeUnmount(() => clearTimeout(hideTimer))
-const linkAttrs = props.operable ? { 'aria-describedby': id } : { 'aria-disabled': 'true', 'aria-describedby': id, onClick: show }
+const linkAttrs = { 'aria-disabled': 'true', 'aria-describedby': id, onClick: show }
 </script>
 
 <template>

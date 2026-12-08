@@ -2,8 +2,8 @@
 // La fenêtre « Mon compte » de l'espace connecté (stores/account.js, server/README.md partie 9). Déconnecté : se
 // connecter, créer un compte, mot de passe oublié (AccountAuth). Connecté : deux onglets, Statistiques
 // (AccountStats) et Compte (AccountSettings) ; ui.modal.view choisit l'onglet. Ouverte par « Mon compte » dans la
-// barre de l'accueil, et par « Statistiques » du menu de l'accueil (view 'stats') : sans connexion, la connexion le
-// dit (STATS_INTRO), puis les statistiques s'affichent une fois connecté. Les campagnes n'en font pas partie : elles se jouent sans compte (CampaignsModal). Elle se
+// barre de l'accueil, et par « Se connecter » de la page « Statistiques » (StatsModal, view 'stats') : la connexion
+// le dit (STATS_INTRO), puis les statistiques du compte s'affichent une fois connecté. Les campagnes n'en font pas partie : elles se jouent sans compte (CampaignsModal). Elle se
 // passe de la carte agrandie et se centre sur tout l'écran.
 import { ref, computed } from 'vue'
 import BaseModal from './BaseModal.vue'
@@ -22,8 +22,8 @@ const TABS = [
 ]
 const tab = ref(TABS.some(candidate => candidate.id === ui.modal?.view) ? ui.modal.view : 'stats')
 const title = computed(() => (accountStore.account ? 'Mon compte' : 'Espace joueur'))
-/** La connexion demandée par « Statistiques » (menu de l'accueil). */
-const STATS_INTRO = 'Vos statistiques se tiennent sur votre compte : connectez-vous, ou créez un compte, et chaque partie finie y sera comptée.'
+/** La connexion demandée par la page « Statistiques » (StatsModal). */
+const STATS_INTRO = 'Connectez-vous, ou créez un compte : chaque partie finie y sera comptée, et vos statistiques vous suivront sur tous vos appareils.'
 
 /** Les onglets au clavier (rôle tablist) : les flèches passent à l'onglet voisin. */
 function onTabKey(event) {

@@ -13,7 +13,7 @@ let hasPlayedSky = false
 // normalement), et revient par le titre de la barre, ou sous la fenêtre « Nouvelle partie » ouverte depuis la
 // partie (ui.openNewGame : fermée sans lancer, elle ramène à la table). « Scénarios » ouvre la fenêtre « Nouvelle partie »,
 // « Campagnes » la fenêtre des campagnes (CampaignsModal, gardées dans le navigateur, sans compte),
-// « Statistiques » celles du compte (AccountModal ; sans connexion, le lien est estompé et ouvre la connexion),
+// « Statistiques » la page des statistiques (StatsModal : celles du compte, ou sans connexion celles du navigateur),
 // « Reprendre une partie » découvre la table, « Importer une partie » y rejoue une partie enregistrée (le fichier
 // d'« Enregistrer », dans les fenêtres de fin), « Guide de référence 1.8 » ouvre le guide des règles et
 // « Apprendre le jeu » une vidéo d'explication des règles, chacun dans une nouvelle fenêtre ; les autres liens
@@ -45,7 +45,6 @@ import logoTableHaloUrl from '../assets/intro/logo-table-halo.svg'
 /** Le masque du reflet : le dessin des lettres de « TABLE » (entre guillemets : une image intégrée, data:, en contient). */
 const LETTERS_MASK = `url("${logoTableUrl}")`
 import { useUiStore } from '../stores/ui.js'
-import { useAccountStore } from '../stores/account.js'
 import { useGameStore } from '../stores/game.js'
 
 const ui = useUiStore()
@@ -64,12 +63,6 @@ const HEROES = [
   { id: 'hulk', width: 735, height: 1117 }
 ]
 const SOON_LINKS = ['Marathon', 'Challenge']
-const accountStore = useAccountStore()
-/**
- * « Statistiques » : la fenêtre « Mon compte » sur son onglet Statistiques ; sans connexion, elle s'ouvre sur la
- * connexion (ou la création d'un compte), puis montre les statistiques une fois connecté (AccountModal).
- */
-const openStats = () => ui.openModal('account', { view: 'stats' })
 /** Le guide de référence des règles (version 1.8, site externe), ouvert dans une nouvelle fenêtre. */
 const REFERENCE_GUIDE_URL = 'https://deejimy.github.io/mc-reference/'
 /** La vidéo qui explique les règles (YouTube, à partir de 25 min 34 s), ouverte dans une nouvelle fenêtre. */
@@ -216,18 +209,8 @@ watch(() => ui.modal, modal => {
               <button type="button" class="link" v-bind="attrs">{{ label }}</button>
             </SoonHint>
           </li>
-          <!-- les statistiques du compte : actif une fois connecté ; sinon estompé, il propose de se connecter ou de
-               créer un compte (son étiquette, et la fenêtre de connexion qu'il ouvre) ; sans espace connecté (version
-               artefact), bientôt disponible -->
-          <li>
-            <button v-if="accountStore.account" type="button" class="link" @click="openStats">Statistiques</button>
-            <SoonHint v-else-if="accountStore.available" v-slot="{ attrs }" label="Connectez-vous ou créez un compte" operable>
-              <button type="button" class="link locked" v-bind="attrs" @click="openStats">Statistiques</button>
-            </SoonHint>
-            <SoonHint v-else v-slot="{ attrs }">
-              <button type="button" class="link" v-bind="attrs">Statistiques</button>
-            </SoonHint>
-          </li>
+          <!-- les statistiques : celles du compte, ou sans connexion celles gardées dans le navigateur -->
+          <li><button type="button" class="link" @click="ui.openModal('stats')">Statistiques</button></li>
         </ul>
         <hr class="rule">
         <div class="after-rule">
@@ -351,12 +334,10 @@ watch(() => ui.modal, modal => {
   transition: transform 160ms var(--ease-out), text-shadow 150ms ease;
 }
 .link:active:not([aria-disabled]) { transform: scale(.97); }
-/* pas encore prêt : le violet de la maquette ; « Statistiques » sans connexion aussi, mais il se clique (il
-   ouvre la connexion) */
-.link[aria-disabled], .link.locked { color: #565dad; cursor: default; }
-.link.locked { cursor: pointer; }
+/* pas encore prêt : le violet de la maquette */
+.link[aria-disabled] { color: #565dad; cursor: default; }
 @media (hover: hover) and (pointer: fine) {
-  .link:not([aria-disabled], .locked):hover { text-shadow: 0 0 calc(22 * var(--mu)) rgb(101 103 198 / .95); }
+  .link:not([aria-disabled]):hover { text-shadow: 0 0 calc(22 * var(--mu)) rgb(101 103 198 / .95); }
 }
 .rule { width: calc(450 * var(--mu)); height: 1px; margin: 0; border: 0; background: #3a45c3; }
 .after-rule { display: grid; justify-items: center; }

@@ -15,6 +15,7 @@ import { useUiStore } from './ui.js'
 import { useDecksStore } from './decks.js'
 import { useAccountStore } from './account.js'
 import { useCampaignsStore } from './campaigns.js'
+import { useFinishedGamesStore } from './finishedGames.js'
 import { STORAGE_PREFIX } from './storagePrefix.js'
 import { useGameReplay } from './gameReplay.js'
 
@@ -197,7 +198,9 @@ export const useGameStore = defineStore('game', () => {
         game.value.setup.uid ??= newGameUid()
         const campaignsStore = useCampaignsStore()
         campaignsStore.recordGameEnd(game.value, result.kind)
+        // connecté, elle part au compte ; sinon, elle est gardée dans le navigateur (page « Statistiques »)
         useAccountStore().recordGameEnd(game.value, result.kind)
+        useFinishedGamesStore().recordGameEnd(game.value, result.kind)
         presentedEndUid = game.value.setup.uid
         // une victoire de campagne qui fait choisir une amélioration (game/campaignLog.js) : la fenêtre attend ce choix,
         // ni Échap ni un appui sur le fond ne la ferment (« Annuler » reste possible)
@@ -215,6 +218,7 @@ export const useGameStore = defineStore('game', () => {
     if (presentedEndUid) {
       useCampaignsStore().cancelGameEnd(presentedEndUid)
       useAccountStore().cancelGameEnd(presentedEndUid)
+      useFinishedGamesStore().cancelGameEnd(presentedEndUid)
       // l'état d'avant la fin n'avait peut-être pas encore son identifiant (une partie d'avant l'espace connecté)
       if (game.value) game.value.setup.uid = presentedEndUid
     }

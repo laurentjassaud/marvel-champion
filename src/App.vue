@@ -33,6 +33,7 @@ import ReshuffleModal from './components/modals/ReshuffleModal.vue'
 import TopCardModal from './components/modals/TopCardModal.vue'
 import AccountModal from './components/modals/AccountModal.vue'
 import CampaignsModal from './components/modals/CampaignsModal.vue'
+import StatsModal from './components/modals/StatsModal.vue'
 import { useGameStore } from './stores/game.js'
 import { useUiStore } from './stores/ui.js'
 import { useAccountStore } from './stores/account.js'
@@ -139,5 +140,6 @@ const encounterPileCount = computed(() => 3 + (gameStore.scenarioDeck ? 1 : 0) +
     <TopCardModal v-else-if="ui.modal?.type === 'topCard' && gameStore.isReady" />
     <AccountModal v-else-if="ui.modal?.type === 'account' && accountStore.available" />
     <CampaignsModal v-else-if="ui.modal?.type === 'campaigns'" />
+    <StatsModal v-else-if="ui.modal?.type === 'stats'" />
   </div>
 </template>

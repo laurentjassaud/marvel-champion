@@ -68,7 +68,7 @@ const CONTACT = 'contact@gameboxheroes.fr'
 
     <section>
       <h3>Cookies</h3>
-      <p>Un seul cookie, posé quand vous vous connectez à votre espace joueur&nbsp;: il garde votre session (30 jours après votre dernière visite), sert seulement à vous reconnaître et disparaît à la déconnexion. Nécessaire au service, il ne demande pas d'accord à part. Aucune mesure d'audience, aucune publicité.<br>L'appli garde aussi dans votre navigateur votre partie en cours et son déroulé (pour l'« Enregistrer » à la fin), vos réglages, vos decks, vos campagnes et, après une inscription, votre nom. Ces données ne quittent pas votre appareil, sauf la partie jointe à un rapport de bug que vous envoyez et, si vous êtes connecté, vos decks, vos campagnes et le résultat de vos parties.</p>
+      <p>Un seul cookie, posé quand vous vous connectez à votre espace joueur&nbsp;: il garde votre session (30 jours après votre dernière visite), sert seulement à vous reconnaître et disparaît à la déconnexion. Nécessaire au service, il ne demande pas d'accord à part. Aucune mesure d'audience, aucune publicité.<br>L'appli garde aussi dans votre navigateur votre partie en cours et son déroulé (pour l'« Enregistrer » à la fin), vos réglages, vos decks, vos campagnes, le résultat des parties finies sans être connecté (pour vos statistiques) et, après une inscription, votre nom. Ces données ne quittent pas votre appareil, sauf la partie jointe à un rapport de bug que vous envoyez et, si vous êtes connecté, vos decks, vos campagnes et le résultat de vos parties.</p>
     </section>
 
     <section>

@@ -1,9 +1,11 @@
 // Ce que l'appli garde des parties finies, et comment elle le montre : pour l'espace connecté (stores/account.js,
 // server/private/player.php), les affinités d'un deck, la partie finie envoyée au compte et les libellés des
-// statistiques ; pour les campagnes, gardées dans le navigateur (stores/campaigns.js), leurs résultats et leur état.
+// statistiques ; pour les campagnes, gardées dans le navigateur (stores/campaigns.js), leurs résultats et leur état ;
+// pour la page « Statistiques » (StatsModal), les statistiques des parties gardées dans le navigateur sans compte
+// (stores/finishedGames.js), la grille héros × méchants et le détail par deck d'un héros contre un méchant.
 // Fonctions pures, sans Vue ni réseau.
 
-import { DEFINITION_BY_ID, SCENARIOS, heroName } from './data.js'
+import { AVAILABLE_SCENARIOS, DEFINITION_BY_ID, SCENARIOS, heroName } from './data.js'
 
 /** Les affinités (« aspects ») d'un deck : celles des cartes ni du héros, ni basiques. */
 export const ASPECTS = ['aggression', 'justice', 'leadership', 'protection', 'pool']
@@ -121,4 +123,113 @@ export function winRateLabel({ played, wins }) {
   if (!played) return 'Aucune partie'
   const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`
   return `${plural(wins, 'victoire')} sur ${played} (${Math.round((100 * wins) / played)} %)`
+}
+
+/* ---------- la page « Statistiques » (StatsModal) ---------- */
+
+/** Un précon (de la table, ou lu sur MarvelCDB) : sa clé est « precon:<héros> » (deckKeyOf) ; un deck perso a la sienne. */
+export const isPreconKey = key => String(key ?? '').startsWith('precon:')
+
+/** Le pourcentage de victoires, arrondi : 58 ; 0 sans partie. */
+export const winRate = ({ played, wins }) => (played ? Math.round((100 * wins) / played) : 0)
+
+/** L'ordre des statistiques du serveur : la plus jouée d'abord, puis par identifiant. */
+const byPlayedThenId = idOf => (first, second) => second.played - first.played || String(idOf(first)).localeCompare(String(idOf(second)))
+
+/**
+ * Les statistiques des parties finies gardées dans ce navigateur (stores/finishedGames.js : gameRecordOf, avec
+ * finishedAt), dans la forme de celles du compte (server/private/player.php stats), pour ce que la page en lit :
+ *   totals  {played, wins}
+ *   decks   par deck, du plus récemment joué au plus ancien : {key, label, hero, aspects, played, wins, lastPlayedAt,
+ *           opponents: [{scenario, played, wins}]}, du plus joué au moins joué (le nom, le héros et l'affinité de sa
+ *           dernière partie, comme le serveur)
+ */
+export function statsOfGames(games = []) {
+  const decks = new Map()
+  let wins = 0
+  for (const game of games) {
+    const won = game.result === 'victory' ? 1 : 0
+    wins += won
+    const key = game.deckKey || deckKeyOf(game)
+    const deck = decks.get(key) ?? { key, label: '', hero: '', aspects: [], played: 0, wins: 0, lastPlayedAt: '', opponents: new Map() }
+    decks.set(key, deck)
+    deck.played++
+    deck.wins += won
+    const finishedAt = String(game.finishedAt ?? '')
+    if (!deck.label || finishedAt >= deck.lastPlayedAt) {
+      Object.assign(deck, { label: game.deckLabel || 'précon', hero: game.hero, aspects: game.aspects ?? [], lastPlayedAt: finishedAt })
+    }
+    const opponent = deck.opponents.get(game.scenario) ?? { scenario: game.scenario, played: 0, wins: 0 }
+    deck.opponents.set(game.scenario, opponent)
+    opponent.played++
+    opponent.wins += won
+  }
+  return {
+    totals: { played: games.length, wins },
+    decks: [...decks.values()]
+      .sort((first, second) => second.lastPlayedAt.localeCompare(first.lastPlayedAt))
+      .map(deck => ({ ...deck, opponents: [...deck.opponents.values()].sort(byPlayedThenId(opponent => opponent.scenario)) }))
+  }
+}
+
+/**
+ * Les méchants de la page, en colonnes : les scénarios proposés en « Nouvelle partie » (data.js AVAILABLE_SCENARIOS),
+ * dans leur ordre ; puis ceux d'une partie finie qui ne le sont plus (Kang, retiré pour l'instant), dans l'ordre de
+ * SCENARIOS ; enfin ceux qu'une autre version de l'appli connaît et pas celle-ci. Rend leurs identifiants.
+ */
+export function statsScenarios(stats) {
+  const played = new Set((stats?.decks ?? []).flatMap(deck => deck.opponents.map(opponent => opponent.scenario)))
+  const ids = AVAILABLE_SCENARIOS.map(scenario => scenario.id)
+  for (const scenario of SCENARIOS) if (played.has(scenario.id) && !ids.includes(scenario.id)) ids.push(scenario.id)
+  for (const id of played) if (!ids.includes(id)) ids.push(id)
+  return ids
+}
+
+/**
+ * La grille de la page : une ligne par héros joué, du plus joué au moins joué, et sur sa ligne chaque méchant
+ * (scenarioIds, statsScenarios), dans l'ordre des colonnes. Ce que rend chaque ligne : {hero, played, wins,
+ * beatenCount (méchants battus au moins une fois), cells: [{scenario, played, wins, losses, beaten}]} ; une case sans
+ * partie a played à 0.
+ */
+export function heroBoard(stats, scenarioIds = statsScenarios(stats)) {
+  const rows = new Map()
+  for (const deck of stats?.decks ?? []) {
+    const row = rows.get(deck.hero) ?? { hero: deck.hero, played: 0, wins: 0, results: new Map() }
+    rows.set(deck.hero, row)
+    for (const opponent of deck.opponents) {
+      const result = row.results.get(opponent.scenario) ?? { played: 0, wins: 0 }
+      row.results.set(opponent.scenario, result)
+      result.played += opponent.played
+      result.wins += opponent.wins
+      row.played += opponent.played
+      row.wins += opponent.wins
+    }
+  }
+  return [...rows.values()]
+    .map(({ results, ...row }) => {
+      const cells = scenarioIds.map(scenario => {
+        const { played = 0, wins = 0 } = results.get(scenario) ?? {}
+        return { scenario, played, wins, losses: played - wins, beaten: wins > 0 }
+      })
+      return { ...row, beatenCount: cells.filter(cell => cell.beaten).length, cells }
+    })
+    .sort((first, second) => second.played - first.played || second.wins - first.wins || first.hero.localeCompare(second.hero))
+}
+
+/**
+ * Les decks d'un héros qui ont affronté un méchant (la fenêtre du détail, sur la page), du plus joué au moins joué :
+ * [{key, label, aspects, precon, played, wins, losses}].
+ */
+export function decksAgainst(stats, hero, scenario) {
+  return (stats?.decks ?? [])
+    .filter(deck => deck.hero === hero)
+    .flatMap(deck => {
+      const opponent = deck.opponents.find(candidate => candidate.scenario === scenario)
+      if (!opponent?.played) return []
+      return [{
+        key: deck.key, label: deck.label, aspects: deck.aspects ?? [], precon: isPreconKey(deck.key),
+        played: opponent.played, wins: opponent.wins, losses: opponent.played - opponent.wins
+      }]
+    })
+    .sort((first, second) => second.played - first.played || second.wins - first.wins || first.label.localeCompare(second.label))
 }
