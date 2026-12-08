@@ -70,6 +70,9 @@ const mulliganDue = computed(() => (gameStore.canMulligan || gameStore.identityS
 watch(mulliganDue, due => {
   if (due) setTimeout(() => { if (mulliganDue.value) ui.openModal('mulligan', { required: true }) }, MULLIGAN_DELAY)
 }, { immediate: true })
+
+/** Le nombre de piles de la rangée Rencontre (x4, x5 : les cartes rétrécissent pour que toutes tiennent). */
+const encounterPileCount = computed(() => 3 + (gameStore.scenarioDeck ? 1 : 0) + (gameStore.scenarioDeck?.discard ? 1 : 0) + (gameStore.hasCaptiveAllies ? 1 : 0))
 </script>
 
 <template>
@@ -89,9 +92,12 @@ watch(mulliganDue, due => {
       <!-- colonne de droite, jusqu'au bandeau du joueur -->
       <aside class="side">
         <SideResizer />
-        <div class="encrow" :class="{ x4: gameStore.scenarioDeck && !gameStore.scenarioDeck.discard, x5: gameStore.scenarioDeck?.discard }">
+        <div class="encrow" :class="{ x4: encounterPileCount === 4, x5: encounterPileCount >= 5 }">
           <CardPile zone="encounterDeck" label="Rencontre" variant="e" title="Clic : révéler" />
           <CardPile zone="encounterDiscard" label="Défausse R." variant="e" title="Clic : voir" />
+          <!-- Taskmaster : les alliés Captifs, face cachée ; Capturé par Hydra en prend un au hasard -->
+          <CardPile v-if="gameStore.hasCaptiveAllies" zone="captiveAllies" label="Captifs" variant="e"
+            title="Deck Alliés captifs · Capturé par Hydra en glisse un, tiré au hasard, sous elle · clic : voir" />
           <!-- le deck propre au scénario : Armes Expérimentales (Crossbones), Manigance Annexe (Crâne Rouge), Piège
                (Kraven, avec sa propre défausse) -->
           <CardPile v-if="gameStore.scenarioDeck" zone="scenarioDeck" :label="gameStore.scenarioDeck.shortName" variant="e"

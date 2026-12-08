@@ -73,7 +73,8 @@ export function octgnKeyHandler({ gameStore, ui, targetCard, targetGroup }) {
       const hovered = gameStore.cardById(ui.hoveredCardId)
       if (hovered && DECK_ZONES.includes(hovered.zone)) gameStore.shuffle(hovered.zone)
     } else if (letter === 'q') gameStore.readyPlayerCards()
-    else if (letter === 'h' || letter === 'v') ui.openNewGame() // charger un héros, un méchant
+    // charger un héros, un méchant ; pas pendant une campagne (comme l'onglet « Nouvelle partie »)
+    else if ((letter === 'h' || letter === 'v') && !gameStore.isCampaign) ui.openNewGame()
     return true
   }
 

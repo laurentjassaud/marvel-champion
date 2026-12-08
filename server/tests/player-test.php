@@ -182,22 +182,36 @@ echo "Campagnes\n";
 $campaign = fn (string $updatedAt, array $extra = []) => $extra + ['id' => 'campagne-0001', 'campaign' => 'rise_of_red_skull', 'hero' => 'spider_man',
     'deckKey' => 'precon:spider_man', 'deckLabel' => 'précon Justice', 'expert' => false, 'startedAt' => '2026-11-30T10:00:00.000Z',
     'abandonedAt' => null, 'updatedAt' => $updatedAt,
-    'games' => [['uid' => 'partie-c-001', 'scenario' => 'crossbones', 'result' => 'victory', 'finishedAt' => '2026-11-30T10:30:00.000Z']]];
+    'games' => [['uid' => 'partie-c-001', 'scenario' => 'crossbones', 'result' => 'victory', 'finishedAt' => '2026-11-30T10:30:00.000Z',
+        'choice' => 'rrs-158', 'weapons' => ['rrs-072', 'rrs-074']]]];
 [$status, $json] = api('campaigns', null, $peter);
 check('aucune campagne', $status === 200 && $json === ['ok' => true, 'campaigns' => [], 'deleted' => []], json_encode($json));
 [$status, $json] = api('campaign-save', ['campaign' => $campaign('2026-11-30T10:30:00.000Z')], $peter);
 check('campagne gardée', $status === 200 && ($json['status'] ?? '') === 'saved', "$status " . json_encode($json));
 [, $json] = api('campaigns', null, $peter);
-check('rendue telle quelle, ses parties comprises', ($json['campaigns'][0] ?? null) === $campaign('2026-11-30T10:30:00.000Z'), json_encode($json));
+check('rendue telle quelle, ses parties et leur registre compris', ($json['campaigns'][0] ?? null) === $campaign('2026-11-30T10:30:00.000Z'), json_encode($json));
 [, $json] = api('campaign-save', ['campaign' => $campaign('2026-11-30T10:00:00.000Z', ['games' => []])], $peter);
 check('une version plus ancienne ne remplace pas', ($json['status'] ?? '') === 'older', json_encode($json));
 $twoGames = $campaign('2026-11-30T11:00:00.000Z', ['games' => [...$campaign('x')['games'],
-    ['uid' => 'partie-c-002', 'scenario' => 'absorbing_man', 'result' => 'defeat', 'finishedAt' => '2026-11-30T11:00:00.000Z']]]);
+    ['uid' => 'partie-c-002', 'scenario' => 'absorbing_man', 'result' => 'defeat', 'finishedAt' => '2026-11-30T11:00:00.000Z',
+        'usedUpgrades' => ['rrs-158']]]]);
 api('campaign-save', ['campaign' => $twoGames], $peter);
 [, $json] = api('campaigns', null, $peter);
 check('une version plus récente remplace', count($json['campaigns'][0]['games'] ?? []) === 2, json_encode($json));
+// Zola et la campagne experte (dans l'ordre où le serveur range les champs)
+$zolaGame = ['uid' => 'partie-c-003', 'scenario' => 'zola', 'result' => 'victory', 'finishedAt' => '2026-11-30T11:30:00.000Z',
+    'obligation' => 'rrs-165', 'prisoners' => ['471e5531-48c9-4b6c-8417-7158b81f4287'], 'minions' => 2, 'heroHitPoints' => 10, 'damage' => 4,
+    'hydraPrison' => true];
+api('campaign-save', ['campaign' => $campaign('2026-11-30T11:30:00.000Z', ['games' => [...$twoGames['games'], $zolaGame]])], $peter);
+[, $json] = api('campaigns', null, $peter);
+check('Zola et l’expert : sbires, Prison d’Hydra, prisonniers, PV et obligation gardés', ($json['campaigns'][0]['games'][2] ?? null) === $zolaGame, json_encode($json));
 foreach ([['id' => 'court'], ['hero' => 'Spider-Man'], ['expert' => 'non'], ['abandonedAt' => 'hier'],
-    ['games' => [['uid' => 'partie-c-003', 'scenario' => 'zola', 'result' => 'nul', 'finishedAt' => '2026-11-30T11:00:00.000Z']]]] as $bad) {
+    ['games' => [['uid' => 'partie-c-003', 'scenario' => 'zola', 'result' => 'victory', 'finishedAt' => '2026-11-30T11:00:00.000Z', 'hydraPrison' => 'oui']]],
+    ['games' => [['uid' => 'partie-c-003', 'scenario' => 'zola', 'result' => 'victory', 'finishedAt' => '2026-11-30T11:00:00.000Z', 'damage' => -1]]],
+    ['games' => [['uid' => 'partie-c-003', 'scenario' => 'zola', 'result' => 'victory', 'finishedAt' => '2026-11-30T11:00:00.000Z', 'obligation' => 'Loi Martiale']]],
+    ['games' => [['uid' => 'partie-c-003', 'scenario' => 'zola', 'result' => 'nul', 'finishedAt' => '2026-11-30T11:00:00.000Z']]],
+    ['games' => [['uid' => 'partie-c-003', 'scenario' => 'absorbing_man', 'result' => 'victory', 'finishedAt' => '2026-11-30T11:00:00.000Z', 'delay' => -1]]],
+    ['games' => [['uid' => 'partie-c-003', 'scenario' => 'crossbones', 'result' => 'victory', 'finishedAt' => '2026-11-30T11:00:00.000Z', 'weapons' => 'rrs-072']]]] as $bad) {
     [$status] = api('campaign-save', ['campaign' => $campaign('2026-11-30T12:00:00.000Z', $bad)], $peter);
     check('campagne illisible (' . json_encode($bad, JSON_UNESCAPED_UNICODE) . ') : 422', $status === 422, (string) $status);
 }

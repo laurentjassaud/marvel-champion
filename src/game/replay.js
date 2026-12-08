@@ -1,5 +1,5 @@
-// Parties à revoir : « Enregistrer » des fenêtres de fin la télécharge en JSON, « Charger une partie » de
-// l'onglet Journal la rejoue sur la table (stores/gameReplay.js). Pure, sans Vue ni stockage.
+// Parties à revoir : « Enregistrer » des fenêtres de fin la télécharge en JSON, « Importer une partie » de
+// l'accueil la rejoue sur la table (stores/gameReplay.js). Pure, sans Vue ni stockage.
 //
 // Une partie enregistrée, c'est l'état de son début (engine/state.js), puis ses étapes : une par changement noté
 // par le store (chaque fois qu'il enregistre la partie dans le navigateur, un quart de seconde après la dernière

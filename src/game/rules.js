@@ -424,7 +424,7 @@ export const SCENARIO_RULES = {
   },
   crossbones: {
     automated: [
-      'Deck Armes Expérimentales à côté du paquet Rencontre (pile Armes).',
+      'Deck Armes Expérimentales mélangé, à côté du paquet Rencontre (pile Armes).',
       'Crossbones (II) révélé : la Mitrailleuse de Crossbones est cherchée dans le paquet Rencontre et sa défausse, et mise en jeu avec ses 2 jetons Munition ; Crossbones (III) révélé : la carte du dessus du deck Armes est révélée.'
     ],
     byHand: [
@@ -463,8 +463,8 @@ export const SCENARIO_RULES = {
   },
   taskmaster: {
     automated: [
-      'Mise en place : les alliés Captifs mis de côté, hors jeu ; Patrouille d\'Hydra en jeu (le set Patrouille d\'Hydra est toujours utilisé).',
-      'Capturé par Hydra : un allié Captif tiré au hasard dessous, face cachée.',
+      'Mise en place : les alliés Captifs en deck, face cachée et mélangés, à côté de la défausse Rencontre (deck Alliés captifs) ; Patrouille d\'Hydra en jeu (le set Patrouille d\'Hydra est toujours utilisé).',
+      'Capturé par Hydra : un allié Captif du deck Alliés captifs, tiré au hasard, dessous, face cachée.',
       'Taskmaster (II) et (III) révélés : une carte Rencontre pour vous, face cachée devant votre identité.'
     ],
     byHand: [
@@ -484,7 +484,8 @@ export const SCENARIO_RULES = {
   zola: {
     automated: [
       'Mise en place : Prison d\'Hydra révélée, votre propre allié dessous, face cachée (sa menace augmente de son coût) ; un Bio-Serviteur Ultime en jeu, engagé avec vous.',
-      'Zola (II) révélé : la manigance annexe Cobayes est cherchée dans le paquet Rencontre et sa défausse, et révélée.'
+      'Zola (II) révélé : la manigance annexe Cobayes est cherchée dans le paquet Rencontre et sa défausse, et révélée.',
+      'Campagne, à la victoire : les sbires engagés avec vous sont notés ; Prison d\'Hydra encore en jeu, ses alliés prisonniers quittent votre paquet pour la suite de la campagne ; sinon, votre amélioration Basique passe sur sa face Avancée.'
     ],
     byHand: [
       'Stades 1B et 2B : 1 jeton Test par phase du méchant, un sbire à 3 jetons ; stade 2A et Zola (III) révélés : un sbire au choix (le journal les rappelle).'
@@ -501,8 +502,9 @@ export const SCENARIO_RULES = {
   },
   red_skull: {
     automated: [
-      'Mise en place : La Maison Rouge en jeu ; les autres manigances annexes du set Crâne Rouge forment le deck Manigance Annexe (pile Annexes) ; Le Dormeur mis de côté, hors jeu.',
-      'Crâne Rouge (II) et (III) révélés : une carte Rencontre pour vous, face cachée devant votre identité.'
+      'Mise en place : La Maison Rouge en jeu ; les autres manigances annexes du set Crâne Rouge forment le deck Manigance Annexe, mélangé (pile Annexes) ; Le Dormeur mis de côté, hors jeu.',
+      'Crâne Rouge (II) et (III) révélés : une carte Rencontre pour vous, face cachée devant votre identité.',
+      'Campagne, mise en place : autant de menace sur la manigance principale que de jetons Retard notés après L\'Homme Absorbant ; en expert, une carte Rencontre pour vous, face cachée, par sbire noté à la fin de Zola.'
     ],
     byHand: [
       'Crâne Rouge gagne +1 ATQ par manigance annexe en jeu.',
@@ -543,7 +545,7 @@ export const SCENARIO_RULES = {
   // fan-made : le deck Piège attend à côté du paquet Rencontre ; ses cartes s'attribuent face cachée au joueur
   kraven: {
     automated: [
-      'Mise en place : le deck Piège à côté du paquet Rencontre (pile Pièges), avec sa propre défausse ; « attribuez-vous une carte PIÈGE » : clic droit sur la pile → Carte face cachée pour vous.',
+      'Mise en place : le deck Piège mélangé, à côté du paquet Rencontre (pile Pièges), avec sa propre défausse ; « attribuez-vous une carte PIÈGE » : clic droit sur la pile → Carte face cachée pour vous.',
       'Kraven le Chasseur (II) révélé : le Collier de Dents est cherché dans le paquet Rencontre et sa défausse, et attaché au méchant ; Kraven le Chasseur (III) révélé : une carte Piège pour vous, face cachée devant votre identité.'
     ],
     byHand: [

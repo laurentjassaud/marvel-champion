@@ -31,7 +31,8 @@ const TITLES = {
   heroSetAside: 'Cartes mises de côté par votre identité',
   heroSetAside2: 'Cartes mises de côté par votre identité',
   invocationDeck: 'Chercher dans le deck Invocation',
-  invocationDiscard: 'Défausse Invocation'
+  invocationDiscard: 'Défausse Invocation',
+  captiveAllies: 'Deck Alliés captifs'
 }
 /** Ce que fait le clic droit, pile par pile ; le reste de l'aide est commun (HELP_START, HELP_END). */
 const MENU_HINTS = {
@@ -45,7 +46,8 @@ const MENU_HINTS = {
   invocationDeck: 'la poser sur la table',
   invocationDiscard: 'la poser sur la table, la remettre sur le deck',
   scenarioDeck: 'la mettre en jeu',
-  scenarioDiscard: 'la remettre en jeu'
+  scenarioDiscard: 'la remettre en jeu',
+  captiveAllies: 'la prendre en main'
 }
 /** Ce que montre la pile, avant le mode d'emploi. */
 const HELP_START = {
@@ -56,7 +58,8 @@ const HELP_START = {
   heroSetAside2: "Hors jeu, jusqu'à ce qu'une capacité de votre identité les joue ; « Mettre de côté » (X) les y range.",
   invocationDeck: 'Du dessus vers le dessous.',
   invocationDiscard: 'Invocations déjà lancées.',
-  scenarioDeck: 'Du dessus vers le dessous.'
+  scenarioDeck: 'Du dessus vers le dessous.',
+  captiveAllies: 'Les alliés Captifs encore aux mains d’Hydra : Capturé par Hydra en glisse un, tiré au hasard, sous elle ; déjouée, elle vous le donne.'
 }
 const helpText = computed(() => {
   const shuffled = DECK_PILES.includes(props.zone) ? ` ${props.zone === 'playerDeck' || props.zone === 'encounterDeck' ? 'Le paquet' : 'Le deck'} est mélangé à la fermeture.` : ''

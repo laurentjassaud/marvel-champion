@@ -56,6 +56,15 @@ export function importedDefinitionsOf(hero, deckList) {
 }
 
 /**
+ * Le deck à garder dans Mes decks ({key, label, hero, deckList, importedDefinitions}) d'un deck lu par son lien
+ * (game/onlineDeck.js fetchDeckByLink : {read, key, fallbackName}) ; sa clé finit par son héros.
+ */
+export const deckFromRead = ({ read, key, fallbackName }) => ({
+  key: `${key}:${read.hero}`, label: read.title || fallbackName, hero: read.hero, deckList: read.deckList,
+  importedDefinitions: importedDefinitionsOf(read.hero, read.deckList)
+})
+
+/**
  * Les decks du navigateur et ceux du compte, réunis (syncMerge.js mergeRecords, par leur clé et leur savedAt) : rend
  * {decks : la liste réunie, du plus récent au plus ancien ; upload : les decks d'ici à envoyer au compte}.
  */

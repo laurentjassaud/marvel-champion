@@ -35,7 +35,8 @@ const TOKEN_KINDS = [
  *    l'illustration est entre le bandeau du titre et l'encadré du texte (qui commence parfois vers 48 % de
  *    la hauteur, sur une pièce jointe), à droite des caractéristiques ou du titre vertical d'une
  *    amélioration ; le rond des dégâts, qui ne déborde pas en penchant, y a plus de place ;
- *  - uprightPair : personnage debout qui porte aussi des jetons (Hawkeye : dégâts et jetons Flèche) : deux
+ *  - uprightPair : personnage debout qui porte aussi des jetons (Hawkeye : dégâts et jetons Flèche ; l'identité,
+ *    dont seuls les jetons vont sur la carte, ses dégâts allant au grand compteur : jetons Charge de Gambit) : deux
  *    places côte à côte sur l'illustration, gardées même quand l'une est vide. Les dégâts à gauche, juste
  *    à droite des caractéristiques ; les jetons à droite, au-dessus des PV imprimés, penchés de ±15° au plus
  *    (PAIR_MAX_TOKEN_ANGLE) : leurs centres sont toujours à 34 % de largeur l'un de l'autre, plus que le

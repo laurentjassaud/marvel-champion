@@ -8,8 +8,8 @@ import { SHADOW_OF_THE_PAST_ID } from '../game/rules.js'
 import { useGameStore } from '../stores/game.js'
 import { useUiStore } from '../stores/ui.js'
 
-/** Les pioches : une carte de l'une d'elles ouvre le menu de la pile. */
-export const DECK_PILES = ['playerDeck', 'encounterDeck', 'invocationDeck', 'scenarioDeck']
+/** Les pioches (et le deck Alliés captifs, face cachée lui aussi) : une carte de l'une d'elles ouvre le menu de la pile. */
+export const DECK_PILES = ['playerDeck', 'encounterDeck', 'invocationDeck', 'scenarioDeck', 'captiveAllies']
 /** Les piles qui ont leur propre menu au clic droit ou à l'appui long : les pioches, les défausses et « De côté ». */
 export const PILES_WITH_MENU = [...DECK_PILES, 'playerDiscard', 'encounterDiscard', 'invocationDiscard', 'scenarioDiscard', 'setAside']
 
@@ -111,8 +111,8 @@ export function useCardMenu() {
       otherFormItem = menuItem(`Passer en ${targetName}`, () => gameStore.setIdentityForm(cardId, targetSide))
     }
     // dégâts sur les personnages, menace sur les manigances, jetons sur le reste ; des jetons en plus sur la
-    // manigance principale (jetons Retard de L'Homme Absorbant, jetons Test de Zola) et sur un personnage qui
-    // en porte (jetons Flèche de Hawkeye)
+    // manigance principale (jetons Retard de L'Homme Absorbant, jetons Test de Zola), sur l'identité (jetons
+    // Charge de Gambit) et sur un personnage qui en porte (jetons Flèche de Hawkeye)
     const counterItems = {
       damage: [menuItem('Dégât +1', () => gameStore.addDamage(cardId, 1), 'G'), menuItem('Dégât −1', () => gameStore.addDamage(cardId, -1), '⇧G')],
       threat: [menuItem('Menace +1', () => gameStore.addThreat(cardId, 1), 'M'), menuItem('Menace −1', () => gameStore.addThreat(cardId, -1), '⇧M')],
@@ -198,6 +198,10 @@ export function useCardMenu() {
     if (card.zone !== discardZoneOf(gameStore.game, card)) items.push(menuItem('Défausser', () => gameStore.moveCard(card.id, 'discard'), 'Suppr'))
     // une carte que l'identité met de côté va dans sa pile « De côté » (moteur, moveCard)
     if (!['setAside', 'heroSetAside', 'heroSetAside2'].includes(card.zone)) items.push(menuItem('Mettre de côté', () => gameStore.moveCard(card.id, 'setAside'), 'X'))
+    // un allié Captif de Taskmaster, sorti de son deck : l'y remettre (face cachée, sur le dessus)
+    if (gameStore.hasCaptiveAllies && card.zone !== 'captiveAllies' && definitionOf(card).captive) {
+      items.push(menuItem('Remettre dans le deck Alliés captifs', () => gameStore.moveCard(card.id, 'captiveAllies')))
+    }
     if (!DECK_PILES.includes(card.zone)) {
       const deck = zoneLabel(gameStore.game, deckZoneOf(gameStore.game, card))
       items.push(
@@ -258,6 +262,11 @@ export function useCardMenu() {
       invocationDiscard: ['Défausse Invocation', [
         menuItem('Chercher dans la défausse…', () => ui.openModal('pile', { zone: 'invocationDiscard' })),
         topCardItem('invocationDiscard', name => `Remettre « ${name} » sur le deck Invocation`, cardId => gameStore.moveCard(cardId, 'deck'))
+      ]],
+      // Taskmaster : les alliés Captifs, face cachée ; Capturé par Hydra en tire un au hasard
+      captiveAllies: ['Deck Alliés captifs', [
+        menuItem('Voir les alliés Captifs…', () => ui.openModal('pile', { zone: 'captiveAllies' })),
+        menuItem('Mélanger', () => gameStore.shuffle('captiveAllies'))
       ]],
       // les cartes mises de côté (étapes suivantes du méchant, set Némésis…) : y chercher, comme un clic sur la pile
       setAside: ['De côté', [

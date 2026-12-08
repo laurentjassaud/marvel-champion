@@ -293,9 +293,62 @@ function stats(PDO $pdo, int $accountId): array
 /* Campagnes                                                                                                  */
 /* ---------------------------------------------------------------------------------------------------------- */
 
+/** Le plus de cartes qu'une partie de campagne note dans une liste du registre (armes, alliés secourus…). */
+const CAMPAIGN_RECORD_CARDS_MAX = 20;
+
+/**
+ * Ce qu'une partie de campagne note au registre (src/game/campaignLog.js), vérifié : choice (l'amélioration choisie) et
+ * obligation (l'obligation de campagne experte prise à la mise en place), des identifiants de cartes ; weapons,
+ * rescued, prisoners (les alliés restés sous Prison d'Hydra), usedUpgrades, des listes d'identifiants ; delay (jetons
+ * Retard), minions (sbires engagés à la fin de Zola), heroHitPoints et damage (les PV imprimés du héros et ses dégâts,
+ * en expert), des nombres ; hydraPrison (Prison d'Hydra encore en jeu à la fin de Zola), oui ou non. Rend les champs
+ * présents, ou null si l'un d'eux est illisible.
+ */
+function campaign_game_record(array $game): ?array
+{
+    $record = [];
+    foreach (['choice', 'obligation'] as $key) {
+        if (!array_key_exists($key, $game)) {
+            continue;
+        }
+        if (!is_id($game[$key])) {
+            return null;
+        }
+        $record[$key] = $game[$key];
+    }
+    foreach (['weapons', 'rescued', 'prisoners', 'usedUpgrades'] as $key) {
+        if (!array_key_exists($key, $game)) {
+            continue;
+        }
+        $ids = $game[$key];
+        if (!is_array($ids) || !array_is_list($ids) || count($ids) > CAMPAIGN_RECORD_CARDS_MAX || count(array_filter($ids, 'is_id')) !== count($ids)) {
+            return null;
+        }
+        $record[$key] = $ids;
+    }
+    foreach (['delay', 'minions', 'heroHitPoints', 'damage'] as $key) {
+        if (!array_key_exists($key, $game)) {
+            continue;
+        }
+        if (!is_int($game[$key]) || $game[$key] < 0 || $game[$key] > 999) {
+            return null;
+        }
+        $record[$key] = $game[$key];
+    }
+    if (array_key_exists('hydraPrison', $game)) {
+        if (!is_bool($game['hydraPrison'])) {
+            return null;
+        }
+        $record['hydraPrison'] = $game['hydraPrison'];
+    }
+    return $record;
+}
+
 /**
  * Une campagne envoyée par l'appli : {id, campaign, hero, deckKey, deckLabel, expert, startedAt, abandonedAt,
- * updatedAt, games: [{uid, scenario, result, finishedAt}]}. Gardée telle quelle, une fois vérifiée.
+ * updatedAt, games: [{uid, scenario, result, finishedAt, choice?, weapons?, delay?, rescued?, minions?, hydraPrison?,
+ * prisoners?, heroHitPoints?, damage?, obligation?, usedUpgrades?}]}.
+ * Gardée telle quelle, une fois vérifiée.
  * @return array{0: ?array, 1: ?string} [campagne, erreur]
  */
 function validate_campaign(mixed $in): array
@@ -322,7 +375,11 @@ function validate_campaign(mixed $in): array
             || !is_time($game['finishedAt'] ?? null)) {
             return [null, 'Campagne illisible.'];
         }
-        $cleanGames[] = ['uid' => $game['uid'], 'scenario' => $game['scenario'], 'result' => $game['result'], 'finishedAt' => $game['finishedAt']];
+        $record = campaign_game_record($game);
+        if ($record === null) {
+            return [null, 'Campagne illisible.'];
+        }
+        $cleanGames[] = ['uid' => $game['uid'], 'scenario' => $game['scenario'], 'result' => $game['result'], 'finishedAt' => $game['finishedAt']] + $record;
     }
     return [['id' => $in['id'], 'campaign' => $in['campaign'], 'hero' => $in['hero'], 'deckKey' => $deckKey, 'deckLabel' => $deckLabel,
         'expert' => $in['expert'], 'startedAt' => $in['startedAt'], 'abandonedAt' => $abandonedAt, 'updatedAt' => $in['updatedAt'],

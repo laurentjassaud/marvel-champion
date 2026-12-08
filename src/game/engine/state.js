@@ -33,6 +33,8 @@
 //   activeVillainSet?: string     set du méchant qui a le jeton Actif ; les zones encounterDeck et
 //                                 encounterDiscard sont partagées, les piles en service sont ses cartes
 //   pendingStageChange?: {…}      Kang : changement de stade qui attend la fin de la phase (villains.js)
+//   discardedUpgrades?: string[]  améliorations du registre de campagne passées par une défausse pendant la
+//                                 partie, même ressorties depuis (moves.js) : une Tech utilisée quitte le registre
 // }
 //
 // ─── Une carte en jeu (« card ») ──────────────────────────────────────────────────────────────────────
@@ -61,7 +63,7 @@
 // {width, height, cardWidth} : taille de la table et largeur d'une carte, en pixels, pour placer les cartes ;
 // et, mesurés à l'écran, la place du décor du méchant : villainInset, heroInset, villainHud (layout.js).
 
-import { DEFINITION_BY_ID, DEFINITION_BY_CODE, ZONE_LABELS, CHARACTER_TYPES, SCHEME_TYPES, PAWN_KIND_BY_ID } from '../data.js'
+import { CARD_DEFINITIONS, DEFINITION_BY_ID, DEFINITION_BY_CODE, ZONE_LABELS, CHARACTER_TYPES, SCHEME_TYPES, PAWN_KIND_BY_ID } from '../data.js'
 import { heroRules, scenarioRules, SHADOW_OF_THE_PAST_ID } from '../rules.js'
 
 /* ---------------------------------------------------------------------------------------------------- */
@@ -261,6 +263,16 @@ export const scenarioRulesOf = game => scenarioRules(game.setup?.scenario)
  * défausse (zone scenarioDiscard) s'il en a une (discard : le deck Piège).
  */
 export const scenarioDeckOf = game => scenarioRulesOf(game).scenarioDeck ?? null
+
+/**
+ * Le deck des alliés Captifs (Taskmaster) : face cachée, à côté de la défausse Rencontre ; Capturé par Hydra en
+ * glisse un, tiré au hasard, sous elle, qui le donne au joueur une fois déjouée (ce sont des cartes du joueur).
+ */
+export const CAPTIVES_ZONE = 'captiveAllies'
+/** Les sets qui ont des alliés Captifs : celui de Taskmaster. */
+const CAPTIVE_SETS = new Set(CARD_DEFINITIONS.filter(definition => definition.captive).map(definition => definition.set))
+/** Le scénario de la partie a des alliés Captifs : leur deck est sur la table, même vide. */
+export const hasCaptiveAllies = game => CAPTIVE_SETS.has(game.setup?.scenario)
 
 /** Cette fiche fait partie du deck du scénario décrit par `scenarioDeck` (son set, et son type s'il est précisé). */
 export const isInScenarioDeck = (scenarioDeck, definition) =>

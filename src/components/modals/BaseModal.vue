@@ -64,10 +64,32 @@ onMounted(() => {
 })
 onBeforeUnmount(() => window.removeEventListener('resize', measurePlaces))
 
+// Une rafale de clics : la fenêtre qui s'ouvre au milieu (les PV du méchant descendus à 0 à coups rapides sur −,
+// la victoire s'ouvre entre deux clics) ne prend pas pour elle les clics qui suivent. Un appui moins de BURST_GAP ms
+// après son ouverture, ou après un appui ainsi écarté, est ignoré avec son clic : ni le fond ne la ferme, ni un de
+// ses boutons (Annuler…) ne répond. Le premier appui après une pause compte, comme d'habitude. Le clavier n'est
+// jamais concerné (pas d'appui du pointeur).
+const BURST_GAP = 500
+let burstUntil = performance.now() + BURST_GAP
+let pressIgnored = false
+function ignoreBurstPress(event) {
+  pressIgnored = event.timeStamp < burstUntil
+  burstUntil = pressIgnored ? event.timeStamp + BURST_GAP : 0
+  if (!pressIgnored) return
+  event.preventDefault()
+  event.stopPropagation()
+}
+function ignoreBurstClick(event) {
+  if (!pressIgnored) return
+  pressIgnored = false
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 // l'appui sur le fond ne doit pas ensuite cliquer la pile que la fenêtre découvre en se fermant ; une fenêtre
 // qui attend une réponse (ui.modal.required : le mulligan du début de partie) reste ouverte
 function closeFromBackdrop() {
-  if (ui.modal?.required) return
+  if (ui.modal?.required || pressIgnored) return
   swallowNextClick()
   ui.closeModal()
 }
@@ -75,7 +97,7 @@ function closeFromBackdrop() {
 
 <template>
   <div class="modal" :class="{ 'beside-zoom': zoomPlace }" :style="modalStyle"
-    @pointerdown.self="closeFromBackdrop">
+    @pointerdown.capture="ignoreBurstPress" @click.capture="ignoreBurstClick" @pointerdown.self="closeFromBackdrop">
     <div ref="dialogElement" class="box" :class="{ wide }" role="dialog" aria-modal="true" :aria-label="title">
       <!-- le décor du haut : le filet qui plonge sous la barre rouge -->
       <span class="box-topline" aria-hidden="true">
@@ -83,7 +105,8 @@ function closeFromBackdrop() {
       </span>
       <img class="box-redbar" :src="redBarUrl" width="395" height="16" alt="" aria-hidden="true" draggable="false">
       <div class="box-head">
-        <h2>{{ title }}</h2>
+        <!-- slot title : le titre avec une icône (« Campagne(s) ») ; title reste le nom lu par les lecteurs d'écran -->
+        <h2><slot name="title">{{ title }}</slot></h2>
         <slot name="header" />
         <span class="box-edge" aria-hidden="true">
           <img :src="edgeNotchUrl" width="449.395" height="16" alt="" draggable="false">

@@ -1,12 +1,11 @@
 <script setup>
 // La barre du haut (maquette) : le titre dans son bandeau rouge, l'affiche de la partie (le héros sur un
 // bandeau rouge, le logo VS, le méchant en cours sur un bandeau bleu acier, le badge Expert), puis les
-// onglets en biais : les pions (leur liste, PawnTray), recommencer, nouvelle partie, puis signaler un bug (sa
+// onglets en biais : les pions (leur liste, PawnTray), recommencer, nouvelle partie (pas en campagne), puis signaler un bug (sa
 // fenêtre, BugReportModal), plein écran et aide
 // (la taille des cartes se règle à la tirette du bas de l'écran, CardSizeSlider). Le titre ramène à
 // l'accueil. Sur l'accueil (intro), la barre n'a que ses liens : à propos, buy me a coffee, rester informé, mon
-// compte (l'espace connecté, AccountModal : « Se connecter » tant que le joueur ne l'est pas ; masqué pour
-// l'instant, .tab.account), contact (en rouge). Quand la barre manque de place, le titre devient « MC Table » (fitTitle).
+// compte (l'espace connecté, AccountModal : « Se connecter » tant que le joueur ne l'est pas), contact (en rouge). Quand la barre manque de place, le titre devient « MC Table » (fitTitle).
 import { watch, ref, onMounted, onBeforeUnmount } from 'vue'
 import SoonHint from './SoonHint.vue'
 import FullscreenButton from './FullscreenButton.vue'
@@ -110,8 +109,7 @@ watch(() => gameStore.matchup, fitTitle, { deep: true, flush: 'post' })
         <SoonHint v-else v-slot="{ attrs }" placement="below">
           <button type="button" class="slant tab wide" v-bind="attrs">Rester informé</button>
         </SoonHint>
-        <!-- masqué pour l'instant (.tab.account, display: none) -->
-        <button v-if="accountStore.available" type="button" class="slant tab wide account" @click="ui.openModal('account')">
+        <button v-if="accountStore.available" type="button" class="slant tab wide" @click="ui.openModal('account')">
           {{ accountStore.account ? 'Mon compte' : 'Se connecter' }}
         </button>
         <a class="slant tab wide red" :href="CONTACT_HREF">Contact</a>
@@ -122,8 +120,9 @@ watch(() => gameStore.matchup, fitTitle, { deep: true, flush: 'post' })
         <button type="button" class="slant tab" title="Des pions à glisser sur la table" data-pawn-anchor :disabled="gameStore.isReplaying"
           aria-controls="pawn-tray" :aria-expanded="ui.pawnTrayOpen" @click="ui.togglePawnTray()">Pions</button>
         <button type="button" class="slant tab" :disabled="!gameStore.isReady || gameStore.isReplaying" title="Même héros, même deck, même scénario, depuis le début" @click="ui.openModal('restart')">Recommencer</button>
-        <!-- la fenêtre s'ouvre sur la page d'accueil ; fermée sans lancer de partie, retour à la table (ui.openNewGame) -->
-        <button type="button" class="slant tab red" @click="ui.openNewGame()">Nouvelle partie</button>
+        <!-- la fenêtre s'ouvre sur la page d'accueil ; fermée sans lancer de partie, retour à la table (ui.openNewGame).
+             Pas pendant une campagne : on en sort par l'accueil (le titre) -->
+        <button v-if="!gameStore.isCampaign" type="button" class="slant tab red" @click="ui.openNewGame()">Nouvelle partie</button>
         <!-- au bout de la barre : signaler un bug (sa fenêtre, BugReportModal : le rapport part par e-mail, avec
              la partie), plein écran et aide -->
         <button type="button" class="slant tab bug" aria-label="Signaler un bug" title="Signaler un bug : le rapport part avec la partie en cours"
@@ -233,8 +232,6 @@ button.brand:active { transform: translateY(2px); }
    pendant la partie, fait 194 px, comme sur la maquette. « Contact » est un lien : pas de soulignement */
 .tab.wide { width: auto; padding-inline: var(--wide-pad, 74px); }
 .tab.bug { width: 194px; padding-inline: 0; }
-/* « Se connecter » / « Mon compte » : masqué pour l'instant, l'espace connecté n'est pas encore ouvert */
-.tab.account { display: none; }
 a.slant { text-decoration: none; }
 /* « Pions », sa liste ouverte : le liseré jaune, comme au focus */
 .tab[aria-expanded='true'] { --lip: var(--yellow); }

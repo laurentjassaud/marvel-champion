@@ -65,12 +65,13 @@ function restart() {
       <!-- un clic de trop sur la menace : la partie revient à l'état d'avant, menace comprise -->
       <button type="button" class="modal-btn" title="Revenir à l'état d'avant (la menace ajoutée est retirée)" @click="gameStore.cancelPresentedChange()">Annuler</button>
       <template v-if="isDefeat">
-        <button type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Charger une partie » dans l'onglet Journal"
+        <button type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Importer une partie » sur l'accueil"
           @click="gameStore.downloadReplay('defeat')">Enregistrer</button>
         <span class="sp" />
         <button type="button" class="modal-btn" @click="ui.closeModal()">Fermer</button>
-        <button type="button" class="modal-btn" @click="restart">Recommencer la partie</button>
-        <button type="button" class="modal-btn primary" @click="ui.openNewGame()">Nouvelle partie</button>
+        <!-- en campagne, pas de « Nouvelle partie » : on recommence le scénario -->
+        <button type="button" class="modal-btn" :class="{ primary: gameStore.isCampaign }" @click="restart">Recommencer la partie</button>
+        <button v-if="!gameStore.isCampaign" type="button" class="modal-btn primary" @click="ui.openNewGame()">Nouvelle partie</button>
       </template>
       <button v-else type="button" class="modal-btn primary" @click="ui.closeModal()">Continuer</button>
     </template>

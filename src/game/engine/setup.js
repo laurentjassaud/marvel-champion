@@ -12,13 +12,14 @@ import { heroRules, scenarioRules } from '../rules.js'
 import { SAVED_GAME_VERSION } from '../savedGame.js'
 import {
   definitionOf, cardName, cardsInZone, isInScenarioDeck, plural, listInFrench, logMessage, random, randomIndex,
-  uniqueId, shuffleZone, activeVillainCard, startingThreatOf, identityCard, heroPilesOf, ofName
+  uniqueId, shuffleZone, activeVillainCard, startingThreatOf, identityCard, heroPilesOf, ofName, CAPTIVES_ZONE
 } from './state.js'
 import { SPOTS, nextEncounterSpot, nextHeroSpot } from './layout.js'
 import { moveCard, entryTokensText } from './moves.js'
-import { drawCard, putOwnAllyUnder } from './piles.js'
+import { dealEncounterCardsToPlayer, drawCard, putOwnAllyUnder } from './piles.js'
 import { handSize } from './turns.js'
 import { byStage, revealVillainStage } from './villains.js'
+import { BASIC_UPGRADES, drawCampaignObligation, upgradeHitPoints } from '../campaignLog.js'
 
 /* ---------------------------------------------------------------------------------------------------- */
 /* Résumé et tirages                                                                                     */
@@ -91,6 +92,15 @@ export function drawRandomHeroAndScenario(options) {
  *   deckKey?             la clé du deck (un deck perso, « precon:<héros> ») ; campaignId? sa campagne
  *                        (stores/campaigns.js) ; uid? l'identifiant de la partie, noté avec son résultat dans sa
  *                        campagne et envoyé au compte (game/playerStats.js)
+ *   campaignCards?       les cartes du registre de la campagne (game/campaignLog.js campaignSetupCards) : {upgrades :
+ *                        en jeu dès la mise en place (avec les PV des améliorations Basiques ; advanced : les Basiques
+ *                        sur leur face Avancée), encounter : mélangées dans le paquet Rencontre (Armes
+ *                        Expérimentales), allies : dans le paquet du joueur (alliés secourus), excluded : retirés de
+ *                        son paquet (prisonniers de Prison d'Hydra), obligations : les obligations de campagne déjà
+ *                        prises, dans le paquet du joueur (dos bleu), damage : les dégâts gardés du héros (expert), threat : la
+ *                        menace en plus sur la manigance principale, dealt : les cartes Rencontre pour le joueur ;
+ *                        heal : le héros revient à tous ses PV contre une obligation de campagne tirée au hasard
+ *                        (healObligation, tirée ici et gardée avec la partie : « Recommencer » reprend la même)}
  * @param {{width, height, cardWidth}} layout  disposition de la table
  * Ce qui a été tiré au hasard est gardé secret (setupSummary). Rend l'état de la nouvelle partie.
  */
@@ -113,6 +123,12 @@ export function newGame(options, layout) {
   else if (modulars === 'random') { modulars = drawRandomModulars(scenario); newRandomChoices.push('modular') }
   let expert = options.expert
   if (expert === 'random') { expert = random() < 0.5; newRandomChoices.push('expert') }
+  // campagne experte, retour à tous ses PV : l'obligation de campagne est tirée une fois, et gardée avec la partie
+  let campaignSetup = options.campaignCards
+  if (campaignSetup?.heal && !campaignSetup.healObligation) {
+    const healObligation = drawCampaignObligation(campaignSetup.obligations, randomIndex)
+    if (healObligation) campaignSetup = { ...campaignSetup, healObligation }
+  }
 
   const game = {
     version: SAVED_GAME_VERSION, // format de la partie enregistrée (savedGame.js)
@@ -123,12 +139,16 @@ export function newGame(options, layout) {
       // pour les campagnes et l'espace connecté (game/playerStats.js) : le deck joué, la campagne, l'identifiant de la partie
       ...(options.deckKey ? { deckKey: options.deckKey } : {}),
       ...(options.campaignId ? { campaignId: options.campaignId } : {}),
+      ...(campaignSetup ? { campaignCards: campaignSetup } : {}),
       ...(options.uid ? { uid: options.uid } : {})
     }
   }
-  /** Crée une carte de la partie : face cachée dans une pioche, face visible ailleurs, sans rien dessus. */
+  const campaignCards = campaignSetup ?? {}
+  /** Les cartes que le registre retire du paquet du joueur (les alliés prisonniers de Prison d'Hydra). */
+  const excluded = new Set(campaignCards.excluded ?? [])
+  /** Crée une carte de la partie : face cachée dans une pioche (et le deck Alliés captifs), face visible ailleurs, sans rien dessus. */
   const addCard = (definitionId, owner, zone, extra = {}) => game.cards.push({
-    id: uniqueId(), definitionId, owner, zone, side: 0, faceUp: !['playerDeck', 'encounterDeck', 'scenarioDeck'].includes(zone),
+    id: uniqueId(), definitionId, owner, zone, side: 0, faceUp: !['playerDeck', 'encounterDeck', 'scenarioDeck', CAPTIVES_ZONE].includes(zone),
     exhausted: false, x: 0, y: 0, zIndex: 0, damage: 0, threat: 0, tokens: 0, ...extra
   })
 
@@ -142,8 +162,13 @@ export function newGame(options, layout) {
   for (const [definitionId, copies] of options.deckList) {
     const definition = DEFINITION_BY_ID[definitionId]
     if (!definition || ['hero', 'obligation'].includes(definition.type) || definition.set?.endsWith('_invocation')) continue
+    if (excluded.has(definitionId)) continue // campagne : un allié prisonnier d'Hydra
     for (let copy = 0; copy < copies; copy++) addCard(definitionId, 'player', 'playerDeck')
   }
+  // campagne : les alliés secourus rejoignent le paquet (registre de campagne), et les obligations de la campagne
+  // experte (celle prise pour revenir à tous ses PV aussi) : des cartes du joueur, à son dos bleu
+  for (const definitionId of campaignCards.allies ?? []) if (DEFINITION_BY_ID[definitionId] && !excluded.has(definitionId)) addCard(definitionId, 'player', 'playerDeck')
+  for (const definitionId of campaignObligationsOf(campaignCards)) addCard(definitionId, 'player', 'playerDeck')
 
   const mainSchemeStages = CARD_DEFINITIONS.filter(definition => definition.type === 'main_scheme' && definition.set === scenario.id)
     .sort((first, second) => first.stage.localeCompare(second.stage))
@@ -159,6 +184,8 @@ export function newGame(options, layout) {
     addCard(mainSchemeStages[0].id, 'encounter', 'table', { zIndex: 3, ...SPOTS.mainScheme(layout) })
     for (const stage of mainSchemeStages.slice(1)) addCard(stage.id, 'encounter', 'setAside')
     buildEncounterDeck(game, rules, addCard, setupReport)
+    // campagne : les Armes Expérimentales entrées en jeu dans Crossbones rejoignent le paquet Rencontre
+    for (const definitionId of campaignCards.encounter ?? []) if (DEFINITION_BY_ID[definitionId]) addCard(definitionId, 'encounter', 'encounterDeck')
     applyScenarioSetup(game, layout, rules, addCard, setupReport)
     // le set Némésis du héros, mis de côté
     for (const definition of CARD_DEFINITIONS) {
@@ -179,11 +206,14 @@ export function newGame(options, layout) {
     for (let copy = 0; copy < definition.quantity; copy++) addCard(definition.id, 'player', 'invocationDeck', { faceUp: true })
   }
 
-  for (const zone of ['playerDeck', 'encounterDeck', 'invocationDeck', 'scenarioDeck']) shuffleZone(game, zone)
+  // tous les paquets mélangés avant de jouer, les decks annexes du scénario compris (Armes Expérimentales, Manigance
+  // Annexe, Piège, Alliés captifs) : le journal le dit (applyScenarioSetup)
+  for (const zone of ['playerDeck', 'encounterDeck', 'invocationDeck', 'scenarioDeck', CAPTIVES_ZONE]) shuffleZone(game, zone)
   // les cartes du deck qui commencent en jeu (rules.js startsInPlay : Intangible de Vision, Griffes de
   // Wolverine…), avant la main de départ
   const cardsInPlayAtStart = putStartingCardsInPlay(game, layout, heroRules(options.hero).startsInPlay)
   if (companionDefinition) cardsInPlayAtStart.unshift(`« ${companionDefinition.backName ?? companionDefinition.name} »`)
+  const campaignNote = putCampaignCardsInPlay(game, layout, campaignCards, addCard)
   // les piles de l'identité (rules.js heroPiles : Aura de la Mort de Valkyrie, deck Climat de Tornade, decks
   // Travaux et Dons d'Hercule, deck Sens de Daredevil…), dans le bandeau du joueur
   const { texts: cardsAsideAtStart, missing: cardsAsideMissing } = putStartingCardsAside(game, addCard)
@@ -208,7 +238,61 @@ export function newGame(options, layout) {
     heroDefinition, scenario, firstVillain, startingHandSize, cardsInPlayAtStart, cardsAsideAtStart, cardsAsideMissing, setupReport,
     villainRevealNote, deckLabel: options.deckLabel
   })
+  if (campaignNote) logMessage(game, campaignNote, true)
   return game
+}
+
+/**
+ * Les obligations de la campagne experte qui rejoignent le paquet du joueur : celles du registre, et celle prise pour
+ * revenir à tous ses PV (heal) ; seulement les cartes connues de la table.
+ */
+const campaignObligationsOf = campaignCards => [
+  ...(campaignCards.obligations ?? []), ...(campaignCards.heal && campaignCards.healObligation ? [campaignCards.healObligation] : [])
+].filter(definitionId => DEFINITION_BY_ID[definitionId])
+
+/**
+ * Campagne (paquets mélangés) : les améliorations du registre (mot-clé Mise en place) en jeu, dans la rangée du héros,
+ * les Basiques sur leur face Avancée après Zola (advanced) ; les améliorations Basiques ajoutent leurs PV au compteur
+ * du héros (game/campaignLog.js UPGRADE_HIT_POINTS). En expert, le héros garde ses dégâts (damage), sauf s'il revient
+ * à tous ses PV (heal : son obligation de campagne est dans son paquet, gardée secrète). Crâne Rouge : la
+ * menace des jetons Retard sur la manigance principale (threat), et en expert une carte Rencontre pour le joueur par
+ * sbire noté (dealt). Rend le message du journal qui résume les cartes de la campagne, ou ''.
+ */
+function putCampaignCardsInPlay(game, layout, campaignCards, addCard) {
+  const known = ids => (ids ?? []).filter(definitionId => DEFINITION_BY_ID[definitionId])
+  const nameOf = (definitionId, back) => (back && DEFINITION_BY_ID[definitionId].backName) || DEFINITION_BY_ID[definitionId].name
+  const quoted = (ids, back = () => false) => listInFrench(ids.map(definitionId => `« ${nameOf(definitionId, back(definitionId))} »`))
+  const upgrades = known(campaignCards.upgrades)
+  const isAdvanced = definitionId => !!campaignCards.advanced && BASIC_UPGRADES.includes(definitionId)
+  for (const definitionId of upgrades) addCard(definitionId, 'player', 'table', { zIndex: 1, side: isAdvanced(definitionId) ? 1 : 0, ...nextHeroSpot(game, layout) })
+  const hitPoints = upgradeHitPoints(upgrades)
+  game.counters[0].value += hitPoints
+  const maxHitPoints = game.counters[0].value
+  if (campaignCards.damage && !campaignCards.heal) game.counters[0].value = Math.max(1, maxHitPoints - campaignCards.damage)
+  const threat = Math.max(0, campaignCards.threat ?? 0)
+  game.counters[2].value += threat
+  const dealt = Math.max(0, campaignCards.dealt ?? 0)
+  const dealtNote = dealt ? dealEncounterCardsToPlayer(game, layout, dealt) : ''
+
+  const encounter = known(campaignCards.encounter)
+  const obligations = known(campaignCards.obligations)
+  const allies = known(campaignCards.allies).filter(definitionId => !(campaignCards.excluded ?? []).includes(definitionId))
+  const excluded = known(campaignCards.excluded)
+  let heroNote = ''
+  if (campaignCards.heal) {
+    const secret = campaignCards.healObligation ? ', contre une obligation de campagne tirée au hasard, gardée secrète, mélangée dans votre paquet' : ''
+    heroNote = `retour à ${maxHitPoints} PV${secret}`
+  } else if (campaignCards.damage) heroNote = `${game.counters[0].value} PV sur ${maxHitPoints}, ceux de la fin du scénario précédent`
+  const parts = [
+    upgrades.length ? `${quoted(upgrades, isAdvanced)} en jeu${hitPoints ? ` (+${hitPoints} PV)` : ''}` : '',
+    encounter.length ? `${quoted(encounter)} dans le paquet Rencontre` : '',
+    allies.length || obligations.length ? `${quoted([...allies, ...obligations])} dans votre paquet` : '',
+    excluded.length ? `${quoted(excluded)} prisonnier${excluded.length > 1 ? 's' : ''} d'Hydra, hors de votre paquet` : '',
+    heroNote,
+    threat ? `${plural(threat, 'menace')} sur la manigance principale (jetons Retard)` : '',
+    dealtNote ? `${dealtNote} (${plural(dealt, 'sbire')} engagé${dealt > 1 ? 's' : ''} à la fin de Zola)` : ''
+  ].filter(Boolean)
+  return parts.length ? `Registre de campagne : ${parts.join(', ')}.` : ''
 }
 
 /**
@@ -296,10 +380,14 @@ function putStartingCardsAside(game, addCard) {
   return { texts, missing }
 }
 
-/** Les cartes que la mise en place a posées sur la table (rules.js startsInPlay) : la table les allume un instant. */
+/**
+ * Les cartes que la mise en place a posées sur la table (rules.js startsInPlay, et les améliorations du registre de
+ * campagne) : la table les allume un instant.
+ */
 export function startingCardsInPlay(game) {
   const definitionIds = startingEntries(heroRules(game.setup.hero).startsInPlay)
     .flatMap(entry => entry.codes).map(code => DEFINITION_BY_CODE[code]?.id).filter(Boolean)
+  definitionIds.push(...(game.setup.campaignCards?.upgrades ?? []))
   return cardsInZone(game, 'table').filter(card => definitionIds.includes(card.definitionId))
 }
 
@@ -348,7 +436,8 @@ const encounterSetsOf = (setup, rules) =>
 
 /**
  * Le paquet Rencontre d'un seul méchant : set du méchant, autres sets du scénario, set(s) modulaire(s),
- * Standard (et Expert), puis l'obligation du héros ; les alliés Captifs (Taskmaster) sont mis de côté.
+ * Standard (et Expert), puis l'obligation du héros ; les alliés Captifs (Taskmaster) forment leur propre deck, à
+ * côté de la défausse Rencontre.
  */
 function buildEncounterDeck(game, rules, addCard, setupReport) {
   const encounterSets = encounterSetsOf(game.setup, rules)
@@ -356,7 +445,7 @@ function buildEncounterDeck(game, rules, addCard, setupReport) {
   for (const definition of CARD_DEFINITIONS) {
     if (definition.faction !== 'encounter' || !encounterSets.includes(definition.set) || ['villain', 'main_scheme'].includes(definition.type)) continue
     for (let copy = 0; copy < definition.quantity; copy++) {
-      if (definition.captive) addCard(definition.id, 'player', 'setAside') // allié Captif : une carte du joueur une fois libéré
+      if (definition.captive) addCard(definition.id, 'player', CAPTIVES_ZONE) // allié Captif : une carte du joueur une fois libéré
       else addCard(definition.id, 'encounter', 'encounterDeck')
     }
   }
@@ -370,7 +459,8 @@ function buildEncounterDeck(game, rules, addCard, setupReport) {
  * La mise en place imprimée sur la face 1A de la manigance principale (rules.js) : les cartes qu'elle met
  * en jeu (une carte nommée, ou la première d'un type depuis le dessus du paquet mélangé, les cartes
  * au-dessus retournant dans le paquet : l'environnement de L'Homme Absorbant), les cartes mises de côté
- * (Le Dormeur, les Empire de Kang), et le deck propre au scénario (Armes Expérimentales, Manigance Annexe).
+ * (Le Dormeur, les Empire de Kang), et le deck propre au scénario (Armes Expérimentales, Manigance Annexe), mélangé
+ * avec les autres paquets avant la main de départ (newGame).
  * Chaque étape est ajoutée à `setupReport` pour le message de début de partie.
  */
 function applyScenarioSetup(game, layout, rules, addCard, setupReport) {
@@ -401,8 +491,8 @@ function applyScenarioSetup(game, layout, rules, addCard, setupReport) {
     const kangStagesAside = cardsInZone(game, 'setAside').filter(card => definitionOf(card).type === 'villain').length
     setupReport.push(`${plural(kangStagesAside, 'Kang')} (II et III) de côté`)
   }
-  const captiveCount = cardsInZone(game, 'setAside').filter(card => definitionOf(card).captive).length
-  if (captiveCount) setupReport.push(`${captiveCount} alliés Captifs de côté`)
+  const captiveCount = cardsInZone(game, CAPTIVES_ZONE).length
+  if (captiveCount) setupReport.push(`deck Alliés captifs de ${plural(captiveCount, 'carte')}, mélangé, à côté de la défausse Rencontre`)
 
   // le deck du scénario : son set (Armes Expérimentales) ou certaines cartes du set du méchant (les
   // manigances annexes de Crâne Rouge, une fois La Maison Rouge en jeu)
@@ -417,7 +507,7 @@ function applyScenarioSetup(game, layout, rules, addCard, setupReport) {
       for (let copy = 0; copy < definition.quantity; copy++) addCard(definition.id, 'encounter', 'scenarioDeck')
     }
   }
-  setupReport.push(`deck ${scenarioDeck.name} de ${plural(cardsInZone(game, 'scenarioDeck').length, 'carte')} à côté du paquet Rencontre`)
+  setupReport.push(`deck ${scenarioDeck.name} de ${plural(cardsInZone(game, 'scenarioDeck').length, 'carte')}, mélangé, à côté du paquet Rencontre`)
 }
 
 /**

@@ -78,6 +78,8 @@ export const useGameStore = defineStore('game', () => {
 
   /** Une partie est en cours. */
   const isReady = computed(() => !!game.value?.cards?.length)
+  /** La partie est un scénario d'une campagne (setup.campaignId) : pas de « Nouvelle partie » depuis la table. */
+  const isCampaign = computed(() => !!game.value?.setup?.campaignId)
   /** Les cartes d'une zone. */
   const cardsIn = zone => (game.value ? Engine.cardsInZone(game.value, zone) : [])
   /** Une pile telle qu'elle est montrée : avec les Démolisseurs, les piles Rencontre sont celles du méchant actif. */
@@ -100,6 +102,8 @@ export const useGameStore = defineStore('game', () => {
   const heroPiles = computed(() => (game.value ? Engine.heroPilesOf(game.value) : []))
   /** Le deck propre au scénario (Armes Expérimentales, Manigance Annexe), à côté des piles Rencontre, ou null. */
   const scenarioDeck = computed(() => (game.value ? Engine.scenarioDeckOf(game.value) : null))
+  /** Le deck Alliés captifs est sur la table (Taskmaster), à côté de la défausse Rencontre. */
+  const hasCaptiveAllies = computed(() => !!game.value && Engine.hasCaptiveAllies(game.value))
   const turn = computed(() => game.value?.turn ?? 1)
   const phase = computed(() => game.value?.phase ?? 'hero')
   /**
@@ -191,9 +195,13 @@ export const useGameStore = defineStore('game', () => {
       if (GAME_END_KINDS[result.kind] && game.value) {
         // une partie d'avant l'identifiant des parties le reçoit ici
         game.value.setup.uid ??= newGameUid()
-        useCampaignsStore().recordGameEnd(game.value, result.kind)
+        const campaignsStore = useCampaignsStore()
+        campaignsStore.recordGameEnd(game.value, result.kind)
         useAccountStore().recordGameEnd(game.value, result.kind)
         presentedEndUid = game.value.setup.uid
+        // une victoire de campagne qui fait choisir une amélioration (game/campaignLog.js) : la fenêtre attend ce choix,
+        // ni Échap ni un appui sur le fond ne la ferment (« Annuler » reste possible)
+        if (campaignsStore.logOfGame(presentedEndUid)?.log.pending?.uid === presentedEndUid) ui.modal.required = true
       }
     }
     return result
@@ -257,16 +265,23 @@ export const useGameStore = defineStore('game', () => {
   /**
    * Recommence avec la même mise en place : même héros et même deck, même scénario (un set modulaire ou une
    * difficulté tirés au hasard restent ceux qui ont été tirés), paquets mélangés à nouveau. Les cartes que le
-   * héros met de côté hors du deck sont lues d'abord si elles manquent (ensureHeroSetAsideCards).
+   * héros met de côté hors du deck sont lues d'abord si elles manquent (ensureHeroSetAsideCards). En campagne, une
+   * partie finie (notée dans sa campagne) recommence sans les améliorations Tech qu'elle a utilisées : elles ont
+   * quitté le registre (game/campaignLog.js) ; une partie pas encore finie recommence avec toutes ses cartes.
    */
   async function restartGame() {
     if (!isPlayable()) return
     await ensureHeroSetAsideCards(game.value.setup.hero)
     const setup = game.value.setup
+    const log = setup.campaignId && setup.campaignCards?.upgrades ? useCampaignsStore().logOfGame(setup.uid)?.log : null
+    const campaignCards = log
+      ? { ...setup.campaignCards, upgrades: setup.campaignCards.upgrades.filter(definitionId => log.upgrades.includes(definitionId)) }
+      : setup.campaignCards
     newGame({
       hero: setup.hero, deckList: setup.deckList, scenario: setup.scenario, modulars: setup.modulars, expert: setup.expert,
       deckLabel: setup.deckLabel, randomChoices: setup.randomChoices, importedDefinitions: setup.importedDefinitions,
-      deckKey: setup.deckKey, campaignId: setup.campaignId // une nouvelle partie de la même campagne
+      // une nouvelle partie de la même campagne, avec les cartes de son registre
+      deckKey: setup.deckKey, campaignId: setup.campaignId, campaignCards
     })
     prependLog('Partie recommencée avec la même mise en place.')
   }
@@ -289,7 +304,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   return {
-    game, isReady, cardsIn, pileOf, cardById, hasInvocationDeck, heroPiles, scenarioDeck, turn, phase, matchup, subtitle, canMulligan, identitySetupChoice, threatSchemeId,
+    game, isReady, isCampaign, cardsIn, pileOf, cardById, hasInvocationDeck, heroPiles, scenarioDeck, hasCaptiveAllies, turn, phase, matchup, subtitle, canMulligan, identitySetupChoice, threatSchemeId,
     newGame, startExampleGame, restartGame, ensureHeroSetAsideCards,
     preconDeck: heroId => PRECON_DECKS[heroId],
     /** La carte fait partie des boîtes de la table (ou a déjà été lue sur MarvelCDB). */
@@ -566,7 +581,7 @@ export const useGameStore = defineStore('game', () => {
     isReplaying,
     /** « Enregistrer » des fenêtres de fin : la partie, de sa mise en place à maintenant, en JSON ('victory' ou 'defeat'). */
     downloadReplay: replayer.downloadReplay,
-    /** « Charger une partie » (onglet Journal) : le texte du fichier ; une erreur au message à montrer s'il ne se revoit pas. */
+    /** « Importer une partie » (accueil) : le texte du fichier ; une erreur au message à montrer s'il ne se revoit pas. */
     startReplay: replayer.startReplay,
     /** « Quitter la lecture » : la partie en cours revient. */
     stopReplay: () => replayer.stopReplay(),

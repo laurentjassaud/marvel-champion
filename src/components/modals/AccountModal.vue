@@ -2,7 +2,8 @@
 // La fenêtre « Mon compte » de l'espace connecté (stores/account.js, server/README.md partie 9). Déconnecté : se
 // connecter, créer un compte, mot de passe oublié (AccountAuth). Connecté : deux onglets, Statistiques
 // (AccountStats) et Compte (AccountSettings) ; ui.modal.view choisit l'onglet. Ouverte par « Mon compte » dans la
-// barre de l'accueil. Les campagnes n'en font pas partie : elles se jouent sans compte (CampaignsModal). Elle se
+// barre de l'accueil, et par « Statistiques » du menu de l'accueil (view 'stats') : sans connexion, la connexion le
+// dit (STATS_INTRO), puis les statistiques s'affichent une fois connecté. Les campagnes n'en font pas partie : elles se jouent sans compte (CampaignsModal). Elle se
 // passe de la carte agrandie et se centre sur tout l'écran.
 import { ref, computed } from 'vue'
 import BaseModal from './BaseModal.vue'
@@ -21,6 +22,8 @@ const TABS = [
 ]
 const tab = ref(TABS.some(candidate => candidate.id === ui.modal?.view) ? ui.modal.view : 'stats')
 const title = computed(() => (accountStore.account ? 'Mon compte' : 'Espace joueur'))
+/** La connexion demandée par « Statistiques » (menu de l'accueil). */
+const STATS_INTRO = 'Vos statistiques se tiennent sur votre compte : connectez-vous, ou créez un compte, et chaque partie finie y sera comptée.'
 
 /** Les onglets au clavier (rôle tablist) : les flèches passent à l'onglet voisin. */
 function onTabKey(event) {
@@ -35,7 +38,7 @@ function onTabKey(event) {
 
 <template>
   <BaseModal :title="title" without-zoom>
-    <AccountAuth v-if="!accountStore.account" />
+    <AccountAuth v-if="!accountStore.account" :login-intro="ui.modal?.view === 'stats' ? STATS_INTRO : null" />
     <template v-else>
       <p class="who">Connecté : <strong>{{ accountStore.account.name }}</strong> <span class="note">· {{ accountStore.account.email }}</span></p>
       <div class="account-tabs" role="tablist" aria-label="Mon compte" @keydown="onTabKey">

@@ -8,7 +8,7 @@ import {
   definitionOf, cardName, cardLabel, cardsInZone, cardById, isEncounterCard, isCharacter, isAlterEgo, plural,
   logMessage, uniqueId, moveToTop, moveToBottom, DECK_ZONES, DISCARD_ZONES, deckZoneOf, discardZoneOf, zoneLabel,
   scenarioRulesOf, startingThreatOf, revealHint, HERO_PILE_ZONES, heroPileOfZone, heroPileOfCard, companionCards, identityCard,
-  attachmentsOf
+  attachmentsOf, CAPTIVES_ZONE
 } from './state.js'
 import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot, nextHeroSpot, keepCardOnTable, placeAttachments } from './layout.js'
 import { unlinkAttachment } from './attachments.js'
@@ -35,7 +35,7 @@ const MULLIGAN_ENDING_ZONES = ['hand', 'playerDeck']
  * Un pion qui quitte la table disparaît. Ce que fait la carte en arrivant :
  *   - en quittant la table, elle est remise à zéro (jetons, dégâts, menace, cartes d'état, inclinaison,
  *     face A ; l'identité revient en alter ego) ;
- *   - dans une pioche elle est face cachée (le deck Invocation, lui, est face visible) ; dans la main ou
+ *   - dans une pioche ou le deck Alliés captifs elle est face cachée (le deck Invocation, lui, est face visible) ; dans la main ou
  *     une défausse, face visible ; ailleurs elle garde sa face, sauf si elle arrive d'une autre zone ;
  *   - en entrant en jeu face visible : ses jetons d'entrée et sa carte Tenace (enterPlay), la menace de départ
  *     d'une manigance annexe (glissée depuis « De côté », où attend celle du set Némésis), et un
@@ -48,6 +48,7 @@ const MULLIGAN_ENDING_ZONES = ['hand', 'playerDeck']
  *     paquet Rencontre vidés, eux, ne se reconstituent qu'à la main (shuffleDiscardIntoDeck) ;
  *   - une carte de la main ou du paquet du joueur qui arrive sur la table ou dans une défausse met fin au
  *     mulligan (mulliganTaken) ;
+ *   - une amélioration du registre de campagne qui arrive dans une défausse est notée (noteDiscardedUpgrade) ;
  *   - une carte attachée qui bouge se détache (sa cible perd ce qu'elle lui donnait, attachments.js), sauf avec
  *     l'option keepAttached ; une carte qui porte des cartes attachées les emmène sur la table (placeAttachments),
  *     et elles sont défaussées quand elle quitte le jeu.
@@ -74,12 +75,13 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
   // met fin. Chercher dans le paquet Rencontre, révéler une carte, prendre une carte mise de côté ou déplacer
   // une carte de la table le laissent ouvert, comme la mise en place, qui pose ses propres cartes (newGame)
   if (MULLIGAN_ENDING_ZONES.includes(fromZone) && (zone === 'table' || DISCARD_ZONES.includes(zone))) game.mulliganTaken = true
+  if (DISCARD_ZONES.includes(zone)) noteDiscardedUpgrade(game, card)
   // en jeu : face visible sur la table, pas un boost (on ne fait que le regarder)
   const wasInPlay = fromZone === 'table' && card.faceUp && !card.isBoost
   card.zone = zone
 
   if (zone !== 'table') resetCard(card)
-  if (DECK_ZONES.includes(zone)) {
+  if (DECK_ZONES.includes(zone) || zone === CAPTIVES_ZONE) {
     card.faceUp = zone === 'invocationDeck'
     if (options.bottom) moveToBottom(game, card)
     else moveToTop(game, card)
@@ -121,7 +123,7 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
     // une pioche, ou une pile de l'identité qui reçoit ses cartes dessous (le deck Sens de Daredevil) : sur ou sous elle
     const underHeroPile = HERO_PILE_ZONES.includes(zone) && (options.bottom || heroPileOfZone(game, zone)?.returnsUnder)
     let destination = `→ ${zoneLabel(game, zone)}`
-    if (DECK_ZONES.includes(zone)) destination = `${options.bottom ? 'sous le' : 'sur le'} ${zoneLabel(game, zone)}`
+    if (DECK_ZONES.includes(zone) || zone === CAPTIVES_ZONE) destination = `${options.bottom ? 'sous le' : 'sur le'} ${zoneLabel(game, zone)}`
     else if (underHeroPile) destination = `→ sous le ${zoneLabel(game, zone)}`
     const hitPointsText = hitPointsChange ? ` ${hitPointsChange.text}.` : ''
     const detachedText = detached?.host ? ` (${detached.text})` : ''
@@ -169,6 +171,17 @@ function movePawn(game, pawn, targetZone, options, quiet) {
  * Remise à zéro d'une carte qui quitte la table : ni jetons, ni dégâts, ni menace, ni carte d'état, plus
  * inclinée, face A (l'identité revient en alter ego), plus sous une manigance ni attachée, plus reçue ni boost.
  */
+/**
+ * Une amélioration du registre de campagne (setup.campaignCards.upgrades) qui arrive dans une défausse : notée dans
+ * game.discardedUpgrades, pour toute la partie, même si elle en ressort (remélangée dans le paquet, reprise en main).
+ * Une amélioration Tech s'utilise ainsi : elle quitte le registre (game/campaignLog.js scenarioRecord, usedUpgrades).
+ */
+function noteDiscardedUpgrade(game, card) {
+  const upgrades = game.setup?.campaignCards?.upgrades
+  if (!upgrades?.includes(card.definitionId) || game.discardedUpgrades?.includes(card.definitionId)) return
+  game.discardedUpgrades = [...(game.discardedUpgrades ?? []), card.definitionId]
+}
+
 function resetCard(card) {
   Object.assign(card, { exhausted: false, damage: 0, threat: 0, tokens: 0, side: card.isIdentity ? 1 : 0 })
   delete card.underSchemeId

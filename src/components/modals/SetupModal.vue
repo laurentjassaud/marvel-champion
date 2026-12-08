@@ -14,10 +14,13 @@
 // Seuls les scénarios et sets modulaires des boîtes proposées (AVAILABLE_PACKS, data.js) y figurent ; les héros,
 // tous (sauf ceux que la table refuse pour l'instant), avec leur précon : hors ligne pour ceux de la table, lu sur
 // MarvelCDB pour les autres (HeroDecks, game/precons.js).
-// Ouverte pour commencer une campagne (ui.modal.campaign, fenêtre « Campagnes ») : le méchant est son premier
-// scénario, imposé, ses sets conseillés déjà choisis, la difficulté standard ou expert ; « Commencer la campagne »
-// la crée dans le navigateur (stores/campaigns.js), avec le héros et le deck choisis (un héros au hasard est tiré
-// avant), puis la partie en fait partie (setup.campaignId). Pas besoin de compte.
+// Ouverte pour commencer une campagne (ui.modal.campaign, « Lancer une nouvelle campagne » de la fenêtre
+// « Campagnes » ; maquette « Préparation de la campagne ») : deux étapes seulement, le héros (icône du poing) et le
+// super méchant, c'est-à-dire la campagne (son dernier méchant en portrait : Crâne Rouge), sur deux onglets qui
+// partent du bord gauche de la fenêtre ; la difficulté standard ou expert. La partie se joue sur le premier
+// scénario de la campagne, avec ses sets conseillés. « Lancer la campagne » la crée dans le navigateur
+// (stores/campaigns.js), avec le héros et le deck choisis (un héros au hasard est tiré avant), puis la partie en
+// fait partie (setup.campaignId). Pas besoin de compte.
 import { reactive, ref, computed, watch, nextTick, onMounted } from 'vue'
 import BaseModal from './BaseModal.vue'
 import SetupHex from './setup/SetupHex.vue'
@@ -31,8 +34,10 @@ import deckRuleUrl from '../../assets/setup/deck-tabs-rule.svg'
 import heroIconUrl from '../../assets/setup/icon-hero.svg'
 import villainIconUrl from '../../assets/setup/icon-villain.svg'
 import modularIconUrl from '../../assets/setup/icon-modular.svg'
+import heroFistIconUrl from '../../assets/setup/icon-hero-fist.svg'
+import superVillainIconUrl from '../../assets/setup/icon-super-villain.svg'
 import {
-  HEROES, SCENARIOS, MODULAR_SETS, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, CAMPAIGNS, heroName
+  HEROES, SCENARIOS, MODULAR_SETS, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, AVAILABLE_CAMPAIGNS, heroName
 } from '../../game/data.js'
 import { scenarioRules } from '../../game/rules.js'
 import { drawRandomHeroAndScenario } from '../../game/engine.js'
@@ -45,10 +50,11 @@ const gameStore = useGameStore()
 const ui = useUiStore()
 const decksStore = useDecksStore()
 const campaignsStore = useCampaignsStore()
-/** La campagne à commencer (data.js CAMPAIGNS), si la fenêtre est ouverte pour elle (ui.modal.campaign), sinon null. */
-const campaign = CAMPAIGNS.find(candidate => candidate.id === ui.modal?.campaign) ?? null
-/** Son premier scénario, imposé. */
-const campaignScenario = campaign ? campaign.scenarios[0] : null
+/**
+ * La fenêtre est ouverte pour commencer une campagne (ui.modal.campaign : 'new', ou l'identifiant d'une campagne
+ * déjà choisie, data.js AVAILABLE_CAMPAIGNS).
+ */
+const campaignMode = !!ui.modal?.campaign
 /** Les deux bandes des decks (maquette) : leur fond sombre et leur filet, en variables CSS. */
 const bandStyle = { '--band': `url("${deckBandUrl}")`, '--rule': `url("${deckRuleUrl}")` }
 
@@ -61,17 +67,22 @@ const STEPS = [
   { id: 'villain', name: 'Méchant', icon: { mask: `url("${villainIconUrl}")`, width: 25.982, height: 28 } },
   { id: 'modular', name: 'Set modulaire', icon: { mask: `url("${modularIconUrl}")`, width: 30.441, height: 33.609 } }
 ]
+/** Les deux étapes d'une campagne (maquette « Préparation de la campagne » : 27 × 24,2 et 32 × 32,7 px). */
+const CAMPAIGN_STEPS = [
+  { id: 'hero', name: 'Héros', icon: { mask: `url("${heroFistIconUrl}")`, width: 26.9999, height: 24.207 } },
+  { id: 'campaign', name: 'Super méchant', icon: { mask: `url("${superVillainIconUrl}")`, width: 31.9547, height: 32.7126 } }
+]
+const steps = campaignMode ? CAMPAIGN_STEPS : STEPS
 const DIFFICULTIES = [
   { id: 'standard', label: 'Standard', title: 'Mode standard : étapes I et II du méchant, set Standard' },
   { id: 'expert', label: 'Expert', title: 'Étapes II et III du méchant, set Expert' },
   { id: 'random', label: 'Hasard', title: 'Standard ou expert, tiré à la mise en place' }
 ]
 /** Les difficultés proposées : une campagne garde la sienne d'un scénario à l'autre, choisie ici (pas de hasard). */
-const difficulties = campaign ? DIFFICULTIES.filter(option => option.id !== 'random') : DIFFICULTIES
-/** Les méchants proposés : en campagne, son premier scénario seulement. */
-const scenarioChoices = campaign ? AVAILABLE_SCENARIOS.filter(scenario => scenario.id === campaignScenario) : AVAILABLE_SCENARIOS
+const difficulties = campaignMode ? DIFFICULTIES.filter(option => option.id !== 'random') : DIFFICULTIES
+const scenarioChoices = AVAILABLE_SCENARIOS
 
-/** Étape affichée (0 héros, 1 méchant, 2 set modulaire). */
+/** Étape affichée (0 héros, 1 méchant ou campagne, 2 set modulaire). */
 const step = ref(0)
 /**
  * Le sous-onglet du héros : 0 Préconstruits, 1 Mes decks, 2 Charger un deck. Gardé dans le navigateur
@@ -96,14 +107,30 @@ const form = reactive({
   /** null : à choisir ; 'random' ; ou les sets modulaires choisis (autant que le scénario en prend). */
   modulars: null,
   /** 'standard', 'expert' ou 'random' (pas en campagne). */
-  difficulty: previousSetup.randomChoices?.includes('expert') && !campaign ? 'random' : previousSetup.expert ? 'expert' : 'standard'
+  difficulty: previousSetup.randomChoices?.includes('expert') && !campaignMode ? 'random' : previousSetup.expert ? 'expert' : 'standard',
+  /** En campagne : la campagne choisie (son identifiant), ou null. */
+  campaign: null
 })
-// une campagne : son premier scénario et ses sets conseillés sont déjà choisis
-if (campaign) {
-  form.scenario = campaignScenario
-  form.modulars = [...(SCENARIOS.find(scenario => scenario.id === campaignScenario)?.advisedModulars ?? [])]
-  if (!form.modulars.length) form.modulars = null
+/** La campagne choisie (data.js AVAILABLE_CAMPAIGNS), ou null. */
+const chosenCampaign = computed(() => AVAILABLE_CAMPAIGNS.find(candidate => candidate.id === form.campaign) ?? null)
+/** Le portrait d'une campagne : son dernier méchant (Crâne Rouge). */
+const campaignPortrait = campaign => portraitOf('villain', campaign.scenarios.at(-1))
+/** Le détail d'une campagne, au pied quand on la survole : « 5 scénarios, de Crossbones à Crâne Rouge ». */
+const campaignDetail = campaign => {
+  const villain = scenarioId => SCENARIOS.find(scenario => scenario.id === scenarioId)?.villainName ?? scenarioId
+  return `${campaign.scenarios.length} scénarios, de ${villain(campaign.scenarios[0])} à ${villain(campaign.scenarios.at(-1))}`
 }
+/** Une campagne : la partie se joue sur son premier scénario, avec ses sets conseillés. */
+function chooseCampaign(campaignId) {
+  const campaign = AVAILABLE_CAMPAIGNS.find(candidate => candidate.id === campaignId)
+  if (!campaign) return
+  form.campaign = campaign.id
+  form.scenario = campaign.scenarios[0]
+  const advised = SCENARIOS.find(scenario => scenario.id === form.scenario)?.advisedModulars ?? []
+  form.modulars = advised.length ? [...advised] : null
+}
+// ouverte pour une campagne déjà choisie : elle l'est
+if (campaignMode) chooseCampaign(ui.modal.campaign)
 
 /* ---------- héros, scénario et sets modulaires ---------- */
 
@@ -133,12 +160,12 @@ const modularDetail = modular => [advisedModularsOf(form.scenario).includes(modu
 
 /* ---------- les étapes ---------- */
 
-/** Chaque étape est-elle faite (son hexagone rempli) ? */
-const doneSteps = computed(() => [
+/** Chaque étape est-elle faite (son hexagone rempli) ? En campagne : le héros, la campagne. */
+const doneSteps = computed(() => (campaignMode ? [!!form.hero, !!form.campaign] : [
   !!form.hero,
   !!form.scenario,
   isCrew.value || form.modulars === 'random' || (pickedModulars.value.length > 0 && pickedModulars.value.length === modularsNeeded.value)
-])
+]))
 const isReady = computed(() => doneSteps.value.every(Boolean))
 
 function goTo(index) {
@@ -148,7 +175,7 @@ function goTo(index) {
 }
 /** Après un choix : l'étape suivante encore vide (en repartant du début s'il le faut), sinon on reste. */
 function goToNextOpenStep() {
-  const open = [1, 2].map(offset => (step.value + offset) % STEPS.length).find(index => !doneSteps.value[index])
+  const open = steps.slice(1).map((_, offset) => (step.value + offset + 1) % steps.length).find(index => !doneSteps.value[index])
   if (open !== undefined) goTo(open)
 }
 
@@ -167,6 +194,10 @@ function pickScenario(scenarioId) {
   // un autre méchant qui ne prend pas le même nombre de sets : les sets choisis ne conviennent plus
   if (pickedModulars.value.length && modularsNeededBy(scenarioId) !== modularsNeeded.value) form.modulars = null
   form.scenario = scenarioId
+  goToNextOpenStep()
+}
+function pickCampaign(campaignId) {
+  chooseCampaign(campaignId)
   goToNextOpenStep()
 }
 // un seul set : le choix le remplace ; plusieurs : un choix coche ou décoche un set, le plus ancien cède sa place au-delà du nombre
@@ -190,8 +221,11 @@ const hexes = computed(() => {
   const modularProgress = picksSeveralModulars.value && pickedModulars.value.length
     ? `${pickedModulars.value.length}/${modularsNeeded.value}`
     : ''
-  return [
-    { value: heroValue, random: heroRandom, ...(form.hero && !heroRandom ? portraitOf('hero', form.hero) : {}) },
+  const hero = { value: heroValue, random: heroRandom, ...(form.hero && !heroRandom ? portraitOf('hero', form.hero) : {}) }
+  // en campagne : le héros, puis la campagne (le portrait de son dernier méchant)
+  const campaign = chosenCampaign.value
+  const list = campaignMode ? [hero, { value: campaign?.name ?? '', ...(campaign ? campaignPortrait(campaign) : {}) }] : [
+    hero,
     { value: villainValue, random: villainRandom, ...(chosenScenario.value ? portraitOf('villain', form.scenario) : {}) },
     {
       value: doneSteps.value[2] ? modularValue : '',
@@ -199,7 +233,8 @@ const hexes = computed(() => {
       progress: modularProgress,
       ...(pickedModulars.value.length && !isCrew.value ? portraitOf('modular', pickedModulars.value[0]) : {})
     }
-  ].map((hex, index) => ({ ...hex, ...STEPS[index], done: doneSteps.value[index] }))
+  ]
+  return list.map((hex, index) => ({ ...hex, ...steps[index], done: doneSteps.value[index] }))
 })
 
 /**
@@ -212,7 +247,7 @@ const matchup = computed(() => {
   if (hero.value) parts.push({ text: hero.random ? 'héros au hasard' : hero.value })
   if (hero.value && form.deck) parts.push({ text: `(${form.deck.label})`, link: true })
   if (villain.value) parts.push({ text: 'vs', link: true }, { text: villain.random ? 'méchant au hasard' : villain.value })
-  if (modular.value && !isCrew.value) parts.push({ text: '+', link: true }, { text: form.modulars === 'random' ? 'set au hasard' : modular.value })
+  if (modular?.value && !isCrew.value) parts.push({ text: '+', link: true }, { text: form.modulars === 'random' ? 'set au hasard' : modular.value })
   if (parts[0]?.link) parts.shift() // « vs Rhino » sans héros : le méchant seul
   return parts
 })
@@ -225,9 +260,9 @@ const matchup = computed(() => {
  */
 const stageElement = ref(null)
 const columns = useGridColumns(stageElement)
-/** Nombre de cases de l'étape affichée (méchant, set modulaire) : ses choix et sa case « Au hasard ». */
+/** Nombre de cases de l'étape affichée (méchant, set modulaire) : ses choix et sa case « Au hasard » ; les campagnes, sans hasard. */
 const cellCount = computed(() => {
-  if (step.value === 1) return scenarioChoices.length + (campaign ? 0 : 1)
+  if (step.value === 1) return campaignMode ? AVAILABLE_CAMPAIGNS.length : scenarioChoices.length + 1
   return isCrew.value ? 0 : AVAILABLE_MODULAR_SETS.length + 1
 })
 const fillerCount = computed(() => Math.max(2 * columns.value, Math.ceil(cellCount.value / columns.value) * columns.value) - cellCount.value)
@@ -249,10 +284,10 @@ watch([step, deckTab], () => { pointedChoice.value = null })
 /** Les onglets au clavier (rôle tablist) : les flèches passent à l'étape voisine, Début et Fin aux extrémités. */
 let focusTabAfterStep = false
 function onTabKey(event) {
-  const target = { ArrowRight: step.value + 1, ArrowLeft: step.value - 1, Home: 0, End: STEPS.length - 1 }[event.key]
+  const target = { ArrowRight: step.value + 1, ArrowLeft: step.value - 1, Home: 0, End: steps.length - 1 }[event.key]
   if (target === undefined) return
   event.preventDefault()
-  const next = (target + STEPS.length) % STEPS.length
+  const next = (target + steps.length) % steps.length
   if (next === step.value) return
   focusTabAfterStep = true
   goTo(next)
@@ -285,12 +320,12 @@ async function startGame() {
     // les cartes lues sur MarvelCDB d'un deck chargé : la partie les garde (engine/setup.js)
     ...(deck?.importedDefinitions?.length ? { importedDefinitions: deck.importedDefinitions } : {})
   }
-  if (campaign) {
+  if (campaignMode) {
     // la campagne garde son héros et son deck : un héros au hasard est tiré maintenant, puis elle est créée
     options = drawRandomHeroAndScenario(options)
     options.deckKey ??= `precon:${options.hero}`
     options.campaignId = campaignsStore.start({
-      campaign: campaign.id, hero: options.hero, deckKey: options.deckKey, deckLabel: options.deckLabel, expert: options.expert
+      campaign: chosenCampaign.value.id, hero: options.hero, deckKey: options.deckKey, deckLabel: options.deckLabel, expert: options.expert
     }).id
   }
   ui.launchGame(() => gameStore.newGame(options))
@@ -318,7 +353,7 @@ watch(step, async () => {
 </script>
 
 <template>
-  <BaseModal :title="campaign ? `Nouvelle campagne · ${campaign.name}` : 'Préparation de la partie'" wide>
+  <BaseModal :title="campaignMode ? 'Préparation de la campagne' : 'Préparation de la partie'" wide>
     <!-- l'en-tête : les trois étapes au milieu, la difficulté à droite -->
     <template #header>
       <div class="setup-head">
@@ -338,9 +373,10 @@ watch(step, async () => {
     </template>
 
     <div class="setup">
-      <!-- les onglets des étapes ; sous celui de l'étape en cours, un trait et une flèche -->
-      <div class="tabs" role="tablist" aria-label="Étapes" @keydown="onTabKey">
-        <button v-for="(item, index) in STEPS" :id="`setup-tab-${index}`" :key="item.id" type="button" role="tab" class="tab"
+      <!-- les onglets des étapes ; sous celui de l'étape en cours, un trait et une flèche. En campagne, ils
+           partent du bord gauche de la fenêtre (maquette « Préparation de la campagne ») -->
+      <div class="tabs" :class="{ edge: campaignMode }" role="tablist" aria-label="Étapes" @keydown="onTabKey">
+        <button v-for="(item, index) in steps" :id="`setup-tab-${index}`" :key="item.id" type="button" role="tab" class="tab"
           :class="{ active: step === index }" :aria-selected="step === index" aria-controls="setup-panel"
           :tabindex="step === index ? 0 : -1" @click="goTo(index)">
           <span class="tab-icon" :style="{ '--mask': item.icon.mask, '--w': item.icon.width, '--h': item.icon.height }" aria-hidden="true" />
@@ -362,12 +398,20 @@ watch(step, async () => {
             <HeroDecks v-if="step === 0" v-model:tab="deckTab" :hero="form.hero" :deck="form.deck" :pointing="pointing"
               @pick="pickHero" @forget="forgetHero" />
 
+            <!-- en campagne : les campagnes, chacune avec le portrait de son dernier méchant -->
+            <div v-else-if="step === 1 && campaignMode" class="choices">
+              <PortraitChoice v-for="(item, index) in AVAILABLE_CAMPAIGNS" :key="item.id" :style="{ '--i': index }"
+                :label="item.name" :detail="campaignDetail(item)" v-bind="campaignPortrait(item)" :selected="form.campaign === item.id"
+                v-on="pointing(item.name, campaignDetail(item))" @pick="pickCampaign(item.id)" />
+              <PortraitChoice v-for="n in fillerCount" :key="`filler-${n}`" filler />
+            </div>
+
             <div v-else-if="step === 1" class="choices">
               <PortraitChoice v-for="(scenario, index) in scenarioChoices" :key="scenario.id" :style="{ '--i': index }"
                 :label="scenario.villainName" :detail="scenario.title ?? scenario.level" v-bind="portraitOf('villain', scenario.id)"
                 :fan-made="!!scenario.fanMade" :selected="form.scenario === scenario.id" v-on="pointing(scenario.villainName, scenarioDetail(scenario))"
                 @pick="pickScenario(scenario.id)" />
-              <PortraitChoice v-if="!campaign" :style="{ '--i': scenarioChoices.length }" label="Au hasard" :detail="DRAWN_AT_LAUNCH" special
+              <PortraitChoice :style="{ '--i': scenarioChoices.length }" label="Au hasard" :detail="DRAWN_AT_LAUNCH" special
                 :selected="form.scenario === 'random'" v-on="pointing('Méchant au hasard', DRAWN_AT_LAUNCH)" @pick="pickScenario('random')" />
               <PortraitChoice v-for="n in fillerCount" :key="`filler-${n}`" filler />
             </div>
@@ -412,7 +456,7 @@ watch(step, async () => {
       </div>
       <button type="button" class="modal-btn" @click="ui.closeModal()">Annuler</button>
       <button type="button" class="modal-btn primary" :disabled="!isReady" @click="startGame">
-        {{ campaign ? 'Commencer la campagne' : 'Lancer la partie' }}
+        {{ campaignMode ? 'Lancer la campagne' : 'Lancer la partie' }}
       </button>
     </template>
   </BaseModal>
@@ -459,6 +503,12 @@ watch(step, async () => {
    qui monte du filet, souligné de 3 px, une flèche dessous ; les autres en violet */
 .tabs { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tabs::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: #353970; }
+/* en campagne (maquette « Préparation de la campagne ») : les deux onglets, de 400 px, partent du bord gauche de
+   la fenêtre, et leur filet va de bord à bord (100cqw, comme la bande des decks) */
+.tabs.edge {
+  justify-self: start; width: 100cqw; margin-inline: calc((100% - 100cqw) / 2);
+  grid-template-columns: repeat(2, minmax(0, calc(400 * var(--su))));
+}
 .tab {
   position: relative; display: flex; align-items: center; justify-content: center; gap: calc(12 * var(--su));
   height: calc(64 * var(--su)); min-width: 0; padding: 0 8px; border: 0; background: none;

@@ -12,10 +12,12 @@ let hasPlayedSky = false
 // s'affiche au lancement par-dessus la table, déjà prête et mesurée (une nouvelle partie s'y pose donc
 // normalement), et revient par le titre de la barre, ou sous la fenêtre « Nouvelle partie » ouverte depuis la
 // partie (ui.openNewGame : fermée sans lancer, elle ramène à la table). « Scénarios » ouvre la fenêtre « Nouvelle partie »,
-// « Reprendre une partie » découvre la table, « Guide de référence 1.8 » ouvre le guide des règles et
+// « Campagnes » la fenêtre des campagnes (CampaignsModal, gardées dans le navigateur, sans compte),
+// « Statistiques » celles du compte (AccountModal ; sans connexion, le lien est estompé et ouvre la connexion),
+// « Reprendre une partie » découvre la table, « Importer une partie » y rejoue une partie enregistrée (le fichier
+// d'« Enregistrer », dans les fenêtres de fin), « Guide de référence 1.8 » ouvre le guide des règles et
 // « Apprendre le jeu » une vidéo d'explication des règles, chacun dans une nouvelle fenêtre ; les autres liens
-// ne sont pas encore prêts (SoonHint), « Campagnes » compris pour l'instant (sa fenêtre, CampaignsModal, est prête :
-// pour la rouvrir, son lien appelle ui.openModal('campaigns')). Tout en bas, discrets, « Mentions légales » et « Remerciements » (qui
+// ne sont pas encore prêts (SoonHint). Tout en bas, discrets, « Mentions légales » et « Remerciements » (qui
 // ouvrent chacun la fenêtre du même nom) et la version de l'appli.
 //
 // L'entrée, au lancement : le logo (« TABLE » frappe, « MARVEL CHAMPIONS » se dévoile, un reflet passe sur
@@ -43,8 +45,11 @@ import logoTableHaloUrl from '../assets/intro/logo-table-halo.svg'
 /** Le masque du reflet : le dessin des lettres de « TABLE » (entre guillemets : une image intégrée, data:, en contient). */
 const LETTERS_MASK = `url("${logoTableUrl}")`
 import { useUiStore } from '../stores/ui.js'
+import { useAccountStore } from '../stores/account.js'
+import { useGameStore } from '../stores/game.js'
 
 const ui = useUiStore()
+const gameStore = useGameStore()
 
 /**
  * Les héros, du plus au fond au plus en avant (calques de la maquette) ; leur place, leur taille et leur
@@ -58,13 +63,44 @@ const HEROES = [
   { id: 'wolverine', width: 447, height: 445, mirrored: true },
   { id: 'hulk', width: 735, height: 1117 }
 ]
-const SOON_LINKS = ['Campagnes', 'Marathon', 'Challenge', 'Fanmades']
+const SOON_LINKS = ['Marathon', 'Challenge']
+const accountStore = useAccountStore()
+/**
+ * « Statistiques » : la fenêtre « Mon compte » sur son onglet Statistiques ; sans connexion, elle s'ouvre sur la
+ * connexion (ou la création d'un compte), puis montre les statistiques une fois connecté (AccountModal).
+ */
+const openStats = () => ui.openModal('account', { view: 'stats' })
 /** Le guide de référence des règles (version 1.8, site externe), ouvert dans une nouvelle fenêtre. */
 const REFERENCE_GUIDE_URL = 'https://deejimy.github.io/mc-reference/'
 /** La vidéo qui explique les règles (YouTube, à partir de 25 min 34 s), ouverte dans une nouvelle fenêtre. */
 const LEARN_VIDEO_URL = 'https://www.youtube.com/watch?v=lTCTixyOQd0&t=1534s'
 /** Les mentions légales sont celles de gameboxheroes.fr : pas dans l'artefact Claude, hébergé ailleurs et sans inscription. */
 const hasLegalNotice = import.meta.env.MODE !== 'artifact'
+/* ---------- « Importer une partie » ---------- */
+/** Un fichier plus gros n'est pas une partie enregistrée (une longue partie fait moins d'un mégaoctet). */
+const MAX_REPLAY_SIZE = 30 * 1024 * 1024
+const replayInput = ref(null)
+/** Pourquoi le dernier fichier choisi n'a pas pu être revu, ou ''. */
+const importError = ref('')
+/**
+ * Lit le fichier choisi et le rejoue sur la table (stores/gameReplay.js) : l'accueil se ferme sur l'onglet Journal,
+ * où se pilote la lecture (barre, vitesse, « Quitter la lecture », qui rend la partie en cours).
+ */
+async function importReplay(event) {
+  const [file] = event.target.files ?? []
+  event.target.value = '' // le même fichier, choisi de nouveau, se relit
+  if (!file) return
+  importError.value = ''
+  try {
+    if (file.size > MAX_REPLAY_SIZE) throw new Error('Ce fichier est trop gros pour être une partie enregistrée.')
+    gameStore.startReplay(await file.text())
+  } catch (error) {
+    importError.value = error.message || 'Ce fichier ne peut pas être lu.'
+    return
+  }
+  ui.sideTab = 'log'
+  ui.closeIntro()
+}
 /** La version de l'appli (celle de package.json), sans un « .0 » final : 0.1.0 s'affiche « 0.1 ». */
 const APP_VERSION = packageVersion.replace(/\.0$/, '')
 
@@ -174,15 +210,32 @@ watch(() => ui.modal, modal => {
       <nav v-if="!isPhone" class="main-menu" aria-label="Menu principal">
         <ul class="links">
           <li><button type="button" class="link" @click="ui.openModal('setup')">Scénarios</button></li>
+          <li><button type="button" class="link" @click="ui.openModal('campaigns')">Campagnes</button></li>
           <li v-for="label in SOON_LINKS" :key="label">
             <SoonHint v-slot="{ attrs }">
               <button type="button" class="link" v-bind="attrs">{{ label }}</button>
+            </SoonHint>
+          </li>
+          <!-- les statistiques du compte : actif une fois connecté ; sinon estompé, il propose de se connecter ou de
+               créer un compte (son étiquette, et la fenêtre de connexion qu'il ouvre) ; sans espace connecté (version
+               artefact), bientôt disponible -->
+          <li>
+            <button v-if="accountStore.account" type="button" class="link" @click="openStats">Statistiques</button>
+            <SoonHint v-else-if="accountStore.available" v-slot="{ attrs }" label="Connectez-vous ou créez un compte" operable>
+              <button type="button" class="link locked" v-bind="attrs" @click="openStats">Statistiques</button>
+            </SoonHint>
+            <SoonHint v-else v-slot="{ attrs }">
+              <button type="button" class="link" v-bind="attrs">Statistiques</button>
             </SoonHint>
           </li>
         </ul>
         <hr class="rule">
         <div class="after-rule">
           <button type="button" class="link resume" @click="ui.closeIntro()">Reprendre une partie</button>
+          <button type="button" class="link resume import" title="Revoir une partie enregistrée (fichier JSON, « Enregistrer » à la fin d'une partie)"
+            @click="replayInput.click()">Importer une partie</button>
+          <input ref="replayInput" type="file" accept=".json,application/json" hidden @change="importReplay">
+          <p v-if="importError" class="import-error" role="alert">{{ importError }}</p>
           <a class="link guide" :href="REFERENCE_GUIDE_URL" target="_blank" rel="noopener noreferrer"
             aria-label="Guide de référence 1.8 (s'ouvre dans une nouvelle fenêtre)">
             Guide de référence 1.8
@@ -282,11 +335,12 @@ watch(() => ui.modal, modal => {
   background: linear-gradient(105deg, rgb(255 255 255 / 0) 15%, rgb(255 255 255 / .8) 50%, rgb(255 255 255 / 0) 85%);
   transform: translateX(-100%);
 }
-/* le menu, au milieu de l'écran : les cinq liens à 72 px d'écart, un filet, puis « Reprendre une partie » et,
-   juste dessous, plus petits, les liens du guide de référence et de la vidéo « Apprendre le jeu ». Il descend
-   d'une demi-ligne (36 px) depuis le cinquième lien (« Challenge ») : le premier reste à sa place, sous le logo */
+/* le menu, au milieu de l'écran : les cinq liens à 72 px d'écart, un filet, puis « Reprendre une partie »,
+   « Importer une partie » et, juste dessous, plus petits, les liens du guide de référence et de la vidéo « Apprendre le jeu ». Il descend
+   d'une demi-ligne (36 px) depuis le cinquième lien (« Challenge »), puis de la moitié d'« Importer une partie » (24 px) :
+   le premier reste à sa place, sous le logo */
 .main-menu {
-  position: absolute; z-index: 3; left: 50%; top: calc(50% - 8 * var(--u) + 36 * var(--mu)); translate: -50% -50%;
+  position: absolute; z-index: 3; left: 50%; top: calc(50% - 8 * var(--u) + 60 * var(--mu)); translate: -50% -50%;
   display: grid; justify-items: center; gap: calc(48 * var(--mu));
 }
 .links { list-style: none; margin: calc(-18 * var(--mu)) 0; padding: 0; display: grid; justify-items: center; }
@@ -297,14 +351,22 @@ watch(() => ui.modal, modal => {
   transition: transform 160ms var(--ease-out), text-shadow 150ms ease;
 }
 .link:active:not([aria-disabled]) { transform: scale(.97); }
-/* pas encore prêt : le violet de la maquette */
-.link[aria-disabled] { color: #565dad; cursor: default; }
+/* pas encore prêt : le violet de la maquette ; « Statistiques » sans connexion aussi, mais il se clique (il
+   ouvre la connexion) */
+.link[aria-disabled], .link.locked { color: #565dad; cursor: default; }
+.link.locked { cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
-  .link:not([aria-disabled]):hover { text-shadow: 0 0 calc(22 * var(--mu)) rgb(101 103 198 / .95); }
+  .link:not([aria-disabled], .locked):hover { text-shadow: 0 0 calc(22 * var(--mu)) rgb(101 103 198 / .95); }
 }
 .rule { width: calc(450 * var(--mu)); height: 1px; margin: 0; border: 0; background: #3a45c3; }
 .after-rule { display: grid; justify-items: center; }
 .resume { height: calc(48 * var(--mu)); font-size: calc(32 * var(--mu)); }
+/* le fichier choisi dans « Importer une partie » ne se revoit pas : pourquoi, sous le lien */
+.import-error {
+  max-width: calc(450 * var(--mu)); margin: 0 0 calc(8 * var(--mu)); text-align: center;
+  font: 400 max(14px, calc(18 * var(--mu)))/1.3 var(--font-text); color: var(--danger);
+  text-shadow: 0 1px 6px rgb(19 21 39 / .9);
+}
 .guide {
   gap: calc(8 * var(--mu)); height: calc(40 * var(--mu)); font-size: calc(24 * var(--mu));
   color: #c3c5f5; text-decoration: none;
@@ -364,9 +426,10 @@ watch(() => ui.modal, modal => {
   .plays .links li:nth-child(5) { animation-delay: 1640ms; }
   .plays .rule { animation: intro-rule 360ms var(--ease-out) 1700ms both; }
   .plays .resume { animation-delay: 1700ms; }
-  .plays .guide { animation-delay: 1760ms; }
-  .plays .learn { animation-delay: 1820ms; }
-  .plays .legal { animation: intro-fade 400ms ease 1860ms both; }
+  .plays .import { animation-delay: 1760ms; }
+  .plays .guide { animation-delay: 1820ms; }
+  .plays .learn { animation-delay: 1880ms; }
+  .plays .legal { animation: intro-fade 400ms ease 1920ms both; }
 }
 /* en attendant les polices et les images, tout reste à sa première image (le reflet aussi : un pseudo-élément) */
 .plays:not(.ready) *, .plays:not(.ready) .sheen::before { animation-play-state: paused; }

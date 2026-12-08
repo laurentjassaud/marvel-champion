@@ -6,7 +6,7 @@
 import { TYPE_LABELS } from '../data.js'
 import {
   definitionOf, cardName, cardsInZone, identityCard, plural, logMessage, randomIndex, moveToTop, shuffleZone,
-  encounterPile, activeVillainName, scenarioDeckOf, startingThreatOf, revealHint, heroPileOfZone, zoneLabel
+  encounterPile, activeVillainName, scenarioDeckOf, startingThreatOf, revealHint, heroPileOfZone, zoneLabel, CAPTIVES_ZONE
 } from './state.js'
 import { DEFAULT_LAYOUT, nextEncounterSpot, nextDealtSpot } from './layout.js'
 import { moveCard, takeFromPile, entryTokensNote } from './moves.js'
@@ -277,10 +277,10 @@ function tuckUnder(game, card, scheme, layout) {
   scheme.zIndex = ++game.topZIndex
 }
 
-/** Capturé par Hydra : un allié Captif mis de côté, tiré au hasard, passe face cachée sous la manigance. */
+/** Capturé par Hydra : un allié Captif du deck Alliés captifs, tiré au hasard, passe face cachée sous la manigance. */
 function captureAlly(game, scheme, layout) {
-  const captives = cardsInZone(game, 'setAside').filter(card => definitionOf(card).captive)
-  if (!captives.length) return ', aucun allié Captif de côté'
+  const captives = cardsInZone(game, CAPTIVES_ZONE)
+  if (!captives.length) return ', deck Alliés captifs vide'
   tuckUnder(game, captives[randomIndex(captives.length)], scheme, layout)
   return ', un allié Captif tiré au hasard dessous, face cachée : déjouez-la pour le prendre en main'
 }

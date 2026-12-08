@@ -40,7 +40,7 @@ server/
     bug-report-test.php      test des rapports de bug (40 vérifications)
     mc4db-test.php           test du relais MC4DB (52 vérifications), avec un faux MC4DB (mc4db-fake.php)
     account-test.php         test de l'espace connecté (66 vérifications)
-    player-test.php          test des données du joueur : decks, parties, statistiques, campagnes (49 vérifications)
+    player-test.php          test des données du joueur : decks, parties, statistiques, campagnes (53 vérifications)
     smtp-sink.php            faux serveur SMTP utilisé par le test
 ```
 

@@ -163,13 +163,17 @@ export function checkMainSchemeCompleted(game) {
 export const mainSchemeTakesTokens = card => card.zone === 'table' && card.faceUp && definitionOf(card).type === 'main_scheme'
 
 /**
- * Un personnage qui porte aussi des jetons (Hawkeye entre en jeu avec 4 jetons Flèche, Iron Fist avec ses
- * jetons Mystique) : sa face en jeu a des jetons d'entrée, ou il en porte déjà ; ou il en reçoit pendant la partie
- * (`carriesTokens`, lu dans le texte des cartes de MarvelCDB : Bishop et ses jetons Énergie) ; ou ses PV sont
- * des jetons (tokenHitPoints). Il prend des dégâts et des jetons, posés chacun à sa place sur la carte (GameCard).
+ * Un personnage qui porte aussi des jetons : l'identité, toujours (Gambit se charge de jetons Charge, Groot de
+ * jetons Croissance, Ironheart de jetons Progrès, War Machine de jetons Munitions… ; ses PV restent dans le grand
+ * compteur, seuls ses jetons vont sur sa carte) ; un allié ou un sbire dont la face en jeu a des jetons d'entrée
+ * (Hawkeye entre en jeu avec 4 jetons Flèche, Iron Fist avec ses jetons Mystique), ou qui en porte déjà ; ou qui en
+ * reçoit pendant la partie (`carriesTokens`, lu dans le texte des cartes de MarvelCDB : Bishop et ses jetons
+ * Énergie) ; ou dont les PV sont des jetons (tokenHitPoints). Il prend des dégâts et des jetons, posés chacun à sa
+ * place sur la carte (GameCard).
  */
 export function characterTakesTokens(card) {
   if (counterKindOf(card) !== 'damage') return false
+  if (card.isIdentity) return true
   const definition = definitionOf(card)
   return !!(card.side ? definition.backEntryTokens : definition.entryTokens) || card.tokens > 0 || !!definition.carriesTokens || tokenHitPoints(card)
 }

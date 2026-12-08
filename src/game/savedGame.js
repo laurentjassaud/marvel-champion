@@ -2,7 +2,8 @@
 // ancienne version de la table (clés courtes : g, o, dmg, opt…) vers le format actuel (noms lisibles).
 // Pure, sans Vue ni stockage : le store lit et écrit, ce module ne fait que convertir.
 
-import { PRECON_DECKS } from './data.js'
+import { PRECON_DECKS, DEFINITION_BY_ID } from './data.js'
+import { shuffleZone } from './engine/state.js'
 
 /** Version du format d'une partie enregistrée ; une partie sans version vient de l'ancien format. */
 export const SAVED_GAME_VERSION = 2
@@ -34,9 +35,34 @@ function migrateCard(oldCard) {
   return card
 }
 
-/** Une partie de l'ancien format, au format actuel ; une partie déjà à jour est rendue telle quelle. */
+/**
+ * Une partie enregistrée, au format actuel : celle de l'ancien format est convertie ; une partie déjà à jour est
+ * rendue telle quelle, ses alliés Captifs mis de côté passés dans leur deck (pileCaptiveAllies).
+ */
 export function migrateSavedGame(saved) {
-  if (!saved || saved.version >= SAVED_GAME_VERSION) return saved
+  if (!saved) return saved
+  return pileCaptiveAllies(saved.version >= SAVED_GAME_VERSION ? saved : fromOldFormat(saved))
+}
+
+/**
+ * Une partie de Taskmaster enregistrée avant le deck Alliés captifs : ses alliés Captifs encore de côté y passent,
+ * face cachée, et le deck est mélangé : ils étaient de côté dans l'ordre de la boîte (ceux d'un autre scénario, des
+ * alliés secourus pendant la campagne, restent où ils sont).
+ */
+function pileCaptiveAllies(game) {
+  let piled = false
+  for (const card of game.cards ?? []) {
+    const definition = DEFINITION_BY_ID[card.definitionId]
+    if (card.zone !== 'setAside' || !definition?.captive || definition.set !== game.setup?.scenario) continue
+    Object.assign(card, { zone: 'captiveAllies', faceUp: false })
+    piled = true
+  }
+  if (piled) shuffleZone(game, 'captiveAllies')
+  return game
+}
+
+/** Une partie de l'ancien format, au format actuel. */
+function fromOldFormat(saved) {
   const oldSetup = saved.opt ?? {}
   const game = {
     version: SAVED_GAME_VERSION,

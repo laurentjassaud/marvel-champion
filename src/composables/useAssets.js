@@ -129,9 +129,13 @@ export const statusImageUrl = statusId => `${BASE_URL}status/${statusId}.png`
 /** Image d'un pion libre de la table, par sa sorte (PAWN_KINDS ; scripts/resize-tokens.py la prépare). */
 export const pawnImageUrl = pawnId => `${BASE_URL}pawns/${PAWN_KIND_BY_ID[pawnId]?.file}`
 
-/** Image de la face A d'une carte, par l'identifiant de sa fiche (miniatures de l'écran Nouvelle partie). */
-export function imageUrlOfDefinition(definitionId) {
+/**
+ * Image de la face A d'une carte, par l'identifiant de sa fiche (miniatures de l'écran Nouvelle partie) ; side 'b' :
+ * sa face B (une amélioration Basique sur sa face Avancée, fenêtre « Campagnes »).
+ */
+export function imageUrlOfDefinition(definitionId, side = '') {
   const definition = DEFINITION_BY_ID[definitionId]
-  if (isImportedDefinition(definition)) return onlineImageUrl(definition) ?? ''
-  return `${imageFolderUrl(definition)}/${definitionId}.jpg`
+  const face = side && definition?.backName ? side : ''
+  if (isImportedDefinition(definition)) return onlineImageUrl(definition, face) ?? ''
+  return `${imageFolderUrl(definition)}/${definitionId}${face ? `.${face}` : ''}.jpg`
 }

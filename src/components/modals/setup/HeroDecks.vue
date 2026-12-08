@@ -22,11 +22,10 @@ import PortraitChoice from './PortraitChoice.vue'
 import { portraitOf } from './portraits.js'
 import { useGridColumns } from './useGridColumns.js'
 import { AVAILABLE_HEROES, DEFINITION_BY_ID, heroName } from '../../../game/data.js'
-import { fetchMarvelCdbDeck, parseMarvelCdbLink } from '../../../game/marvelcdb.js'
 import { ONLINE_PRECONS, fetchOnlinePrecon } from '../../../game/precons.js'
-import { fetchMc4dbDeck, parseMc4dbLink, HAS_MC4DB_RELAY } from '../../../game/mc4db.js'
+import { fetchDeckByLink, deckSiteOf } from '../../../game/onlineDeck.js'
 import { cgbuilderImageUrl } from '../../../composables/useAssets.js'
-import { useDecksStore, importedDefinitionsOf } from '../../../stores/decks.js'
+import { useDecksStore, importedDefinitionsOf, deckFromRead } from '../../../stores/decks.js'
 
 const props = defineProps({
   /** Le volet affiché : 0 Préconstruits, 1 Mes decks, 2 Charger un deck. */
@@ -116,12 +115,12 @@ const progressText = computed(() => {
 const progressRatio = computed(() => (progress.value?.step === 'cards' ? progress.value.done / progress.value.total : null))
 
 /**
- * Un deck lu en ligne (MarvelCDB ou MC4DB) devient le choix du héros, gardé dans Mes decks si la case est
- * cochée ; un chargement raté laisse le choix fait et dit pourquoi. Rend true si le deck a été pris.
- *   key           ce qui reconnaît le deck dans Mes decks (stores/decks.js)
- *   fallbackName  son nom s'il n'a pas de titre (« Deck MarvelCDB », « Deck MC4DB »)
+ * Un deck lu en ligne (MarvelCDB ou MC4DB : game/onlineDeck.js fetchDeckByLink, {read, key, fallbackName}) devient
+ * le choix du héros, gardé dans Mes decks si la case est cochée ; un chargement raté laisse le choix fait et dit
+ * pourquoi. Rend true si le deck a été pris.
  */
-function takeDeck({ deckList, hero, unknownCount, missing, title, heroName: marvelCdbHeroName }, key, fallbackName) {
+function takeDeck(loaded) {
+  const { deckList, hero, unknownCount, missing, heroName: marvelCdbHeroName } = loaded.read
   if (!hero) {
     errorMessage.value = marvelCdbHeroName
       ? `Deck de ${marvelCdbHeroName} : ce héros n'est pas encore disponible sur la table.`
@@ -133,8 +132,8 @@ function takeDeck({ deckList, hero, unknownCount, missing, title, heroName: marv
     const definition = DEFINITION_BY_ID[definitionId]
     return total + (definition && !['hero', 'obligation'].includes(definition.type) && condition(definition) ? copies : 0)
   }, 0)
-  const label = title || fallbackName
-  const deck = { key: `${key}:${hero}`, label, hero, deckList, importedDefinitions: importedDefinitionsOf(hero, deckList) }
+  const deck = deckFromRead(loaded)
+  const { label } = deck
   const chosen = keepDeck.value ? decksStore.saveDeck(deck) : deck
 
   const parts = [`${countCopies(() => true)} cartes`]
@@ -162,27 +161,16 @@ function takeDeck({ deckList, hero, unknownCount, missing, title, heroName: marv
   return true
 }
 
-// un deck par son lien : un deck de MC4DB (decklist publiée ou deck privé partagé : game/mc4db.js, par le relais du
-// site), sinon un deck MarvelCDB, par son lien ou son numéro, lu dans l'API publique du site
+// un deck par son lien : un deck de MC4DB, sinon de MarvelCDB (game/onlineDeck.js)
 async function loadOnlineDeck() {
   const input = marvelCdbLink.value
   if (isLoading.value || !input.trim()) return
   isLoading.value = true
   errorMessage.value = ''
-  const mc4dbLink = parseMc4dbLink(input)
-  progress.value = { site: mc4dbLink ? 'MC4DB' : 'MarvelCDB', step: 'deck' }
+  progress.value = { site: deckSiteOf(input), step: 'deck' }
   const onProgress = update => { progress.value = { ...progress.value, ...update } }
   try {
-    let taken
-    if (mc4dbLink) {
-      // le relais de MC4DB est un script du site : la version artefact, sans serveur, ne l'a pas
-      if (!HAS_MC4DB_RELAY) throw new Error('Les decks MC4DB ne se chargent pas dans cette version de l\'appli.')
-      taken = takeDeck(await fetchMc4dbDeck(input, undefined, onProgress), `mc4db:${mc4dbLink.kind}:${mc4dbLink.id}`, 'Deck MC4DB')
-    } else {
-      const link = parseMarvelCdbLink(input)
-      const key = link ? `marvelcdb:${link.kind ?? 'numero'}:${link.id}` : 'marvelcdb'
-      taken = takeDeck(await fetchMarvelCdbDeck(input, undefined, onProgress), key, 'Deck MarvelCDB')
-    }
+    const taken = takeDeck(await fetchDeckByLink(input, onProgress))
     if (taken) marvelCdbLink.value = ''
   } catch (error) {
     errorMessage.value = error.message

@@ -10,7 +10,7 @@ import { octgnKeyHandler } from './octgnKeys.js'
  * Installe les raccourcis clavier. Les raccourcis de carte visent la carte sous la souris (sur la table ou
  * dans la main), sinon la carte sélectionnée. G (dégâts) et M (menace) sans carte visent le méchant et la
  * manigance principale ; G, M et J n'agissent que sur une carte qui prend ce compteur (counterKindOf ; J
- * aussi sur la manigance principale et sur un personnage qui porte des jetons : takesTokens).
+ * aussi sur la manigance principale, sur l'identité et sur un personnage qui porte des jetons : takesTokens).
  * Un groupe sélectionné au lasso : T, F (révéler ses cartes face cachée), H, X et Suppr agissent sur toutes ses
  * cartes, sauf si la souris est sur une carte qui n'en fait pas partie ; Échap le désélectionne.
  * Rien pendant la saisie dans un champ, quand une fenêtre est ouverte, ou avant la première partie.

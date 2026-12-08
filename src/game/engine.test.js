@@ -47,17 +47,17 @@ describe('données', () => {
     expect(MODULAR_SETS.find(m => m.id === 'the_doomsday_chair').name).toBe("Le Siège de l'Apocalypse")
   })
 
-  it('mise en place : la boîte de base, les paquets Le Bouffon Vert et Kang, la campagne de Crâne Rouge, les paquets héros Captain America, Hulk et Thor, et Kraven (fan-made)', () => {
+  it('mise en place : la boîte de base, le paquet Le Bouffon Vert, la campagne de Crâne Rouge, les paquets héros Captain America, Hulk et Thor, et Kraven (fan-made)', () => {
     // tous les héros de la table, avec leur précon (les autres se lisent en ligne : game/precons.js)
     expect(AVAILABLE_HEROES.map(h => h.id)).toEqual(['spider_man', 'captain_marvel', 'she_hulk', 'iron_man', 'black_panther', 'black_widow', 'doctor_strange',
       'captain_america', 'hulk', 'ms_marvel', 'thor', 'hawkeye', 'spider_woman', 'quicksilver', 'scarlet_witch', 'wasp', 'ant_man'])
     // chaque héros proposé a son deck préconstruit
     for (const hero of AVAILABLE_HEROES) expect(PRECON_DECKS[hero.id], hero.id).toBeTruthy()
     expect(AVAILABLE_SCENARIOS.map(v => v.id)).toEqual(['rhino', 'klaw', 'ultron', 'risky_business', 'mutagen_formula', 'crossbones', 'absorbing_man',
-      'taskmaster', 'zola', 'red_skull', 'kang', 'kraven'])
+      'taskmaster', 'zola', 'red_skull', 'kraven'])
     expect(AVAILABLE_MODULAR_SETS.map(m => m.id)).toEqual(['bomb_scare', 'masters_of_evil', 'under_attack', 'legions_of_hydra', 'the_doomsday_chair',
-      'goblin_gimmicks', 'a_mess_of_things', 'power_drain', 'running_interference', 'hydra_assault', 'weapon_master', 'hydra_patrol', 'temporal',
-      'anachronauts', 'master_of_time', 'savage_six'])
+      'goblin_gimmicks', 'a_mess_of_things', 'power_drain', 'running_interference', 'hydra_assault', 'weapon_master', 'hydra_patrol',
+      'savage_six'])
     // le set conseillé de chaque scénario proposé est proposé lui aussi
     for (const scenario of AVAILABLE_SCENARIOS) {
       for (const id of scenario.advisedModulars) expect(AVAILABLE_MODULAR_SETS.map(m => m.id), scenario.id).toContain(id)
@@ -1043,13 +1043,28 @@ describe('L\'Avènement de Crâne Rouge', () => {
     expect(s.log.at(-1).text).toMatch(/jeton Retard/)
   })
 
-  it('Taskmaster : Patrouille d\'Hydra en jeu, alliés Captifs de côté, Capturé par Hydra en garde un au hasard', () => {
+  it('les decks annexes du scénario (Armes, Alliés captifs, Manigance Annexe) sont mélangés avant de jouer, et le journal le dit', () => {
+    for (const [scenario, zone, modulars] of [['crossbones', 'scenarioDeck', ['hydra_assault', 'weapon_master', 'legions_of_hydra']], ['taskmaster', 'captiveAllies', ['weapon_master']], ['red_skull', 'scenarioDeck', ['hydra_patrol']]]) {
+      const orders = new Set()
+      for (let seed = 1; seed <= 12; seed++) {
+        E.setRandomSource(seeded(seed))
+        const s = rrs({ scenario, modulars })
+        orders.add(E.cardsInZone(s, zone).map(c => c.definitionId).join())
+        if (seed === 1) expect(logTexts(s).join('\n')).toMatch(/deck [^,]+ de \d+ cartes, mélangé, à côté/)
+      }
+      expect(orders.size).toBeGreaterThan(3)
+    }
+  })
+
+  it('Taskmaster : Patrouille d\'Hydra en jeu, deck Alliés captifs, Capturé par Hydra en garde un au hasard', () => {
     const s = rrs({ scenario: 'taskmaster', modulars: ['weapon_master'] })
     const [patrol] = named(s, 'table', 'Patrouille d\'Hydra')
     expect(patrol.threat).toBe(2)
-    const captives = E.cardsInZone(s, 'setAside').filter(c => E.definitionOf(c).captive)
+    expect(E.hasCaptiveAllies(s)).toBe(true)
+    const captives = E.cardsInZone(s, 'captiveAllies')
     expect(captives).toHaveLength(4)
-    expect(captives.every(c => c.owner === 'player')).toBe(true) // player cards once freed
+    expect(captives.every(c => E.definitionOf(c).captive && c.owner === 'player' && !c.faceUp)).toBe(true) // player cards once freed
+    expect(E.cardsInZone(s, 'setAside').some(c => E.definitionOf(c).captive)).toBe(false)
     expect(E.cardsInZone(s, 'encounterDeck').some(c => E.definitionOf(c).captive)).toBe(false)
     expect(E.cardsInZone(s, 'encounterDeck').filter(c => E.definitionOf(c).set === 'hydra_patrol')).toHaveLength(5)
     expect(E.cardsInZone(s, 'encounterDeck').some(c => E.definitionOf(c).set === 'weapon_master')).toBe(true)
@@ -1060,7 +1075,7 @@ describe('L\'Avènement de Crâne Rouge', () => {
     expect(held).toMatchObject({ faceUp: false, owner: 'player', x: scheme.x + L.cardWidth * 0.2, y: scheme.y })
     expect(E.definitionOf(held).captive).toBe(true)
     expect(scheme.zIndex).toBeGreaterThan(held.zIndex)
-    expect(E.cardsInZone(s, 'setAside').filter(c => E.definitionOf(c).captive)).toHaveLength(3)
+    expect(E.cardsInZone(s, 'captiveAllies')).toHaveLength(3)
     // the held ally takes no place in the hero row; freed, it goes to the hand
     const before = E.nextHeroSpot(s, L)
     E.moveCard(s, held, 'hand')
@@ -1272,7 +1287,7 @@ describe('Kraven le Chasseur (fan-made)', () => {
     expect(E.cardsInZone(s, 'scenarioDeck')).toHaveLength(16)
     expect(E.cardsInZone(s, 'scenarioDeck').every(c => !c.faceUp && E.definitionOf(c).set === 'kraven_traps')).toBe(true)
     expect(E.zoneLabel(s, 'scenarioDeck')).toBe('deck Piège')
-    expect(logTexts(s).join('\n')).toContain('deck Piège de 16 cartes à côté du paquet Rencontre')
+    expect(logTexts(s).join('\n')).toContain('deck Piège de 16 cartes, mélangé, à côté du paquet Rencontre')
   })
 
   it('« attribuez-vous une carte PIÈGE » : face cachée devant l\'identité, retournée elle entre en jeu ; deck vide, rien', () => {
@@ -2410,6 +2425,34 @@ describe('partie enregistrée (savedGame.js)', () => {
     expect(E.drawCard(game, L)).toBe(true)
     expect(E.cardsInZone(game, 'hand')).toHaveLength(1)
   })
+
+  it('une partie de Taskmaster d\'avant le deck Alliés captifs : ses Captifs de côté y passent, face cachée', () => {
+    const taskmaster = game({ scenario: 'taskmaster', modulars: ['weapon_master'] })
+    const [held, ...waiting] = E.cardsInZone(taskmaster, 'captiveAllies')
+    for (const card of waiting) Object.assign(card, { zone: 'setAside', faceUp: true })
+    E.moveCard(taskmaster, held, 'hand', {}, true)
+    expect(migrateSavedGame(taskmaster)).toBe(taskmaster)
+    // ils y passent mélangés (de côté, ils étaient dans l'ordre de la boîte)
+    const byId = cards => cards.map(card => card.id).sort()
+    expect(byId(E.cardsInZone(taskmaster, 'captiveAllies'))).toEqual(byId(waiting))
+    const orders = new Set()
+    for (let seed = 1; seed <= 8; seed++) {
+      E.setRandomSource(seeded(seed))
+      for (const card of waiting) Object.assign(card, { zone: 'setAside', faceUp: true })
+      migrateSavedGame(taskmaster)
+      orders.add(E.cardsInZone(taskmaster, 'captiveAllies').map(card => card.id).join())
+    }
+    expect(orders.size).toBeGreaterThan(1)
+    expect(waiting.every(card => !card.faceUp)).toBe(true)
+    expect(held.zone).toBe('hand')
+    // un allié secouru, mis de côté dans un scénario suivant de la campagne, reste de côté
+    const zola = game({ scenario: 'zola', modulars: ['under_attack'], campaignCards: { allies: ['rrs-100'] } })
+    const [rescued] = zola.cards.filter(card => E.definitionOf(card).captive)
+    Object.assign(rescued, { zone: 'setAside', faceUp: true })
+    migrateSavedGame(zola)
+    expect(rescued.zone).toBe('setAside')
+    expect(E.hasCaptiveAllies(zola)).toBe(false)
+  })
 })
 
 describe('statuts', () => {
@@ -2668,6 +2711,29 @@ describe('personnages qui portent des jetons (Hawkeye)', () => {
     expect(E.takesTokens(ally)).toBe(false)
     E.addTokens(s, ally, 1)
     expect(ally.tokens).toBe(0)
+  })
+
+  it('l\'identité prend des jetons sur sa carte (jetons Charge de Gambit) ; ses dégâts restent au grand compteur', () => {
+    const s = game({ hero: 'captain_marvel', deckList: PRECON_DECKS.captain_marvel })
+    const identity = E.identityCard(s)
+    expect(E.takesTokens(identity)).toBe(true)
+    expect(E.characterTakesTokens(identity)).toBe(true)
+    // sans jeton, pas de boutons + et − : le premier se pose par le menu (Jeton +1), J ou →
+    expect(E.counterStepKindOf(s, identity)).toBeNull()
+    E.addTokens(s, identity, 2)
+    expect(identity.tokens).toBe(2)
+    expect(E.counterStepKindOf(s, identity)).toBe('tokens')
+    // un dégât baisse ses PV, rien sur la carte
+    const hitPoints = s.counters[0].value
+    E.addDamage(s, identity, 1, L)
+    expect(s.counters[0].value).toBe(hitPoints - 1)
+    expect(identity).toMatchObject({ damage: 0, tokens: 2 })
+    // elle garde ses jetons en changeant de forme, et sa carte quand il n'y en a plus
+    E.flipCard(s, identity, L)
+    expect(identity.tokens).toBe(2)
+    E.stepCounter(s, identity, 'tokens', -1, L)
+    E.stepCounter(s, identity, 'tokens', -1, L)
+    expect(identity).toMatchObject({ zone: 'table', isIdentity: true, tokens: 0 })
   })
 })
 

@@ -8,7 +8,7 @@
 // commence le sien là où elle en est. « Enregistrer », dans les fenêtres de fin, le télécharge en JSON
 // (downloadReplay).
 //
-// Revoir : « Charger une partie » (onglet Journal) lit un fichier (startReplay). La partie en cours est mise de côté
+// Revoir : « Importer une partie » (accueil) lit un fichier (startReplay). La partie en cours est mise de côté
 // et la table montre la partie chargée, position par position (0 : la mise en place), avec les boutons de lecture
 // du bandeau du joueur (à la place de « Au hasard » et « Piocher »), la barre de l'onglet Journal et les flèches du
 // clavier. Pendant la lecture, rien ne s'enregistre et rien ne se joue : le store refuse les actions de la partie
@@ -147,7 +147,7 @@ export function useGameReplay({ game, ui, title, saveGame }) {
   }
 
   /**
-   * « Charger une partie » : lit le fichier (texte JSON) et la montre depuis sa mise en place ; la partie en cours est
+   * « Importer une partie » : lit le fichier (texte JSON) et la montre depuis sa mise en place ; la partie en cours est
    * enregistrée, puis mise de côté. Une erreur, au message à montrer au joueur, si le fichier ne peut pas être revu.
    */
   function startReplay(content) {

@@ -28,8 +28,8 @@ const OCTGN_GROUPS = [
       ['Ctrl D', 'Piocher'], ['Ctrl ⇧ D', 'Piocher 3 (OCTGN demande combien)'],
       ['Ctrl S', 'Mélanger le paquet sous la souris'], ['Alt Entrée', 'Carte Rencontre face cachée (boost)'],
       ['Ctrl Q', 'Redresser toutes vos cartes'], ['F4', 'Pion Accélération +1'], ['⇧ F4', 'Pion Accélération −1'],
-      ['F12', 'Phase suivante (du méchant, puis du héros)'], ['Ctrl H', 'Nouvelle partie (charger un héros)'],
-      ['Ctrl V', 'Nouvelle partie (charger un méchant)'], ['Échap', 'Désélectionner']
+      ['F12', 'Phase suivante (du méchant, puis du héros)'], ['Ctrl H', 'Nouvelle partie (charger un héros ; pas en campagne)'],
+      ['Ctrl V', 'Nouvelle partie (charger un méchant ; pas en campagne)'], ['Échap', 'Désélectionner']
     ]
   }
 ]
@@ -72,8 +72,8 @@ const SHORTCUT_GROUPS = [
       dégâts d'un personnage (+ : un dégât de plus), sinon la menace ou les jetons ; à 0 PV, sans menace ou sans jeton
       d'Utilisations, la carte part à la défausse.</p>
     <!-- revoir une partie (stores/gameReplay.js, useKeyboard.js) : ses touches ne marchent que pendant la lecture -->
-    <p class="note">Revoir une partie : « Enregistrer », dans la fenêtre de fin d'une partie, la télécharge ; « Charger une partie »
-      dans l'onglet Journal la rejoue sur la table. Pendant la lecture : <kbd>←</kbd> <kbd>→</kbd> étape précédente,
+    <p class="note">Revoir une partie : « Enregistrer », dans la fenêtre de fin d'une partie, la télécharge ; « Importer une partie »,
+      sur l'accueil, la rejoue sur la table. Pendant la lecture : <kbd>←</kbd> <kbd>→</kbd> étape précédente,
       suivante, <kbd>Espace</kbd> lecture ou pause, <kbd>Origine</kbd> <kbd>Fin</kbd> début, fin de la partie.</p>
 
     <!-- les raccourcis d'OCTGN : la case, ce qu'elle ajoute (estompé tant qu'elle n'est pas cochée), où ils marchent -->

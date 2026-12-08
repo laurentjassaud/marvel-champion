@@ -29,7 +29,7 @@ function setUp({ modal = null, group = null } = {}) {
     targetCard: () => cards[ui.hoveredCardId] ?? cards[ui.selectedCardId] ?? null,
     targetGroup: () => group
   })
-  return { cards, calls, ui, handle }
+  return { cards, calls, ui, gameStore, handle }
 }
 
 /** Un appui de touche : {key, code?, ctrlKey…, target?} ; defaultPrevented dit si le navigateur en est privé. */
@@ -66,6 +66,12 @@ describe('Raccourcis OCTGN', () => {
     press(handle, { key: 'D', ctrlKey: true, shiftKey: true })
     press(handle, { key: 'v', ctrlKey: true })
     expect(calls).toEqual([['shuffle', 'playerDeck'], ['flipCard', 'ally'], ['drawCards', 3], ['openNewGame']])
+    // une partie de campagne : Ctrl+H et Ctrl+V n'ouvrent pas « Nouvelle partie » (toujours retirés au navigateur)
+    const inCampaign = setUp()
+    inCampaign.gameStore.isCampaign = true
+    expect(press(inCampaign.handle, { key: 'h', ctrlKey: true })).toEqual({ taken: true, prevented: true })
+    press(inCampaign.handle, { key: 'v', ctrlKey: true })
+    expect(inCampaign.calls).toEqual([])
     // le groupe du lasso visé : Ctrl+F révèle ses cartes face cachée, comme F, et F7 l'incline
     const withGroup = setUp({ group: ['ally', 'inHand'] })
     withGroup.ui.hoveredCardId = 'ally'

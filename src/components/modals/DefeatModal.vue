@@ -50,14 +50,15 @@ function restart() {
     <template #actions>
       <!-- un clic de trop sur les PV : la partie revient à l'état d'avant ce dégât -->
       <button type="button" class="modal-btn" title="Revenir à l'état d'avant ce dernier dégât" @click="gameStore.cancelPresentedChange()">Annuler</button>
-      <button v-if="!regenerates" type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Charger une partie » dans l'onglet Journal"
+      <button v-if="!regenerates" type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Importer une partie » sur l'accueil"
         @click="gameStore.downloadReplay('defeat')">Enregistrer</button>
       <span class="sp" />
       <button v-if="regenerates" type="button" class="modal-btn primary" @click="ui.closeModal()">Continuer</button>
       <template v-else>
         <button type="button" class="modal-btn" @click="ui.closeModal()">Fermer</button>
-        <button type="button" class="modal-btn" @click="restart">Recommencer la partie</button>
-        <button type="button" class="modal-btn primary" @click="ui.openNewGame()">Nouvelle partie</button>
+        <!-- en campagne, pas de « Nouvelle partie » : on recommence le scénario -->
+        <button type="button" class="modal-btn" :class="{ primary: gameStore.isCampaign }" @click="restart">Recommencer la partie</button>
+        <button v-if="!gameStore.isCampaign" type="button" class="modal-btn primary" @click="ui.openNewGame()">Nouvelle partie</button>
       </template>
     </template>
   </BaseModal>

@@ -139,7 +139,7 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
   max-width: calc(100% + var(--pile-gap)); overflow: hidden; text-overflow: ellipsis;
   font-size: min(20px, calc((var(--pw) + 8px + var(--pile-gap)) / 4.4));
 }
-/* + le deck propre au scénario (Armes Expérimentales, Manigance Annexe) : quatre piles se partagent la
+/* + le deck propre au scénario (Armes Expérimentales, Manigance Annexe) ou le deck Alliés captifs (Taskmaster) : quatre piles se partagent la
    colonne de droite (100cqw de large) ; les cartes rétrécissent pour tenir, et leurs libellés avec elles */
 .encrow.x4 { --sw: min(max(52px, calc(80 * var(--u))), calc((100cqw - 3 * var(--pile-gap)) / 4 - 8px)); }
 /* + sa défausse (deck Piège de Kraven) : cinq piles */

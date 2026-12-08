@@ -2,10 +2,15 @@
 // Les formulaires de « Mon compte » hors connexion (AccountModal) : se connecter, créer un compte, mot de passe
 // oublié, puis le message « un e-mail vient de partir ». Les erreurs sont celles du serveur (api/account.js), par
 // champ et en tête ; une adresse pas encore confirmée propose de renvoyer le lien. La création de compte a le champ
-// piège invisible et le délai minimal de « Rester informé » (anti-robots), et demande l'accord du joueur.
+// piège invisible et le délai minimal de « Rester informé » (anti-robots), et demande l'accord du joueur. Le texte
+// d'en-tête de la connexion peut être remplacé (loginIntro : celui de « Statistiques », menu de l'accueil).
 import { ref, reactive, computed, nextTick, onMounted, useId } from 'vue'
 import { useAccountStore } from '../../../stores/account.js'
 
+const props = defineProps({
+  /** Le texte d'en-tête de la connexion, à la place du texte habituel (« Statistiques » sans connexion). */
+  loginIntro: { type: String, default: null }
+})
 const accountStore = useAccountStore()
 const uid = useId()
 const ids = { name: `${uid}-name`, email: `${uid}-email`, password: `${uid}-password`, consent: `${uid}-consent`, website: `${uid}-website` }
@@ -108,7 +113,7 @@ async function resend() {
 <template>
   <div class="auth">
     <form v-if="view !== 'sent'" class="form" novalidate :aria-busy="busy" @submit.prevent="submit">
-      <p class="intro">{{ INTROS[view] }}</p>
+      <p class="intro">{{ view === 'login' && props.loginIntro ? props.loginIntro : INTROS[view] }}</p>
       <div v-if="view === 'register'" class="form-field">
         <label :for="ids.name" class="form-label">Nom affiché</label>
         <input :id="ids.name" v-model="form.name" class="form-input" type="text" autocomplete="nickname" maxlength="40" required
