@@ -138,7 +138,7 @@ async function resend() {
         <input :id="ids.consent" v-model="form.consent" class="checkbox" type="checkbox" required
           :aria-invalid="errors.consent ? 'true' : undefined">
         <label :for="ids.consent" class="check-label">J’accepte que mon adresse, mon nom, mes decks et le résultat de mes parties
-          soient enregistrés pour mon compte. Je peux le supprimer à tout moment (Mon compte → Compte).</label>
+          soient enregistrés pour mon compte. Je peux le supprimer à tout moment (Mon compte).</label>
         <p v-if="errors.consent" class="form-error check-error">{{ errors.consent }}</p>
       </div>
       <!-- le champ piège : invisible, un humain le laisse vide -->

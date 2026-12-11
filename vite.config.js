@@ -126,14 +126,15 @@ export default defineConfig(({ mode, command }) => {
         },
         workbox: {
           // les cartes des boîtes proposées (AVAILABLE_PACKS dans data.js) sont téléchargées dès l'installation :
-          // la boîte de base (cards/base, 209 images, ≈16 Mo), le paquet Le Bouffon Vert (57 images, ≈4 Mo), les
-          // paquets héros Captain America, Hulk et Thor (84 images, ≈6 Mo) et le scénario fan-made Kraven le Chasseur
+          // la boîte de base (cards/base, 209 images, ≈16 Mo), le paquet Le Bouffon Vert (57 images, ≈4 Mo), la boîte
+          // de campagne L'Avènement de Crâne Rouge (168 images, ≈14 Mo), le paquet Kang le Conquérant (58 images, ≈4 Mo),
+          // les paquets héros Captain America, Hulk et Thor (84 images, ≈6 Mo) et le scénario fan-made Kraven le Chasseur
           // (33 images, ≈2,5 Mo). Toute partie proposée se joue hors ligne, quels que soient le héros, le méchant et
           // le set modulaire. Une autre boîte proposée un jour : l'ajouter ici.
           // Les polices (woff2, src/styles/fonts.css) aussi : le texte garde sa police hors ligne ; et les SVG (le
           // grand logo de l'accueil)
           globPatterns: ['**/*.{js,css,html,png,webp,woff2,svg}', 'backs/*.jpg', 'cards/base/*.jpg', 'cards/bouffon vert/*.jpg',
-            'cards/crane rouge/*.jpg', 'cards/captain america/*.jpg', 'cards/hulk/*.jpg', 'cards/thor/*.jpg', 'cards/kraven/*.jpg'],
+            'cards/crane rouge/*.jpg', 'cards/kang/*.jpg', 'cards/captain america/*.jpg', 'cards/hulk/*.jpg', 'cards/thor/*.jpg', 'cards/kraven/*.jpg'],
           // les pages du script d'inscription (api/unsubscribe.php, ouverte depuis le lien d'un e-mail) ne sont pas
           // l'appli : le service worker ne les remplace pas par index.html
           navigateFallbackDenylist: [/\/api\//],

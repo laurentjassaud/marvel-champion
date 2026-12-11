@@ -1,6 +1,7 @@
 <script setup>
-// Le détail d'une case de la page « Statistiques » (StatsModal) : un héros contre un méchant. Une petite fenêtre
-// par-dessus la page (placée dans body, au-dessus de son fond) : le héros contre le méchant et leur score, puis les
+// Le détail d'une case de la page « Statistiques » (StatsModal) : un héros contre un méchant, à la difficulté choisie
+// sur la page. Une petite fenêtre par-dessus la page (placée dans body, au-dessus de son fond) : le héros contre le
+// méchant, la difficulté et leur score, puis les
 // decks du héros qui l'ont affronté (game/playerStats.js decksAgainst), du plus joué au moins joué : leur nom (un
 // précon, de la table ou lu sur MarvelCDB, est marqué « Précon »), leurs affinités, leurs victoires et leurs
 // défaites, et une barre de leurs pourcentages. Échap, « Fermer » ou un appui sur le fond la ferment ; Échap ne
@@ -14,10 +15,12 @@ const props = defineProps({
   heroLabel: { type: String, required: true },
   /** {imageUrl, crop} : setup/portraits.js portraitOf */
   heroPortrait: { type: Object, required: true },
-  /** {id, name, scenarioTitle, title, portrait} : une colonne de la page */
+  /** {id, name, scenarioTitle, title, portrait} : un méchant de la page */
   villain: { type: Object, required: true },
-  /** [{key, label, aspects, precon, played, wins, losses}] : decksAgainst */
-  decks: { type: Array, required: true }
+  /** [{key, label, aspects, precon, played, wins, losses}] : decksAgainst, pour la difficulté de la page */
+  decks: { type: Array, required: true },
+  /** la difficulté choisie sur la page : « Standard » ou « Expert » */
+  modeLabel: { type: String, default: '' }
 })
 const emit = defineEmits(['close'])
 const titleId = useId()
@@ -30,7 +33,7 @@ const totals = computed(() => {
   return { played, wins, losses: played - wins }
 })
 const subtitle = computed(() => [
-  props.villain.scenarioTitle,
+  props.villain.scenarioTitle, props.modeLabel,
   plural(totals.value.played, 'partie'), plural(totals.value.wins, 'victoire'), plural(totals.value.losses, 'défaite')
 ].filter(Boolean).join(' · '))
 

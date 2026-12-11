@@ -92,7 +92,7 @@ const VILLAIN_ART_FILES = {
   rhino: 'villains/rhino.webp', klaw: 'villains/klaw.webp', ultron: 'villains/ultron.webp',
   risky_business: 'villains/norman-osborn.webp', mutagen_formula: 'villains/bouffon-vert.webp',
   crossbones: 'villains/crossbones.webp', absorbing_man: 'villains/homme-absorbant.webp', taskmaster: 'villains/taskmaster.webp',
-  zola: 'villains/zola.webp', red_skull: 'villains/crane-rouge.webp',
+  zola: 'villains/zola.webp', red_skull: 'villains/crane-rouge.webp', kang: 'villains/kang.webp',
   kraven: 'villains/kraven.webp' // le scénario fan-made : Kraven dans la jungle, son fusil à la main
 }
 

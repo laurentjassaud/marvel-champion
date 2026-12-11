@@ -143,7 +143,7 @@ echo "Parties\n";
 [$status] = api('game', $game('partie-0001'), $peter);
 check('partie gardée', $status === 200, (string) $status);
 api('game', $game('partie-0002', ['result' => 'defeat']), $peter);
-api('game', $game('partie-0003', ['scenario' => 'klaw', 'modulars' => ['masters_of_evil']]), $peter);
+api('game', $game('partie-0003', ['scenario' => 'klaw', 'modulars' => ['masters_of_evil'], 'expert' => true]), $peter);
 api('game', $game('partie-0004', ['deckKey' => 'marvelcdb:deck:1:spider_man', 'deckLabel' => 'Revenu', 'aspects' => ['aggression', 'justice'], 'result' => 'defeat']), $peter);
 api('game', $game('partie-0005', ['hero' => 'iron_man', 'deckKey' => 'precon:iron_man', 'deckLabel' => 'précon Agressivité', 'aspects' => ['aggression']]), $peter);
 [$status] = api('game', $game('partie-0002', ['result' => 'victory']), $peter);
@@ -164,7 +164,9 @@ check('totaux : 5 parties, 4 victoires', $status === 200 && $stats['totals'] ===
 $decks = array_column($stats['decks'], null, 'key');
 check('par deck : précon de Spider-Man, 3 parties, 3 victoires', ($decks['precon:spider_man']['played'] ?? 0) === 3 && $decks['precon:spider_man']['wins'] === 3
     && $decks['precon:spider_man']['aspects'] === ['justice'] && $decks['precon:spider_man']['label'] === 'précon Justice', json_encode($decks['precon:spider_man'] ?? null));
-check('par deck, ses adversaires', ($decks['precon:spider_man']['opponents'] ?? null) === [['scenario' => 'rhino', 'played' => 2, 'wins' => 2], ['scenario' => 'klaw', 'played' => 1, 'wins' => 1]],
+check('par deck, ses adversaires (et leurs parties en expert)', ($decks['precon:spider_man']['opponents'] ?? null) === [
+        ['scenario' => 'rhino', 'played' => 2, 'wins' => 2, 'expertPlayed' => 0, 'expertWins' => 0],
+        ['scenario' => 'klaw', 'played' => 1, 'wins' => 1, 'expertPlayed' => 1, 'expertWins' => 1]],
     json_encode($decks['precon:spider_man']['opponents'] ?? null));
 check('deck perso : son nom, deux affinités', ($decks['marvelcdb:deck:1:spider_man']['label'] ?? '') === 'Revenu'
     && $decks['marvelcdb:deck:1:spider_man']['aspects'] === ['aggression', 'justice'] && $decks['marvelcdb:deck:1:spider_man']['wins'] === 0);

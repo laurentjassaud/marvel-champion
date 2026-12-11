@@ -5,8 +5,9 @@
 // fenêtre, BugReportModal), plein écran et aide
 // (la taille des cartes se règle à la tirette du bas de l'écran, CardSizeSlider). Le titre ramène à
 // l'accueil. Sur l'accueil (intro), la barre n'a que ses liens : à propos, buy me a coffee, rester informé, mon
-// compte (l'espace connecté, AccountModal : « Se connecter » tant que le joueur ne l'est pas), contact (en rouge). Quand la barre manque de place, le titre devient « MC Table » (fitTitle).
-import { watch, ref, onMounted, onBeforeUnmount } from 'vue'
+// compte (l'espace connecté, AccountModal : « Se connecter » tant que le joueur ne l'est pas, puis son nom), contact
+// (en rouge). Quand la barre manque de place, le titre devient « MC Table » (fitTitle).
+import { watch, ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import SoonHint from './SoonHint.vue'
 import FullscreenButton from './FullscreenButton.vue'
 import vsLogoUrl from '../assets/table/vs-logo.svg'
@@ -25,6 +26,8 @@ defineProps({
 const gameStore = useGameStore()
 const ui = useUiStore()
 const accountStore = useAccountStore()
+/** Le nom affiché du joueur connecté (l'onglet de son compte le porte), ou '' sans connexion. */
+const accountName = computed(() => accountStore.account?.name?.trim() || '')
 /** L'inscription aux nouvelles demande le script serveur du site : absente de la version artefact. */
 const canSignUp = import.meta.env.MODE !== 'artifact'
 /** « Contact » ouvre la messagerie du visiteur, vers l'adresse des mentions légales. */
@@ -109,8 +112,11 @@ watch(() => gameStore.matchup, fitTitle, { deep: true, flush: 'post' })
         <SoonHint v-else v-slot="{ attrs }" placement="below">
           <button type="button" class="slant tab wide" v-bind="attrs">Rester informé</button>
         </SoonHint>
-        <button v-if="accountStore.available" type="button" class="slant tab wide" @click="ui.openModal('account')">
-          {{ accountStore.account ? 'Mon compte' : 'Se connecter' }}
+        <!-- connecté, l'onglet porte le nom du joueur (coupé s'il est long : le nom entier en infobulle) -->
+        <button v-if="accountStore.available" type="button" class="slant tab wide" :title="accountName ? `Mon compte : ${accountName}` : undefined"
+          :aria-label="accountName ? `${accountName}, mon compte` : undefined" @click="ui.openModal('account')">
+          <span v-if="accountName" class="account-name">{{ accountName }}</span>
+          <template v-else>Se connecter</template>
         </button>
         <a class="slant tab wide red" :href="CONTACT_HREF">Contact</a>
       </nav>
@@ -233,6 +239,8 @@ button.brand:active { transform: translateY(2px); }
 .tab.wide { width: auto; padding-inline: var(--wide-pad, 74px); }
 .tab.bug { width: 194px; padding-inline: 0; }
 a.slant { text-decoration: none; }
+/* le nom du joueur connecté : un nom long (jusqu'à 40 caractères) s'arrête sur « … » plutôt que d'élargir la barre */
+.account-name { display: block; max-width: 13ch; overflow: hidden; text-overflow: ellipsis; padding-right: .08em; }
 /* « Pions », sa liste ouverte : le liseré jaune, comme au focus */
 .tab[aria-expanded='true'] { --lip: var(--yellow); }
 /* l'accueil sur un écran moins large : ses onglets se resserrent par paliers, sans jamais passer sous le titre

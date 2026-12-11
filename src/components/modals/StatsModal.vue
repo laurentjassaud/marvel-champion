@@ -1,31 +1,40 @@
 <script setup>
-// La page « Statistiques » (« Statistiques » du menu de l'accueil) : les parties finies du joueur, héros par héros.
-// Connecté, celles de son compte (stores/account.js loadStats, calculées par le serveur, private/player.php stats) ;
-// sinon, celles gardées dans ce navigateur (stores/finishedGames.js, game/playerStats.js statsOfGames). Grande
-// fenêtre (wide), centrée sur tout l'écran ; d'où viennent les parties est rappelé à droite de l'en-tête.
-// En tête, les totaux : parties, victoires, défaites, pourcentage de victoires et méchants battus. Puis la grille
-// (game/playerStats.js heroBoard), un tableau : une ligne par héros joué, du plus joué au moins joué (son portrait,
-// son nom, ses parties) ; sur le reste de la ligne, tous les méchants (statsScenarios : ceux de « Nouvelle partie »,
-// puis ceux d'une partie finie qui n'y sont plus), chacun avec une petite tête de mort s'il a été battu au moins
-// une fois, et dessous le score, victoires – défaites ; jamais affronté par ce héros, il est éteint. Seule la grille
-// défile (les totaux et la légende restent en place), les noms des méchants en tête des colonnes. Un appui sur un méchant affronté ouvre
-// le détail (stats/StatsDecks.vue) : les decks du héros qui l'ont affronté, avec leurs affinités, les précons
-// signalés, et leurs pourcentages de victoires et de défaites ; refermé, le focus revient à la case.
-import { ref, computed, watch, nextTick } from 'vue'
+// La page « Statistiques » (« Statistiques » du menu de l'accueil, maquette Figma « Statistiques ») : les parties
+// finies du joueur. Connecté, celles de son compte (stores/account.js loadStats, calculées par le serveur,
+// private/player.php stats) ; sinon, celles gardées dans ce navigateur (stores/finishedGames.js, game/playerStats.js
+// statsOfGames). Grande fenêtre (wide), centrée sur tout l'écran.
+// Deux écrans, sous le même haut : l'emblème des victoires (sur son fond : des ailes, une étoile couronnée, un
+// cercle), les victoires sur les parties et le bandeau « Victoires », le pourcentage à droite du mot ; à droite, la
+// difficulté, Standard ou Expert (statsOfMode : tout ne compte que les parties de cette difficulté ; la page s'ouvre
+// sur Standard, sauf si toutes les parties sont en expert).
+//  1. Les héros : l'emblème compte toutes les parties ; dessous, les héros joués à cette difficulté, du plus joué au
+//     moins joué (game/playerStats.js heroBoard), en vignettes (portrait, nom, victoires sur parties), puis d'où
+//     viennent les parties (le compte, ou ce navigateur, avec « Se connecter »). Un appui sur un héros ouvre son écran.
+//  2. Un héros (maquette) : l'emblème ne compte que ses parties ; à gauche, sa carte d'identité, inclinée ; à droite,
+//     tous les méchants (statsScenarios : ceux de « Nouvelle partie », puis ceux d'une partie finie qui n'y sont plus),
+//     dix par rangée au plus, chacun avec son nom au-dessus, une médaille s'il a été vaincu au moins une fois, et
+//     dessous le score, victoires/défaites ; jamais affronté par ce héros à cette difficulté, il est éteint. Un appui
+//     sur un méchant affronté ouvre le détail (stats/StatsDecks.vue) : les decks du héros qui l'ont affronté à cette
+//     difficulté, avec leurs affinités, les précons signalés, et leurs pourcentages de victoires et de défaites ;
+//     refermé, le focus revient à la case. « Retour », au pied, ramène aux héros, le focus sur sa vignette.
+// Seul le bas défile (l'emblème reste en place).
+import { ref, computed, watch, nextTick, useId } from 'vue'
 import BaseModal from './BaseModal.vue'
 import StatsDecks from './stats/StatsDecks.vue'
 import { portraitOf, cropStyle } from './setup/portraits.js'
 import { SCENARIOS, heroName } from '../../game/data.js'
 import { ONLINE_PRECONS } from '../../game/precons.js'
-import { statsOfGames, statsScenarios, heroBoard, decksAgainst, winRate } from '../../game/playerStats.js'
+import { STATS_MODES, statsOfGames, statsOfMode, statsScenarios, heroBoard, decksAgainst, winRate } from '../../game/playerStats.js'
 import { useAccountStore } from '../../stores/account.js'
 import { useFinishedGamesStore } from '../../stores/finishedGames.js'
 import { useUiStore } from '../../stores/ui.js'
-import skullUrl from '../../assets/stats/skull.svg'
+import medalUrl from '../../assets/stats/medaille.svg'
+import emblemUrl from '../../assets/stats/embleme-fond.webp'
 
 const accountStore = useAccountStore()
 const finishedGames = useFinishedGamesStore()
 const ui = useUiStore()
+const modeName = useId()
 
 /* ---------- les parties : celles du compte, ou celles du navigateur ---------- */
 
@@ -48,20 +57,35 @@ async function loadAccountStats() {
 // connecté (dès l'ouverture, ou une fois la session vérifiée) : les statistiques du compte, si elles sont à relire
 watch(signedIn, isSignedIn => { if (isSignedIn && !accountStore.stats) loadAccountStats() }, { immediate: true })
 
-/** Les statistiques montrées : {totals, decks}, ou null tant que celles du compte ne sont pas lues. */
-const stats = computed(() => (signedIn.value ? accountStore.stats : statsOfGames(finishedGames.games)))
-const source = computed(() => (signedIn.value ? `Compte de ${accountStore.account.name}` : 'Parties de ce navigateur'))
+/** Toutes les statistiques : {totals, decks}, ou null tant que celles du compte ne sont pas lues. */
+const allStats = computed(() => (signedIn.value ? accountStore.stats : statsOfGames(finishedGames.games)))
 
-/* ---------- la grille ---------- */
+/* ---------- la difficulté : Standard ou Expert ---------- */
+
+const MODE_LABELS = { standard: 'Standard', expert: 'Expert' }
+const chosenMode = ref(null)
+/** Celle choisie ; avant tout choix, Standard, sauf si toutes les parties sont en expert. */
+const mode = computed({
+  get: () => chosenMode.value
+    ?? (!statsOfMode(allStats.value, 'standard')?.totals.played && statsOfMode(allStats.value, 'expert')?.totals.played ? 'expert' : 'standard'),
+  set: value => { chosenMode.value = value }
+})
+const modeLabel = computed(() => MODE_LABELS[mode.value].toLowerCase())
+/** Les statistiques montrées : celles de la difficulté choisie. */
+const stats = computed(() => statsOfMode(allStats.value, mode.value))
+
+/* ---------- les héros et les méchants ---------- */
 
 const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`
 const onlinePrecon = heroId => ONLINE_PRECONS.find(precon => precon.id === heroId)
 /** Le nom d'un héros : celui de la table, sinon celui de son précon lu sur MarvelCDB, sinon son identifiant. */
 const heroLabel = heroId => heroName(heroId) || onlinePrecon(heroId)?.name || heroId
+/** Son portrait ; sans recadrage, l'image entière est sa carte d'identité. */
+const heroPortrait = heroId => portraitOf('hero', heroId, onlinePrecon(heroId)?.heroCode)
 
 /**
- * Les méchants, en colonnes : {id, name, scenarioTitle (le titre du scénario, s'il diffère du nom du méchant, ou
- * null), title (pour l'infobulle : « Crossbones · Attaque sur le Mont Athéna »), portrait}.
+ * Les méchants, dans l'ordre de la grille : {id, name, scenarioTitle (le titre du scénario, s'il diffère du nom du
+ * méchant, ou null), title (pour l'infobulle : « Crossbones · Attaque sur le Mont Athéna »), portrait}.
  */
 const villains = computed(() => statsScenarios(stats.value).map(id => {
   const scenario = SCENARIOS.find(candidate => candidate.id === id)
@@ -69,20 +93,59 @@ const villains = computed(() => statsScenarios(stats.value).map(id => {
   const scenarioTitle = scenario?.title && scenario.title !== name ? scenario.title : null
   return { id, name, scenarioTitle, title: scenarioTitle ? `${name} · ${scenarioTitle}` : name, portrait: portraitOf('villain', id) }
 }))
-/** Les lignes : heroBoard, avec le nom et le portrait de chaque héros. */
+/** Les héros joués à cette difficulté (heroBoard), avec leur nom et leur portrait. */
 const rows = computed(() => heroBoard(stats.value, villains.value.map(villain => villain.id)).map(row => ({
-  ...row, label: heroLabel(row.hero), portrait: portraitOf('hero', row.hero, onlinePrecon(row.hero)?.heroCode)
+  ...row, label: heroLabel(row.hero), portrait: heroPortrait(row.hero)
 })))
-const totals = computed(() => {
-  const { played = 0, wins = 0 } = stats.value?.totals ?? {}
-  const beaten = villains.value.filter((_, index) => rows.value.some(row => row.cells[index].beaten)).length
-  return { played, wins, losses: played - wins, rate: winRate({ played, wins }), beaten }
-})
+const anyGame = computed(() => !!allStats.value?.totals?.played)
 
+/* ---------- les deux écrans : les héros, puis un héros ---------- */
+
+/** Le héros choisi (2e écran), ou null (1er écran). */
+const heroId = ref(null)
+/** Sa ligne ; sans partie à cette difficulté, une ligne vide (tous les méchants éteints). */
+const heroRow = computed(() => {
+  if (!heroId.value) return null
+  return rows.value.find(row => row.hero === heroId.value) ?? {
+    hero: heroId.value, played: 0, wins: 0, beatenCount: 0, label: heroLabel(heroId.value), portrait: heroPortrait(heroId.value),
+    cells: villains.value.map(villain => ({ scenario: villain.id, played: 0, wins: 0, losses: 0, beaten: false }))
+  }
+})
+// Le bouton appuyé disparaît avec son écran : le focus va, une fois l'écran suivant entré (Transition, after-enter),
+// au nom du héros (lu par les lecteurs d'écran), ou au retour à la vignette du héros quitté
+const heroHeading = ref(null)
+const statsPage = ref(null)
+/** {heading: true} ou {hero: identifiant} : où mettre le focus à l'entrée de l'écran ; null sinon. */
+let focusOnEnter = null
+function openHero(id) {
+  focusOnEnter = { heading: true }
+  heroId.value = id
+}
+function backToHeroes() {
+  focusOnEnter = { hero: heroId.value }
+  heroId.value = null
+}
+function screenEntered() {
+  const target = focusOnEnter
+  focusOnEnter = null
+  const element = target?.heading ? heroHeading.value
+    : target?.hero && statsPage.value?.querySelector(`[data-hero="${CSS.escape(target.hero)}"]`)
+  element?.focus({ preventScroll: true })
+}
+
+/** Ce que compte l'emblème : toutes les parties (1er écran) ou celles du héros (2e). */
+const shown = computed(() => {
+  const { played = 0, wins = 0 } = heroRow.value ?? stats.value?.totals ?? {}
+  return { played, wins, rate: winRate({ played, wins }) }
+})
+const summaryLabel = computed(() => `${heroRow.value ? `${heroRow.value.label} : ` : ''}${plural(shown.value.wins, 'victoire')} sur `
+  + `${plural(shown.value.played, 'partie')} en ${modeLabel.value}${shown.value.played ? `, ${shown.value.rate} %` : ''}`)
+
+const heroTileLabel = row => `${row.label} : ${plural(row.wins, 'victoire')} sur ${plural(row.played, 'partie')}. Voir ses statistiques`
 const scoreLabel = cell => `${plural(cell.wins, 'victoire')}, ${plural(cell.losses, 'défaite')}`
 function cellLabel(row, cell, villain) {
-  if (!cell.played) return `${row.label} n’a pas encore affronté ${villain.name}`
-  return `${row.label} contre ${villain.name} : ${scoreLabel(cell)}${cell.beaten ? ', méchant battu' : ''}. Voir les decks`
+  if (!cell.played) return `${row.label} n’a pas encore affronté ${villain.name} en ${modeLabel.value}`
+  return `${row.label} contre ${villain.name} : ${scoreLabel(cell)}${cell.beaten ? ', méchant vaincu' : ''}. Voir les decks`
 }
 
 /* ---------- le détail d'une case ---------- */
@@ -102,209 +165,299 @@ function closeDetail() {
 
 <template>
   <BaseModal title="Statistiques" wide without-zoom>
-    <template #header>
-      <p class="source">{{ source }}</p>
-    </template>
-
-    <div class="stats-page">
+    <div ref="statsPage" class="stats-page">
       <p v-if="checking || loading" class="note" role="status">Chargement des statistiques…</p>
       <p v-else-if="error" class="form-alert" role="alert">{{ error }}
         <button type="button" class="link-btn" @click="loadAccountStats">Réessayer</button></p>
       <template v-else-if="stats">
-        <ul class="totals" aria-label="Totaux">
-          <li class="total">Parties <strong>{{ totals.played }}</strong></li>
-          <li class="total">Victoires <strong class="win">{{ totals.wins }}</strong></li>
-          <li class="total">Défaites <strong class="loss">{{ totals.losses }}</strong></li>
-          <li class="total">Réussite <strong>{{ totals.played ? `${totals.rate} %` : '–' }}</strong></li>
-          <li class="total">Méchants battus <strong>{{ totals.beaten }} / {{ villains.length }}</strong></li>
-        </ul>
-
-        <p v-if="!totals.played" class="empty note">Aucune partie finie pour l’instant. Une partie compte à sa fin (victoire,
-          héros battu ou manigance achevée) ; « Annuler » sur la fenêtre de fin la retire.</p>
-
-        <div v-else class="board-scroll scroll-y">
-          <table class="board">
-            <caption class="sr-only">Chaque héros contre chaque méchant : victoires et défaites. Un méchant affronté s’ouvre sur
-              les decks qui l’ont combattu.</caption>
-            <colgroup>
-              <col class="hero-col">
-              <col v-for="villain in villains" :key="villain.id">
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col" class="corner">Héros</th>
-                <th v-for="villain in villains" :key="villain.id" scope="col" class="villain-head" :title="villain.title">
-                  <span>{{ villain.name }}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in rows" :key="row.hero">
-                <th scope="row" class="hero">
-                  <span class="hero-inner">
-                    <span class="portrait hero-portrait" aria-hidden="true">
-                      <img v-if="row.portrait.imageUrl" :src="row.portrait.imageUrl" :style="cropStyle(row.portrait.crop)" alt="" draggable="false">
-                      <span v-else class="initials">{{ row.label.slice(0, 2) }}</span>
-                    </span>
-                    <span class="hero-text">
-                      <span class="hero-name">{{ row.label }}</span>
-                      <span class="hero-score">{{ plural(row.played, 'partie') }} · {{ winRate(row) }} %</span>
-                    </span>
-                  </span>
-                </th>
-                <td v-for="(cell, index) in row.cells" :key="cell.scenario" class="cell">
-                  <button v-if="cell.played" type="button" class="villain played" :class="{ beaten: cell.beaten }"
-                    :title="cellLabel(row, cell, villains[index])" :aria-label="cellLabel(row, cell, villains[index])"
-                    @click="openDetail(row, villains[index], $event)">
-                    <span class="frame">
-                      <span class="portrait">
-                        <img v-if="villains[index].portrait.imageUrl" :src="villains[index].portrait.imageUrl"
-                          :style="cropStyle(villains[index].portrait.crop)" alt="" draggable="false">
-                      </span>
-                      <span v-if="cell.beaten" class="skull"><img :src="skullUrl" width="24" height="24" alt="" draggable="false"></span>
-                    </span>
-                    <span class="score" aria-hidden="true"><span class="win">{{ cell.wins }}</span><span class="dash">–</span><span class="loss">{{ cell.losses }}</span></span>
-                  </button>
-                  <span v-else class="villain unplayed" role="img" :title="cellLabel(row, cell, villains[index])" :aria-label="cellLabel(row, cell, villains[index])">
-                    <span class="frame">
-                      <span class="portrait">
-                        <img v-if="villains[index].portrait.imageUrl" :src="villains[index].portrait.imageUrl"
-                          :style="cropStyle(villains[index].portrait.crop)" alt="" draggable="false">
-                      </span>
-                    </span>
-                    <span class="score" aria-hidden="true">–</span>
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <!-- l'emblème des victoires, au milieu ; la difficulté à droite -->
+        <div class="summary">
+          <div class="emblem">
+            <img class="emblem-art" :src="emblemUrl" width="277" height="162" alt="" draggable="false">
+            <p class="count" aria-hidden="true"><span class="count-wins">{{ shown.wins }}</span><span class="count-played">/{{ shown.played }}</span></p>
+            <p class="banner" aria-hidden="true">
+              <span class="banner-word"><span class="banner-text">Victoires</span><span v-if="shown.played" class="rate">{{ shown.rate }}%</span></span>
+            </p>
+            <p class="sr-only" aria-live="polite">{{ summaryLabel }}</p>
+          </div>
+          <div class="modes" role="radiogroup" aria-label="Difficulté">
+            <label v-for="option in STATS_MODES" :key="option">
+              <input v-model="mode" type="radio" :name="modeName" :value="option">
+              <span>{{ MODE_LABELS[option] }}</span>
+            </label>
+          </div>
         </div>
 
-        <p v-if="totals.played" class="legend note">
-          <span class="skull small" aria-hidden="true"><img :src="skullUrl" width="24" height="24" alt="" draggable="false"></span>
-          méchant battu au moins une fois · <span class="win">victoires</span> – <span class="loss">défaites</span> · un appui sur un
-          méchant affronté montre les decks qui l’ont combattu</p>
-        <p v-if="!signedIn && accountStore.available" class="note">Les parties finies sans être connecté sont gardées dans ce navigateur.
-          Connecté, la page montre celles de votre compte, sur tous vos appareils.
-          <button type="button" class="link-btn" @click="ui.openModal('account', { view: 'stats' })">Se connecter</button></p>
+        <Transition name="screen" mode="out-in" @after-enter="screenEntered">
+          <!-- 1er écran : les héros joués (sans partie, ce qu'il faut pour en compter une), puis d'où viennent les parties -->
+          <section v-if="!heroRow" key="heroes" class="screen" aria-label="Héros joués">
+            <div class="scroll-area scroll-y">
+              <p v-if="!anyGame" class="empty note">Aucune partie finie pour l’instant. Une partie compte à sa fin (victoire,
+                héros battu ou manigance achevée) ; « Continuer la partie » sur la fenêtre de fin la retire.</p>
+              <p v-else-if="!rows.length" class="empty note">Aucune partie finie en {{ modeLabel }} pour l’instant.</p>
+              <template v-else>
+                <p class="list-title" aria-hidden="true">Choisissez un héros</p>
+                <ul class="heroes">
+                  <li v-for="row in rows" :key="row.hero">
+                    <button type="button" class="hero-tile" :data-hero="row.hero" :title="heroTileLabel(row)" :aria-label="heroTileLabel(row)"
+                      @click="openHero(row.hero)">
+                      <span class="portrait" aria-hidden="true">
+                        <img v-if="row.portrait.imageUrl" :src="row.portrait.imageUrl" :style="cropStyle(row.portrait.crop)" alt="" draggable="false">
+                        <span v-else class="initials">{{ row.label.slice(0, 2) }}</span>
+                      </span>
+                      <span class="hero-name" aria-hidden="true"><span>{{ row.label }}</span></span>
+                      <span class="score" aria-hidden="true"><span class="win">{{ row.wins }}</span><span class="of">/{{ row.played }}</span></span>
+                    </button>
+                  </li>
+                </ul>
+              </template>
+            </div>
+            <p v-if="signedIn" class="note source">Les parties du compte de {{ accountStore.account.name }}, sur tous vos appareils.</p>
+            <p v-else class="note source">Les parties finies dans ce navigateur.<template v-if="accountStore.available"> Connecté, celles
+              de votre compte, sur tous vos appareils.
+              <button type="button" class="link-btn" @click="ui.openModal('account', { view: 'stats' })">Se connecter</button></template></p>
+          </section>
+
+          <!-- 2e écran (maquette) : la carte du héros, et ses méchants -->
+          <section v-else :key="`hero-${heroRow.hero}`" class="screen" :aria-label="heroRow.label">
+            <h3 ref="heroHeading" class="sr-only" tabindex="-1">{{ heroRow.label }}</h3>
+            <div class="scroll-area scroll-y">
+              <div class="hero-board">
+                <div class="hero-card" aria-hidden="true">
+                  <img v-if="heroRow.portrait.imageUrl" :src="heroRow.portrait.imageUrl" width="394" height="560" alt="" draggable="false">
+                  <span v-else class="card-fallback">{{ heroRow.label }}</span>
+                </div>
+                <!-- dix méchants par rangée au plus : le nom en haut, le portrait, le score en bas -->
+                <ul class="villains">
+                  <li v-for="(cell, index) in heroRow.cells" :key="cell.scenario">
+                    <button v-if="cell.played" type="button" class="villain played" :class="{ beaten: cell.beaten }"
+                      :title="cellLabel(heroRow, cell, villains[index])" :aria-label="cellLabel(heroRow, cell, villains[index])"
+                      @click="openDetail(heroRow, villains[index], $event)">
+                      <span class="villain-name" aria-hidden="true"><span>{{ villains[index].name }}</span></span>
+                      <span class="frame">
+                        <span class="portrait">
+                          <img v-if="villains[index].portrait.imageUrl" :src="villains[index].portrait.imageUrl"
+                            :style="cropStyle(villains[index].portrait.crop)" alt="" draggable="false">
+                        </span>
+                        <span v-if="cell.beaten" class="medal"><img :src="medalUrl" width="17" height="29" alt="" draggable="false"></span>
+                      </span>
+                      <span class="score" aria-hidden="true"><span class="win">{{ cell.wins }}</span><span class="of">/{{ cell.losses }}</span></span>
+                    </button>
+                    <span v-else class="villain unplayed" role="img" :title="cellLabel(heroRow, cell, villains[index])"
+                      :aria-label="cellLabel(heroRow, cell, villains[index])">
+                      <span class="villain-name" aria-hidden="true"><span>{{ villains[index].name }}</span></span>
+                      <span class="frame">
+                        <span class="portrait">
+                          <img v-if="villains[index].portrait.imageUrl" :src="villains[index].portrait.imageUrl"
+                            :style="cropStyle(villains[index].portrait.crop)" alt="" draggable="false">
+                        </span>
+                      </span>
+                      <span class="score" aria-hidden="true">–</span>
+                    </span>
+                  </li>
+                </ul>
+              </div>
+              <p v-if="!heroRow.played" class="empty-mode note">Aucune partie de {{ heroRow.label }} en {{ modeLabel }} pour l’instant.</p>
+            </div>
+          </section>
+        </Transition>
       </template>
     </div>
 
     <template #actions>
+      <button v-if="heroRow" type="button" class="modal-btn" @click="backToHeroes">Retour</button>
       <span class="sp" />
       <button type="button" class="modal-btn" @click="ui.closeModal()">Fermer</button>
     </template>
 
     <StatsDecks v-if="detail" :hero-label="detail.row.label" :hero-portrait="detail.row.portrait" :villain="detail.villain"
-      :decks="detail.decks" @close="closeDetail" />
+      :decks="detail.decks" :mode-label="MODE_LABELS[mode]" @close="closeDetail" />
   </BaseModal>
 </template>
 
 <style scoped>
-/* ---------- l'en-tête : d'où viennent les parties, à droite, à 20 px du bord, à la hauteur du titre ---------- */
-.source {
-  position: absolute; top: calc(48 * var(--su)); right: calc(24 * var(--su)); margin: 0;
-  font: 600 max(12px, calc(14 * var(--su)))/1.2 var(--font-text); color: var(--muted);
-}
-
 /* ---------- le contenu : presque de bord à bord de la fenêtre (24 px des bords, et non à sa marge de 10 %) ----------
-   Il prend toute la hauteur du milieu de la fenêtre, qui ne défile plus : la grille défile seule, entre les totaux et
-   la légende ; elle prend la place qu'il lui faut, au plus celle qui reste */
+   Il prend toute la hauteur du milieu de la fenêtre, qui ne défile plus : le bas d'un écran défile seul, sous
+   l'emblème ; il prend la place qu'il lui faut, au plus celle qui reste */
 .modal :deep(.box-body) { overflow: hidden; grid-template-rows: minmax(0, 1fr); }
 .stats-page {
   width: calc(100cqw - 48 * var(--su)); min-height: 0; margin-inline: calc((100% - 100cqw) / 2 + 24 * var(--su));
-  display: grid; grid-template-rows: auto minmax(0, max-content); grid-auto-rows: auto; gap: calc(16 * var(--su)); align-content: start;
+  display: grid; grid-template-rows: auto minmax(0, max-content); gap: calc(16 * var(--su)); align-content: start;
 }
-.board-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-right: 4px; }
-.stats-page > p { margin: 0; }
+.screen { min-height: 0; display: grid; grid-template-rows: minmax(0, max-content); grid-auto-rows: auto; gap: calc(16 * var(--su)); align-content: start; }
+/* la médaille et la carte inclinée débordent un peu de leur case : le défilement leur laisse de la place */
+.scroll-area { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: calc(12 * var(--su)) 4px calc(12 * var(--su)) 0; }
+/* d'où viennent les parties : sur une ligne si elle tient (main.css limite les paragraphes des fenêtres à 68 caractères) */
+.source { max-width: none; }
 .win { color: var(--yellow); }
-.loss { color: #ff7d7d; }
+.of { color: #c2c3fd; }
+.empty { max-width: none; padding: calc(30 * var(--su)) 0; text-align: center; }
+.empty-mode { margin-top: calc(16 * var(--su)); max-width: none; text-align: center; }
 
-/* les totaux, comme ce que note le registre d'une campagne (CampaignsModal) */
-.totals { display: flex; flex-wrap: wrap; gap: calc(10 * var(--su)) calc(28 * var(--su)); margin: 0; padding: 0; list-style: none; }
-.total {
-  display: flex; align-items: center; gap: calc(8 * var(--su));
-  font: 700 max(13px, calc(16 * var(--su)))/1.2 var(--font-text); letter-spacing: -.02em; text-transform: uppercase; color: #c2c3fd;
-}
-.total strong {
-  display: grid; place-items: center; min-width: calc(44 * var(--su)); padding: calc(6 * var(--su)) calc(10 * var(--su)); border-radius: 4px;
-  background: rgb(63 64 121 / .25); font-size: max(18px, calc(24 * var(--su))); line-height: 1.2; white-space: nowrap; color: #fff;
-}
-.total strong.win { color: var(--yellow); }
-.total strong.loss { color: #ff7d7d; }
-.empty { padding: calc(30 * var(--su)) 0; text-align: center; }
+/* d'un écran à l'autre : un fondu, l'écran qui arrive glisse un peu */
+.screen-enter-active, .screen-leave-active { transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out); }
+.screen-enter-from { opacity: 0; transform: translateY(6px); }
+.screen-leave-to { opacity: 0; }
 
-/* ---------- la grille : la colonne des héros, puis une colonne égale par méchant ---------- */
-.board { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
-.hero-col { width: max(150px, calc(214 * var(--su))); }
-/* les noms des méchants restent en haut quand la grille défile, sur le fond du contenu */
-thead th {
-  position: sticky; top: 0; z-index: 2;
-  padding: 0 calc(3 * var(--su)) calc(10 * var(--su)); vertical-align: bottom;
-  background: #1c2144; border-bottom: 1px solid rgb(170 176 248 / .15);
-  font: italic 700 max(12px, calc(15 * var(--su)))/1.05 var(--font-display); letter-spacing: -.01em; text-transform: uppercase; color: var(--label);
+/* ---------- le haut (maquette) : l'emblème, 12 px sous l'en-tête, au milieu ; la difficulté à droite ----------
+   Les mesures de la maquette, en pixels (--su) : l'emblème fait 277 × 204 ; un filet de bord à bord le ferme */
+.summary { position: relative; height: calc(214 * var(--su)); margin-top: calc(-66 * var(--su)); }
+@media (max-height: 800px) {
+  .summary { margin-top: calc(-51 * var(--su)); }
 }
-.corner { text-align: left; padding-left: calc(4 * var(--su)); }
-/* deux lignes au plus : « Kraven le Chasseur », « L'Homme Absorbant » */
-.villain-head span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-align: center; overflow-wrap: anywhere; }
-tbody tr + tr :is(th, td) { border-top: 1px solid rgb(52 66 108 / .55); }
-tbody :is(th, td) { padding: calc(10 * var(--su)) calc(3 * var(--su)); vertical-align: middle; }
+.summary::after {
+  content: ''; position: absolute; bottom: 0; left: calc(-24 * var(--su)); right: calc(-24 * var(--su));
+  height: 1px; background: rgb(53 57 112 / .25);
+}
+.emblem { position: absolute; top: 0; left: 50%; width: calc(277.145 * var(--su)); height: calc(204 * var(--su)); transform: translateX(-50%); }
+/* le fond de l'emblème (ailes, étoile couronnée, cercle ; embleme-fond.webp, 277 × 162, son fond bleu rendu
+   transparent) : toute la largeur, 32 px sous le haut, l'étoile à sa place de la maquette */
+.emblem-art {
+  position: absolute; left: 0; top: calc(32 * var(--su)); width: calc(277 * var(--su)); height: calc(162 * var(--su));
+  max-width: none; pointer-events: none; user-select: none;
+}
+/* les victoires (jaune, 60 px) sur les parties (lavande, 40 px), sur leur ligne de base */
+.count {
+  position: absolute; left: 50%; top: calc(63 * var(--su)); transform: translateX(-50%);
+  display: flex; align-items: baseline; gap: calc(3 * var(--su)); white-space: nowrap;
+  font-family: var(--font-display); font-style: italic; font-weight: 700; line-height: 1.2; letter-spacing: -.02em;
+}
+.count-wins { font-size: calc(60 * var(--su)); color: var(--yellow); }
+.count-played { font-size: calc(40 * var(--su)); color: #c2c3fd; }
+/* le bandeau : rouge au milieu, fondu dans le bleu nuit des deux côtés ; le mot blanc qui grisonne vers le bas, au
+   milieu, et à sa droite le pourcentage, dans un cadre jaune, un peu plus haut que lui */
+.banner {
+  position: absolute; left: 50%; top: calc(130 * var(--su)); width: calc(314 * var(--su)); height: calc(40 * var(--su));
+  transform: translateX(-50%); display: grid; place-items: center;
+  background: linear-gradient(90deg, #191e3d, #860909 47.115%, #191e3a); box-shadow: 0 4px 4px rgb(0 0 0 / .25);
+}
+.banner-word { position: relative; display: block; }
+.banner-text {
+  display: block;
+  font: italic 700 calc(36 * var(--su))/1.2 var(--font-display); letter-spacing: -.02em; text-transform: uppercase;
+  background: linear-gradient(180deg, #fff 44.828%, #999); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 4px rgb(0 0 0 / .25));
+}
+.rate {
+  position: absolute; left: calc(100% + 8 * var(--su)); top: calc(5 * var(--su));
+  padding: 1px 4px; border: 1px solid var(--yellow); border-radius: 2px; white-space: nowrap;
+  font: italic 700 max(11px, calc(14 * var(--su)))/1.2 var(--font-display); letter-spacing: -.02em; color: var(--yellow);
+}
+/* la difficulté : deux boutons à filet fin, à droite, à la hauteur du bas du bandeau ; le choix fait est plein */
+.modes { position: absolute; right: 0; top: calc(156 * var(--su)); display: flex; gap: 10px; }
+.modes label { position: relative; cursor: pointer; }
+.modes input { position: absolute; opacity: 0; pointer-events: none; }
+.modes span {
+  display: block; padding: 10px; border: 1px solid #303365; border-radius: 4px;
+  font: 500 14px/1.2 var(--font-text); text-transform: uppercase; color: #c2c3fd;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.modes input:checked + span { background: rgb(48 51 101 / .85); color: #fff; }
+.modes input:focus-visible + span { outline: 2px solid var(--yellow); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .modes label:hover input:not(:checked) + span { background: rgb(48 51 101 / .4); color: #fff; }
+}
 
-/* le héros : son portrait, son nom, ses parties */
-.hero { text-align: left; font-weight: 400; }
-.hero-inner { display: flex; align-items: center; gap: calc(12 * var(--su)); min-width: 0; }
+/* ---------- les portraits (héros et méchants) : un carré découpé dans la carte ---------- */
 .portrait {
   position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 1;
   border: 1px solid #34426c; border-radius: 6px; background: #202651; box-shadow: 0 0 0 2px rgb(0 0 0 / .45);
 }
 .portrait img { position: absolute; max-width: none; }
-.hero-portrait { flex: none; width: max(40px, calc(58 * var(--su))); }
 .initials { font: italic 700 18px/1 var(--font-display); text-transform: uppercase; color: #fff; }
-.hero-text { display: grid; gap: 2px; min-width: 0; }
-.hero-name {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: italic 700 max(15px, calc(21 * var(--su)))/1.05 var(--font-display); letter-spacing: -.01em; text-transform: uppercase; color: #fff;
-}
-.hero-score { font-size: max(11px, calc(13 * var(--su))); color: var(--muted); white-space: nowrap; }
-
-/* un méchant : son portrait (la tête de mort en haut à droite s'il a été battu), et dessous le score */
-.cell { text-align: center; }
-.villain {
-  display: inline-grid; justify-items: center; gap: calc(5 * var(--su)); width: 100%; max-width: calc(76 * var(--su));
-  padding: calc(4 * var(--su)) 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit;
-}
-.frame { position: relative; display: block; width: min(100%, calc(58 * var(--su))); min-width: 30px; }
-.villain .portrait { width: 100%; }
 .score {
-  display: flex; gap: 3px; justify-content: center;
+  display: flex; justify-content: center;
   font: 700 max(13px, calc(17 * var(--su)))/1 var(--font-display); font-variant-numeric: tabular-nums;
 }
-.dash { color: var(--muted); }
+/* un bouton : il s'éclaire et luit au survol, s'enfonce à l'appui */
+.hero-tile, .played { cursor: pointer; transition: transform 140ms var(--ease-out); }
+.hero-tile .portrait, .played .portrait { transition: border-color 150ms ease, box-shadow 150ms ease, filter 150ms ease; }
+.hero-tile:active, .played:active { transform: scale(.96); }
+.hero-tile:focus-visible, .played:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  :is(.hero-tile, .played):hover .portrait {
+    filter: brightness(1.12); border-color: var(--yellow); box-shadow: 0 0 0 2px rgb(0 0 0 / .45), 0 0 14px rgb(255 193 24 / .45);
+  }
+}
+
+/* ---------- 1er écran : les héros joués, en vignettes, au milieu ---------- */
+.list-title {
+  max-width: none; margin-bottom: calc(18 * var(--su)); text-align: center;
+  font: italic 700 max(12px, calc(16 * var(--su)))/1.05 var(--font-display); letter-spacing: -.01em; text-transform: uppercase; color: var(--label);
+}
+/* une grille au milieu, autant de colonnes que de héros (au plus ce qui tient) ; chaque vignette prend trois rangées
+   de la grille (sous-grille) : les noms d'une rangée de vignettes ont la même hauteur (deux lignes si l'un en
+   prend deux), les scores restent alignés */
+.heroes {
+  --tile: max(84px, calc(118 * var(--su)));
+  display: grid; grid-template-columns: repeat(auto-fit, var(--tile)); justify-content: center;
+  gap: calc(24 * var(--su)) calc(18 * var(--su)); margin: 0; padding: 0; list-style: none;
+}
+.heroes li { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
+.hero-tile {
+  display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: calc(7 * var(--su)); justify-items: center;
+  width: var(--tile); padding: calc(3 * var(--su)) 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit;
+}
+.hero-tile .portrait { width: max(64px, calc(96 * var(--su))); }
+.hero-name {
+  display: grid; align-items: start; width: 100%;
+  font: italic 700 max(13px, calc(17 * var(--su)))/1.05 var(--font-display); letter-spacing: -.01em; text-transform: uppercase; color: #fff;
+}
+.hero-name span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
+.hero-tile .score { font-size: max(15px, calc(20 * var(--su))); }
+
+/* ---------- 2e écran (maquette) : la carte du héros, inclinée, puis ses méchants ---------- */
+.hero-board {
+  display: grid; grid-template-columns: max(150px, calc(214 * var(--su))) minmax(0, 1fr); align-items: center;
+  padding-top: calc(12 * var(--su));
+}
+.hero-card { justify-self: start; width: max(110px, calc(176 * var(--su))); margin-left: calc(4 * var(--su)); rotate: 4deg; }
+.hero-card img {
+  display: block; width: 100%; height: auto; aspect-ratio: 394 / 560; object-fit: cover;
+  border-radius: calc(9 * var(--su)); box-shadow: 0 0 0 2px rgb(0 0 0 / .45), 0 8px 18px rgb(0 0 0 / .45);
+}
+.card-fallback {
+  display: grid; place-items: center; aspect-ratio: 394 / 560; padding: 8px; border: 1px solid #34426c; border-radius: calc(9 * var(--su));
+  background: #202651; text-align: center; font: italic 700 18px/1.1 var(--font-display); text-transform: uppercase; color: #fff;
+}
+/* les méchants : dix par rangée au plus, les suivants dessous */
+.villains {
+  display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: calc(14 * var(--su)) calc(6 * var(--su));
+  margin: 0; padding: 0; list-style: none;
+}
+.villains li { display: grid; justify-items: center; min-width: 0; }
+/* un méchant : son nom, son portrait (la médaille en haut à droite s'il a été vaincu), et dessous le score */
+.villain {
+  display: grid; justify-items: center; gap: calc(5 * var(--su)); width: 100%; max-width: calc(86 * var(--su));
+  padding: calc(3 * var(--su)) 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit;
+}
+/* deux lignes au plus (« Kraven le Chasseur », « L'Homme Absorbant ») ; la place de deux lignes toujours prise, pour
+   que les portraits d'une rangée restent alignés, le nom collé au portrait */
+.villain-name {
+  display: grid; align-items: end; width: 100%; min-height: 2.1em;
+  font: italic 700 max(11px, calc(14 * var(--su)))/1.05 var(--font-display); letter-spacing: -.01em; text-transform: uppercase; color: var(--label);
+}
+.villain-name span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
+.frame { position: relative; display: block; width: min(100%, calc(58 * var(--su))); min-width: 30px; }
+.villain .portrait { width: 100%; }
 /* jamais affronté : éteint */
+.unplayed .villain-name { opacity: .45; }
 .unplayed .portrait { border-color: rgb(52 66 108 / .5); box-shadow: none; }
 .unplayed .portrait img { filter: grayscale(1) brightness(.55); opacity: .3; }
 .unplayed .score { color: #4b4f94; }
-/* affronté : un bouton qui ouvre le détail ; il s'éclaire et luit au survol, s'enfonce à l'appui */
-.played { cursor: pointer; transition: transform 140ms var(--ease-out); }
-.played .portrait { transition: border-color 150ms ease, box-shadow 150ms ease, filter 150ms ease; }
-.played:active { transform: scale(.96); }
-.played:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
-@media (hover: hover) and (pointer: fine) {
-  .played:hover .portrait { filter: brightness(1.12); border-color: var(--yellow); box-shadow: 0 0 0 2px rgb(0 0 0 / .45), 0 0 14px rgb(255 193 24 / .45); }
-}
-/* la tête de mort : un disque rouge, cerné du fond, à cheval sur le coin haut droit du portrait */
-.skull {
-  position: absolute; top: calc(-7 * var(--su)); right: calc(-7 * var(--su)); z-index: 1;
-  display: grid; place-items: center; width: max(17px, calc(24 * var(--su))); aspect-ratio: 1;
+/* la médaille : un disque rouge, cerné du fond, à cheval sur le coin haut droit du portrait. Largeur et hauteur
+   fixées toutes les deux (--medal) : la médaille, plus haute que large, ne l'étire pas en ovale */
+.medal {
+  --medal: max(18px, calc(26 * var(--su)));
+  position: absolute; top: calc(-8 * var(--su)); right: calc(-8 * var(--su)); z-index: 1;
+  display: grid; place-items: center; box-sizing: border-box; width: var(--medal); height: var(--medal); overflow: hidden;
   border: 2px solid #1c2144; border-radius: 50%; background: var(--red-ui); box-shadow: 0 1px 3px rgb(0 0 0 / .5);
 }
-.skull img { width: 72%; height: auto; }
-/* la légende, sur une ligne si elle tient (main.css limite les paragraphes des fenêtres à 68 caractères) */
-.legend { max-width: none; }
-.skull.small { position: static; display: inline-grid; width: 18px; margin-right: 2px; border-width: 1px; vertical-align: -4px; }
+.medal img { width: auto; height: calc(var(--medal) * .6); }
 
 @media (prefers-reduced-motion: reduce) {
-  .played, .played .portrait { transition: none; }
-  .played:active { transform: none; }
+  .hero-tile, .played, .hero-tile .portrait, .played .portrait, .screen-enter-active, .screen-leave-active { transition: none; }
+  .hero-tile:active, .played:active { transform: none; }
+  .screen-enter-from { transform: none; }
 }
 </style>

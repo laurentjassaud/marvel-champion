@@ -168,7 +168,8 @@ export const useGameStore = defineStore('game', () => {
 
   /**
    * L'état de la partie juste avant le changement présenté par la fenêtre ouverte (étape du méchant,
-   * manigance, victoire, défaite, héros battu), en texte JSON : le bouton « Annuler » de la fenêtre le remet en place.
+   * manigance, victoire, défaite, héros battu), en texte JSON : le bouton « Annuler » de la fenêtre
+   * (« Continuer la partie » à la victoire et à la défaite) le remet en place.
    * Gardé hors de l'état réactif : ce n'est pas une partie, et il n'est pas enregistré.
    */
   let stateBeforeChange = null

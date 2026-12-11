@@ -56,7 +56,7 @@ const CONTACT = 'contact@gameboxheroes.fr'
         <li><strong>But :</strong> Retrouver vos decks et vos campagnes sur tous vos appareils, et suivre vos statistiques. Rien d'autre&nbsp;!<br>Vos données ne sont ni vendues, ni cédées.</li>
         <li><strong>Base légale :</strong> Votre consentement, donné en cochant la case à la création du compte.</li>
         <li><strong>Accès :</strong> L'éditeur seul. Les données sont enregistrées chez l'hébergeur (Diatem)&nbsp;; les mails du compte (confirmation de l'adresse, mot de passe oublié) partent par OVH.</li>
-        <li><strong>Durée :</strong> Jusqu'à la suppression de votre compte, possible à tout moment (Mon compte → Compte → Supprimer mon compte)&nbsp;: tout est alors effacé aussitôt. Un compte dont l'adresse n'est jamais confirmée est effacé au bout de 30 jours.</li>
+        <li><strong>Durée :</strong> Jusqu'à la suppression de votre compte, possible à tout moment (Mon compte → Supprimer mon compte)&nbsp;: tout est alors effacé aussitôt. Un compte dont l'adresse n'est jamais confirmée est effacé au bout de 30 jours.</li>
         <li><strong>Anti-abus :</strong> Une empreinte de votre adresse IP et de votre adresse e-mail (jamais les adresses elles-mêmes) limite les tentatives répétées pendant une heure.</li>
       </ul>
     </section>

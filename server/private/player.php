@@ -243,7 +243,9 @@ function aspect_list(string $aspects): array
  * Les statistiques du joueur, sur ses parties finies :
  *   totals     {played, wins}
  *   decks      par deck (précon ou deck perso), du plus récemment joué au plus ancien : {key, label, hero, aspects,
- *              played, wins, lastPlayedAt, opponents: [{scenario, played, wins}]} (le nom et l'affinité de sa dernière partie)
+ *              played, wins, lastPlayedAt, opponents: [{scenario, played, wins, expertPlayed, expertWins}]} (le nom et
+ *              l'affinité de sa dernière partie ; expertPlayed et expertWins : les parties en expert, comptées dans
+ *              played et wins, pour le sélecteur Standard / Expert de la page « Statistiques »)
  *   opponents  par adversaire (scénario), du plus joué au moins joué : {scenario, played, wins, byAspects: [{aspects,
  *              played, wins}]}, le détail par affinité du deck joué
  */
@@ -267,9 +269,11 @@ function stats(PDO $pdo, int $accountId): array
         $decks[$row['deck_key']] = ['key' => $row['deck_key'], 'label' => $label, 'hero' => $hero, 'aspects' => aspect_list($aspects),
             'played' => (int) $row['played'], 'wins' => (int) $row['wins'], 'lastPlayedAt' => $row['last_played'], 'opponents' => []];
     }
-    foreach ($query("SELECT deck_key, scenario, COUNT(*) AS played, SUM(result = 'victory') AS wins FROM player_games
+    foreach ($query("SELECT deck_key, scenario, COUNT(*) AS played, SUM(result = 'victory') AS wins,
+        SUM(expert = 1) AS expert_played, SUM(expert = 1 AND result = 'victory') AS expert_wins FROM player_games
         WHERE account_id = :account GROUP BY deck_key, scenario ORDER BY played DESC, scenario") as $row) {
-        $decks[$row['deck_key']]['opponents'][] = ['scenario' => $row['scenario'], 'played' => (int) $row['played'], 'wins' => (int) $row['wins']];
+        $decks[$row['deck_key']]['opponents'][] = ['scenario' => $row['scenario'], 'played' => (int) $row['played'], 'wins' => (int) $row['wins'],
+            'expertPlayed' => (int) $row['expert_played'], 'expertWins' => (int) $row['expert_wins']];
     }
 
     $opponents = [];

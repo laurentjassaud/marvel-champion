@@ -1,7 +1,8 @@
 <script setup>
 // La fenêtre de fin quand le héros tombe à 0 PV (moteur : addDamage, heroDefeated) : « Spider-Man a été
-// battu par Rhino. » La partie est perdue ; « Annuler » remet la partie dans l'état d'avant le dernier dégât ;
-// « Enregistrer » la télécharge, pour la revoir ensuite (onglet Journal, stores/gameReplay.js).
+// battu par Rhino. » La partie est perdue. Les boutons sont ceux de la victoire (VillainModal) : « Continuer la
+// partie » remet la partie dans l'état d'avant le dernier dégât ; « Enregistrer » la télécharge, pour la revoir
+// ensuite (onglet Journal, stores/gameReplay.js) ; « Nouvelle partie » ramène à la page d'accueil (ui.openIntro).
 // Deadpool, lui, n'est pas battu sous forme de héros (heroRegenerates, rules.js regeneratesAtZero) : la même
 // fenêtre explique ce qui s'est passé (1 PV, alter ego, 1 pion Accélération), et la partie continue. Elle montre
 // l'identité : elle se passe de la carte agrandie de la colonne de droite et se centre sur tout l'écran (withoutZoom).
@@ -48,17 +49,23 @@ function restart() {
       </div>
     </div>
     <template #actions>
-      <!-- un clic de trop sur les PV : la partie revient à l'état d'avant ce dégât -->
-      <button type="button" class="modal-btn" title="Revenir à l'état d'avant ce dernier dégât" @click="gameStore.cancelPresentedChange()">Annuler</button>
-      <button v-if="!regenerates" type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Importer une partie » sur l'accueil"
-        @click="gameStore.downloadReplay('defeat')">Enregistrer</button>
-      <span class="sp" />
-      <button v-if="regenerates" type="button" class="modal-btn primary" @click="ui.closeModal()">Continuer</button>
+      <!-- Deadpool : un clic de trop sur les PV, la partie revient à l'état d'avant ce dégât -->
+      <template v-if="regenerates">
+        <button type="button" class="modal-btn" title="Revenir à l'état d'avant ce dernier dégât" @click="gameStore.cancelPresentedChange()">Annuler</button>
+        <span class="sp" />
+        <button type="button" class="modal-btn primary" @click="ui.closeModal()">Continuer</button>
+      </template>
+      <!-- la défaite, mêmes boutons que la victoire (VillainModal) : « Continuer la partie » (un clic de trop sur les
+           PV : la partie revient à l'état d'avant ce dégât et reprend), « Nouvelle partie » ramène à la page d'accueil,
+           en campagne aussi -->
       <template v-else>
-        <button type="button" class="modal-btn" @click="ui.closeModal()">Fermer</button>
-        <!-- en campagne, pas de « Nouvelle partie » : on recommence le scénario -->
-        <button type="button" class="modal-btn" :class="{ primary: gameStore.isCampaign }" @click="restart">Recommencer la partie</button>
-        <button v-if="!gameStore.isCampaign" type="button" class="modal-btn primary" @click="ui.openNewGame()">Nouvelle partie</button>
+        <button type="button" class="modal-btn" title="Annuler la défaite : revenir à l'état d'avant ce dernier dégât et continuer la partie"
+          @click="gameStore.cancelPresentedChange()">Continuer la partie</button>
+        <button type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Importer une partie » sur l'accueil"
+          @click="gameStore.downloadReplay('defeat')">Enregistrer</button>
+        <span class="sp" />
+        <button type="button" class="modal-btn" @click="restart">Recommencer la partie</button>
+        <button type="button" class="modal-btn primary" title="Retour à la page d'accueil" @click="ui.openIntro()">Nouvelle partie</button>
       </template>
     </template>
   </BaseModal>

@@ -1,8 +1,8 @@
 <script setup>
 // La fenêtre « Campagnes » (maquette Figma « Campagne(s) ») : les campagnes du joueur, gardées dans ce navigateur
 // (stores/campaigns.js), sans compte ; connecté, elles se synchronisent avec le compte (tous ses appareils).
-// Grande fenêtre (wide), centrée sur tout l'écran. Dans l'en-tête, le titre et son icône, et à droite « Lancer une
-// nouvelle campagne », qui ouvre « Préparation de la campagne » (SetupModal, ui.modal.campaign).
+// Grande fenêtre (wide), centrée sur tout l'écran. Dans l'en-tête, le titre et son icône ; au pied, à droite de
+// « Fermer », « Créer une nouvelle campagne », qui ouvre « Préparation de la campagne » (SetupModal, ui.modal.campaign).
 // Une campagne à la fois, de la plus récente à la plus ancienne : des points et deux flèches passent de l'une à
 // l'autre (une seule campagne : ni points ni flèches, et le titre dit « Campagne »). D'une campagne à l'autre, la
 // bande et le filigrane restent en place : le contenu glisse dans le sens des flèches, élément par élément, une vague
@@ -27,7 +27,7 @@
 // « Continuer la campagne » ouvre alors ce choix d'abord (deckInvalid).
 // Au pied : « Abandonner » (en cours) ou « Effacer de la liste » (gagnée), chacun en deux appuis, qui retirent la
 // campagne de la liste (et du compte) ; l'abandon ramène aussi à l'accueil ; « Changer de deck » (en cours) ;
-// « Fermer » ; et « Continuer la campagne », qui lance le scénario suivant avec le même héros, son deck, la même
+// « Fermer » ; « Créer une nouvelle campagne » (en jaune sans campagne en cours) ; et « Continuer la campagne », qui lance le scénario suivant avec le même héros, son deck, la même
 // difficulté et ses sets conseillés (campaignsStore.nextGameOptions). Ouverte depuis la victoire
 // (ui.modal.campaignId), elle montre cette campagne.
 // L'effet de verre de la bande sur la maquette (un shader Figma) demande React et une interface que les navigateurs
@@ -224,7 +224,7 @@ function toggleDeck() {
 
 /* ---------- les actions ---------- */
 
-/** « Lancer une nouvelle campagne » : « Préparation de la campagne », le héros et la campagne à choisir. */
+/** « Créer une nouvelle campagne » : « Préparation de la campagne », le héros et la campagne à choisir. */
 const startNew = () => ui.openNewGame({ campaign: 'new' })
 
 /**
@@ -281,9 +281,6 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
         <img class="combat-ring" :src="combatRingUrl" width="44.45" height="44.45" alt="" draggable="false">
       </span>
       <span class="title-text">{{ rows.length === 1 ? 'Campagne' : 'Campagnes' }}</span>
-    </template>
-    <template #header>
-      <button type="button" class="modal-btn new-campaign" @click="startNew">Lancer une nouvelle campagne</button>
     </template>
 
     <div class="campaigns">
@@ -411,7 +408,7 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
 
           <section v-else key="none" class="page empty">
             <h2>Aucune campagne pour l’instant</h2>
-            <p class="note slide">« Lancer une nouvelle campagne », en haut, en commence une.<br>Un
+            <p class="note slide">« Créer une nouvelle campagne », en bas, en commence une.<br>Un
               scénario perdu se rejoue et la campagne est gagnée avec son dernier scénario. <br>Vos campagnes sont gardées dans ce
               navigateur, connecté à votre compte, vous les retrouvez sur tous vos appareils.</p>
           </section>
@@ -447,6 +444,8 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
       <button v-if="isActive" type="button" class="modal-btn" :aria-expanded="choosingDeck ? 'true' : 'false'" :disabled="!!preparingId || !!row.log.pending"
         title="Un autre deck du même héros pour le scénario suivant" @click="toggleDeck">Changer de deck</button>
       <button type="button" class="modal-btn" @click="ui.closeModal()">Fermer</button>
+      <!-- l'action principale tant qu'aucune campagne en cours n'a son « Continuer la campagne » à côté -->
+      <button type="button" class="modal-btn" :class="{ primary: !isActive }" @click="startNew">Créer une nouvelle campagne</button>
       <button v-if="isActive" type="button" class="modal-btn primary" :disabled="!!preparingId || !!row.log.pending || choosingHeal || (choosingDeck && deckInvalid)"
         :title="choosingHeal ? 'Choisissez d’abord les PV du héros' : choosingDeck && deckInvalid ? 'Choisissez d’abord un deck valide' : `Scénario suivant : ${villainOf(row.progress.nextScenario)}`"
         @click="play(row.campaign)">
@@ -464,11 +463,6 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
 .combat { left: 0.92%; top: 6.01%; width: 98.19%; height: 87.98%; }
 .combat-ring { inset: 0; width: 100%; height: 100%; }
 .title-text { margin-right: calc(9 * var(--su)); }
-/* « Lancer une nouvelle campagne » : à droite, à 20 px du bord, à la hauteur du titre ; texte blanc */
-.new-campaign { position: absolute; top: calc(43 * var(--su)); right: calc(20 * var(--su)); color: #fff; }
-@media (hover: hover) and (pointer: fine) {
-  .new-campaign:hover:not(:disabled) { color: #fff; }
-}
 
 /* ---------- le contenu : de bord à bord de la fenêtre (100cqw), 27 px plus près de l'en-tête ---------- */
 .campaigns {
@@ -669,9 +663,8 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
   .versus { flex-wrap: wrap; row-gap: 12px; }
   .board { grid-template-columns: repeat(auto-fit, minmax(calc(300 * var(--su)), 1fr)); row-gap: 20px; }
 }
-/* téléphones : le bouton de l'en-tête sous le titre ; la bande à 16 px des bords ; pas de filigrane */
+/* téléphones : la bande à 16 px des bords ; pas de filigrane */
 @media (max-width: 700px) {
-  .new-campaign { position: static; margin-top: 10px; }
   .page { padding-inline: 16px; }
   .title-row { flex-wrap: wrap; }
   .villains { flex-wrap: wrap; }

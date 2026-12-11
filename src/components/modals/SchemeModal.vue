@@ -1,8 +1,10 @@
 <script setup>
 // La fenêtre de la manigance principale achevée (sa menace a atteint son seuil, moteur : addThreat) : le
 // stade suivant l'a remplacée, avec sa menace de départ et son seuil — ou, au dernier stade, c'est la défaite.
-// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant. À la défaite,
-// « Enregistrer » la télécharge, pour la revoir ensuite (onglet Journal, stores/gameReplay.js). Elle montre
+// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant. La défaite a les
+// boutons de la victoire (VillainModal) : « Continuer la partie » remet la partie dans l'état d'avant, « Enregistrer »
+// la télécharge, pour la revoir ensuite (onglet Journal, stores/gameReplay.js), et « Nouvelle partie » ramène à la
+// page d'accueil (ui.openIntro). Elle montre
 // sa carte : elle se passe de la carte agrandie de la colonne de droite et se centre sur tout l'écran (withoutZoom).
 import { computed } from 'vue'
 import BaseModal from './BaseModal.vue'
@@ -62,18 +64,23 @@ function restart() {
       </div>
     </div>
     <template #actions>
-      <!-- un clic de trop sur la menace : la partie revient à l'état d'avant, menace comprise -->
-      <button type="button" class="modal-btn" title="Revenir à l'état d'avant (la menace ajoutée est retirée)" @click="gameStore.cancelPresentedChange()">Annuler</button>
+      <!-- la défaite, mêmes boutons que la victoire (VillainModal) : « Continuer la partie » (un clic de trop sur la
+           menace : la partie revient à l'état d'avant, menace comprise, et reprend), « Nouvelle partie » ramène à la
+           page d'accueil, en campagne aussi -->
       <template v-if="isDefeat">
+        <button type="button" class="modal-btn" title="Annuler la défaite : revenir à l'état d'avant (la menace ajoutée est retirée) et continuer la partie"
+          @click="gameStore.cancelPresentedChange()">Continuer la partie</button>
         <button type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Importer une partie » sur l'accueil"
           @click="gameStore.downloadReplay('defeat')">Enregistrer</button>
         <span class="sp" />
-        <button type="button" class="modal-btn" @click="ui.closeModal()">Fermer</button>
-        <!-- en campagne, pas de « Nouvelle partie » : on recommence le scénario -->
-        <button type="button" class="modal-btn" :class="{ primary: gameStore.isCampaign }" @click="restart">Recommencer la partie</button>
-        <button v-if="!gameStore.isCampaign" type="button" class="modal-btn primary" @click="ui.openNewGame()">Nouvelle partie</button>
+        <button type="button" class="modal-btn" @click="restart">Recommencer la partie</button>
+        <button type="button" class="modal-btn primary" title="Retour à la page d'accueil" @click="ui.openIntro()">Nouvelle partie</button>
       </template>
-      <button v-else type="button" class="modal-btn primary" @click="ui.closeModal()">Continuer</button>
+      <!-- le stade suivant : un clic de trop sur la menace, la partie revient à l'état d'avant, menace comprise -->
+      <template v-else>
+        <button type="button" class="modal-btn" title="Revenir à l'état d'avant (la menace ajoutée est retirée)" @click="gameStore.cancelPresentedChange()">Annuler</button>
+        <button type="button" class="modal-btn primary" @click="ui.closeModal()">Continuer</button>
+      </template>
     </template>
   </BaseModal>
 </template>

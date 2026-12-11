@@ -2,7 +2,8 @@
 // Le cadre commun des fenêtres (maquette Figma « Préparation de la partie », 2e version) : le fond sombre (un
 // appui dessus ferme la fenêtre, sauf si elle attend une réponse), puis le panneau, en trois bandes. En haut, l'en-tête, sur les couvertures de
 // comics : le titre entre ses petits traits, puis ce que la fenêtre y ajoute (slot header : les hexagones et la
-// difficulté de « Nouvelle partie »). Au milieu, le contenu, plus sombre, qui défile. En bas, le pied et ses
+// difficulté de « Nouvelle partie »). Au milieu, le contenu, plus sombre, qui défile (tant qu'il en reste à faire
+// défiler, son bas se fond dans son fond, juste au-dessus du pied : moreBelow). En bas, le pied et ses
 // boutons (slot actions : les autres choix à gauche, puis Annuler ou Fermer, puis l'action principale, en jaune,
 // à droite). Le milieu de l'en-tête descend un peu dans le contenu, celui du pied y remonte ; une barre rouge
 // coiffe le panneau. Le décor et ses mesures sont dans main.css (« fenêtres »).
@@ -52,9 +53,40 @@ const modalStyle = computed(() => ({
   '--zoom-room': zoomPlace.value ? `${zoomPlace.value.room}px` : null
 }))
 
+/*
+ * Le bas du contenu, tant qu'il en reste à faire défiler : un fondu, au-dessus du pied, pour que ce qui défile ne soit
+ * pas coupé net par la découpe (main.css, .more-below). Recalculé au défilement, quand le contenu ou la fenêtre
+ * change de taille, et quand le contenu change (un autre onglet, un autre écran). Un contenu qui ne défile pas
+ * lui-même (overflow: hidden : la page « Statistiques », dont une partie défile seule) n'en a pas.
+ */
+const bodyElement = ref(null)
+const moreBelow = ref(false)
+let bodyScrolls = false
+function checkMoreBelow() {
+  const body = bodyElement.value
+  moreBelow.value = !!body && bodyScrolls && body.scrollHeight - body.clientHeight - body.scrollTop > 1
+}
+let resizeObserver = null
+let mutationObserver = null
+function observeBody() {
+  const body = bodyElement.value
+  if (!body || !resizeObserver) return
+  bodyScrolls = /auto|scroll/.test(getComputedStyle(body).overflowY)
+  resizeObserver.disconnect()
+  resizeObserver.observe(body)
+  for (const child of body.children) resizeObserver.observe(child)
+  checkMoreBelow()
+}
+
 onMounted(() => {
   measurePlaces()
   window.addEventListener('resize', measurePlaces)
+  if (bodyElement.value && 'ResizeObserver' in window) {
+    resizeObserver = new ResizeObserver(checkMoreBelow)
+    mutationObserver = new MutationObserver(observeBody)
+    mutationObserver.observe(bodyElement.value, { childList: true, subtree: true })
+    observeBody()
+  }
   // focus sans défilement : le choix coché ou le premier champ, sinon l'action principale, sinon le premier
   // bouton actif (un bouton désactivé ne prend pas le focus)
   const dialog = dialogElement.value
@@ -62,7 +94,11 @@ onMounted(() => {
     ?? dialog?.querySelector('button:not(:disabled)')
   first?.focus({ preventScroll: true })
 })
-onBeforeUnmount(() => window.removeEventListener('resize', measurePlaces))
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', measurePlaces)
+  resizeObserver?.disconnect()
+  mutationObserver?.disconnect()
+})
 
 // Une rafale de clics : la fenêtre qui s'ouvre au milieu (les PV du méchant descendus à 0 à coups rapides sur −,
 // la victoire s'ouvre entre deux clics) ne prend pas pour elle les clics qui suivent. Un appui moins de BURST_GAP ms
@@ -98,7 +134,7 @@ function closeFromBackdrop() {
 <template>
   <div class="modal" :class="{ 'beside-zoom': zoomPlace }" :style="modalStyle"
     @pointerdown.capture="ignoreBurstPress" @click.capture="ignoreBurstClick" @pointerdown.self="closeFromBackdrop">
-    <div ref="dialogElement" class="box" :class="{ wide }" role="dialog" aria-modal="true" :aria-label="title">
+    <div ref="dialogElement" class="box" :class="{ wide, 'more-below': moreBelow }" role="dialog" aria-modal="true" :aria-label="title">
       <!-- le décor du haut : le filet qui plonge sous la barre rouge -->
       <span class="box-topline" aria-hidden="true">
         <img :src="topDipUrl" width="423" height="12" alt="" draggable="false">
@@ -112,7 +148,7 @@ function closeFromBackdrop() {
           <img :src="edgeNotchUrl" width="449.395" height="16" alt="" draggable="false">
         </span>
       </div>
-      <div class="box-body">
+      <div ref="bodyElement" class="box-body" @scroll.passive="checkMoreBelow">
         <slot />
       </div>
       <div v-if="$slots.actions" class="box-actions">

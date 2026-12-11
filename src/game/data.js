@@ -388,14 +388,13 @@ export const MODULAR_SETS = [
  * boîte de base (3 scénarios, 5 sets modulaires), le paquet de scénarios Le Bouffon Vert (2 scénarios, Entreprise à
  * Risques et Formule Mutagène, et leurs 4 sets modulaires), la boîte de campagne L'Avènement de Crâne Rouge (ses 5
  * scénarios, joués chacun seul : Crossbones, L'Homme Absorbant, Taskmaster, Zola, Crâne Rouge ; et ses 3 sets
- * modulaires), les paquets héros Captain America, Hulk et Thor, et le scénario fan-made Kraven le Chasseur (et son set
- * modulaire Savage Six). Le paquet de scénario Kang le Conquérant (et ses 3 sets modulaires : Temporel, Les
- * Anachronautes, Le Maître du Temps) n'est pas proposé pour l'instant : remettre 'kang' ici (et ses images dans
- * vite.config.js) le propose de nouveau. Les cartes des autres boîtes restent connues de la table (leurs héros,
- * parties sauvegardées, decks importés). Une boîte ajoutée ici l'est aussi aux globPatterns de vite.config.js (ses images,
+ * modulaires), le paquet de scénario Kang le Conquérant (et ses 3 sets modulaires : Temporel, Les Anachronautes, Le
+ * Maître du Temps), les paquets héros Captain America, Hulk et Thor, et le scénario fan-made Kraven le Chasseur (et
+ * son set modulaire Savage Six). Les cartes des autres boîtes restent connues de la table (leurs héros, parties
+ * sauvegardées, decks importés). Une boîte ajoutée ici l'est aussi aux globPatterns de vite.config.js (ses images,
  * hors ligne).
  */
-export const AVAILABLE_PACKS = ['core', 'green_goblin', 'rise_of_red_skull', 'captain_america', 'hulk', 'thor', 'kraven']
+export const AVAILABLE_PACKS = ['core', 'green_goblin', 'rise_of_red_skull', 'kang', 'captain_america', 'hulk', 'thor', 'kraven']
 /** Le set (scénario, set modulaire) a des cartes dans une des boîtes proposées. */
 const isAvailableSet = setId => CARD_DEFINITIONS.some(definition => definition.set === setId && AVAILABLE_PACKS.includes(definition.pack))
 /**

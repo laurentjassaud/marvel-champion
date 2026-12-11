@@ -1,8 +1,9 @@
 <script setup>
 // La fenêtre du méchant : ce qu'a donné la défaite d'un méchant (moteur, defeatVillain) — l'étape suivante,
 // le nouveau méchant actif des Démolisseurs, un changement de stade de Kang en attente, ou la victoire.
-// Le changement est déjà fait quand elle s'ouvre : « Annuler » remet la partie dans l'état d'avant. À la victoire,
-// « Enregistrer » la télécharge, pour la revoir ensuite (onglet Journal, stores/gameReplay.js). La victoire,
+// Le changement est déjà fait quand elle s'ouvre : « Annuler » (à la victoire, « Continuer la partie ») remet la
+// partie dans l'état d'avant. À la victoire, « Enregistrer » la télécharge, pour la revoir ensuite (onglet Journal,
+// stores/gameReplay.js), et « Nouvelle partie » ramène à la page d'accueil (ui.openIntro). La victoire,
 // comme les fenêtres de défaite, se passe de la carte agrandie de la colonne de droite (BaseModal withoutZoom) :
 // le fond couvre tout l'écran et la fenêtre s'y centre.
 // La victoire d'un scénario de campagne qui note quelque chose au registre (game/campaignLog.js) a deux écrans : la
@@ -199,26 +200,29 @@ const heroLabel = computed(() => heroName(gameStore.game?.setup?.hero) || 'Le h�
       </template>
       <!-- campagne, premier écran : « Suivant » attend l'amélioration choisie -->
       <template v-else-if="campaignStep">
-        <button type="button" class="modal-btn" title="Revenir à l'état d'avant ce changement (dégâts, phase…)" @click="gameStore.cancelPresentedChange()">Annuler</button>
+        <button type="button" class="modal-btn" title="Annuler la victoire : revenir à l'état d'avant ce changement (dégâts, phase…) et continuer la partie"
+          @click="gameStore.cancelPresentedChange()">Continuer la partie</button>
         <button type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Importer une partie » sur l'accueil"
           @click="gameStore.downloadReplay('victory')">Enregistrer</button>
         <span class="sp" />
         <button type="button" class="modal-btn primary" :disabled="!!choice && !chosen" :title="choice && !chosen ? `Choisissez d'abord une ${choice.label}` : undefined"
           @click="screen = 'campaign'">Suivant</button>
       </template>
+      <!-- la victoire : « Continuer la partie » (un clic de trop sur les dégâts ou la phase : la partie revient à
+           l'état d'avant et reprend), « Nouvelle partie » ramène à la page d'accueil, en campagne aussi -->
+      <template v-else-if="result.kind === 'victory'">
+        <button type="button" class="modal-btn" title="Annuler la victoire : revenir à l'état d'avant ce changement (dégâts, phase…) et continuer la partie"
+          @click="gameStore.cancelPresentedChange()">Continuer la partie</button>
+        <button type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Importer une partie » sur l'accueil"
+          @click="gameStore.downloadReplay('victory')">Enregistrer</button>
+        <span class="sp" />
+        <button type="button" class="modal-btn" @click="restart">Recommencer la partie</button>
+        <button type="button" class="modal-btn primary" title="Retour à la page d'accueil" @click="ui.openIntro()">Nouvelle partie</button>
+      </template>
       <template v-else>
         <!-- un clic de trop sur les dégâts ou la phase : la partie revient à l'état d'avant -->
         <button type="button" class="modal-btn" title="Revenir à l'état d'avant ce changement (dégâts, phase…)" @click="gameStore.cancelPresentedChange()">Annuler</button>
-        <template v-if="result.kind === 'victory'">
-          <button type="button" class="modal-btn" title="Enregistrer la partie : la télécharger (fichier JSON), à revoir avec « Importer une partie » sur l'accueil"
-            @click="gameStore.downloadReplay('victory')">Enregistrer</button>
-          <span class="sp" />
-          <!-- en campagne (Crâne Rouge, son dernier scénario), pas de « Nouvelle partie » : « Fermer » passe en avant -->
-          <button type="button" class="modal-btn" :class="{ primary: gameStore.isCampaign }" @click="ui.closeModal()">Fermer</button>
-          <button type="button" class="modal-btn" @click="restart">Recommencer la partie</button>
-          <button v-if="!gameStore.isCampaign" type="button" class="modal-btn primary" @click="ui.openNewGame()">Nouvelle partie</button>
-        </template>
-        <button v-else type="button" class="modal-btn primary" @click="ui.closeModal()">Continuer</button>
+        <button type="button" class="modal-btn primary" @click="ui.closeModal()">Continuer</button>
       </template>
     </template>
   </BaseModal>

@@ -47,17 +47,17 @@ describe('données', () => {
     expect(MODULAR_SETS.find(m => m.id === 'the_doomsday_chair').name).toBe("Le Siège de l'Apocalypse")
   })
 
-  it('mise en place : la boîte de base, le paquet Le Bouffon Vert, la campagne de Crâne Rouge, les paquets héros Captain America, Hulk et Thor, et Kraven (fan-made)', () => {
+  it('mise en place : la boîte de base, les paquets Le Bouffon Vert et Kang, la campagne de Crâne Rouge, les paquets héros Captain America, Hulk et Thor, et Kraven (fan-made)', () => {
     // tous les héros de la table, avec leur précon (les autres se lisent en ligne : game/precons.js)
     expect(AVAILABLE_HEROES.map(h => h.id)).toEqual(['spider_man', 'captain_marvel', 'she_hulk', 'iron_man', 'black_panther', 'black_widow', 'doctor_strange',
       'captain_america', 'hulk', 'ms_marvel', 'thor', 'hawkeye', 'spider_woman', 'quicksilver', 'scarlet_witch', 'wasp', 'ant_man'])
     // chaque héros proposé a son deck préconstruit
     for (const hero of AVAILABLE_HEROES) expect(PRECON_DECKS[hero.id], hero.id).toBeTruthy()
     expect(AVAILABLE_SCENARIOS.map(v => v.id)).toEqual(['rhino', 'klaw', 'ultron', 'risky_business', 'mutagen_formula', 'crossbones', 'absorbing_man',
-      'taskmaster', 'zola', 'red_skull', 'kraven'])
+      'taskmaster', 'zola', 'red_skull', 'kang', 'kraven'])
     expect(AVAILABLE_MODULAR_SETS.map(m => m.id)).toEqual(['bomb_scare', 'masters_of_evil', 'under_attack', 'legions_of_hydra', 'the_doomsday_chair',
-      'goblin_gimmicks', 'a_mess_of_things', 'power_drain', 'running_interference', 'hydra_assault', 'weapon_master', 'hydra_patrol',
-      'savage_six'])
+      'goblin_gimmicks', 'a_mess_of_things', 'power_drain', 'running_interference', 'hydra_assault', 'weapon_master', 'hydra_patrol', 'temporal',
+      'anachronauts', 'master_of_time', 'savage_six'])
     // le set conseillé de chaque scénario proposé est proposé lui aussi
     for (const scenario of AVAILABLE_SCENARIOS) {
       for (const id of scenario.advisedModulars) expect(AVAILABLE_MODULAR_SETS.map(m => m.id), scenario.id).toContain(id)

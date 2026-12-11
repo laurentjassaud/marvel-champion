@@ -14,7 +14,7 @@
 // Seuls les scénarios et sets modulaires des boîtes proposées (AVAILABLE_PACKS, data.js) y figurent ; les héros,
 // tous (sauf ceux que la table refuse pour l'instant), avec leur précon : hors ligne pour ceux de la table, lu sur
 // MarvelCDB pour les autres (HeroDecks, game/precons.js).
-// Ouverte pour commencer une campagne (ui.modal.campaign, « Lancer une nouvelle campagne » de la fenêtre
+// Ouverte pour commencer une campagne (ui.modal.campaign, « Créer une nouvelle campagne » de la fenêtre
 // « Campagnes » ; maquette « Préparation de la campagne ») : deux étapes seulement, le héros (icône du poing) et le
 // super méchant, c'est-à-dire la campagne (son dernier méchant en portrait : Crâne Rouge), sur deux onglets qui
 // partent du bord gauche de la fenêtre ; la difficulté standard ou expert. La partie se joue sur le premier

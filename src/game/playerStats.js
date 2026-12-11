@@ -1,11 +1,11 @@
 // Ce que l'appli garde des parties finies, et comment elle le montre : pour l'espace connecté (stores/account.js,
-// server/private/player.php), les affinités d'un deck, la partie finie envoyée au compte et les libellés des
-// statistiques ; pour les campagnes, gardées dans le navigateur (stores/campaigns.js), leurs résultats et leur état ;
-// pour la page « Statistiques » (StatsModal), les statistiques des parties gardées dans le navigateur sans compte
-// (stores/finishedGames.js), la grille héros × méchants et le détail par deck d'un héros contre un méchant.
+// server/private/player.php), les affinités d'un deck et la partie finie envoyée au compte ; pour les campagnes,
+// gardées dans le navigateur (stores/campaigns.js), leurs résultats et leur état ; pour la page « Statistiques »
+// (StatsModal), les statistiques des parties gardées dans le navigateur sans compte (stores/finishedGames.js), la
+// grille héros × méchants et le détail par deck d'un héros contre un méchant.
 // Fonctions pures, sans Vue ni réseau.
 
-import { AVAILABLE_SCENARIOS, DEFINITION_BY_ID, SCENARIOS, heroName } from './data.js'
+import { AVAILABLE_SCENARIOS, DEFINITION_BY_ID, SCENARIOS } from './data.js'
 
 /** Les affinités (« aspects ») d'un deck : celles des cartes ni du héros, ni basiques. */
 export const ASPECTS = ['aggression', 'justice', 'leadership', 'protection', 'pool']
@@ -23,9 +23,6 @@ export function deckAspects(deckList = []) {
   }
   return Object.keys(counts).sort((first, second) => counts[second] - counts[first] || first.localeCompare(second))
 }
-
-/** « Justice », « Agressivité + Justice », « Sans affinité ». */
-export const aspectsLabel = aspects => (aspects?.length ? aspects.map(aspect => ASPECT_LABELS[aspect] ?? aspect).join(' + ') : 'Sans affinité')
 
 /** Les fins de partie qui comptent : la victoire, le héros battu, la manigance principale achevée (pas Deadpool qui se relève). */
 export const GAME_END_KINDS = { victory: 'victory', heroDefeat: 'defeat', schemeDefeat: 'defeat' }
@@ -108,23 +105,6 @@ export function campaignProgress(definition, results = [], abandonedAt = null) {
   }
 }
 
-/** Le nom d'un adversaire (le méchant du scénario, et son titre s'il en a un) : « Crossbones · Attaque sur le Mont Athéna ». */
-export function opponentLabel(scenarioId) {
-  const scenario = SCENARIOS.find(candidate => candidate.id === scenarioId)
-  if (!scenario) return scenarioId
-  return scenario.title && scenario.title !== scenario.villainName ? `${scenario.villainName} · ${scenario.title}` : scenario.villainName
-}
-
-/** Le nom d'un deck dans les statistiques : « Spider-Man · précon Justice ». */
-export const deckStatLabel = deck => `${heroName(deck.hero) || deck.hero} · ${deck.label}`
-
-/** « 7 victoires sur 12 (58 %) » ; « Aucune partie » à 0. */
-export function winRateLabel({ played, wins }) {
-  if (!played) return 'Aucune partie'
-  const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`
-  return `${plural(wins, 'victoire')} sur ${played} (${Math.round((100 * wins) / played)} %)`
-}
-
 /* ---------- la page « Statistiques » (StatsModal) ---------- */
 
 /** Un précon (de la table, ou lu sur MarvelCDB) : sa clé est « precon:<héros> » (deckKeyOf) ; un deck perso a la sienne. */
@@ -141,8 +121,9 @@ const byPlayedThenId = idOf => (first, second) => second.played - first.played |
  * finishedAt), dans la forme de celles du compte (server/private/player.php stats), pour ce que la page en lit :
  *   totals  {played, wins}
  *   decks   par deck, du plus récemment joué au plus ancien : {key, label, hero, aspects, played, wins, lastPlayedAt,
- *           opponents: [{scenario, played, wins}]}, du plus joué au moins joué (le nom, le héros et l'affinité de sa
- *           dernière partie, comme le serveur)
+ *           opponents: [{scenario, played, wins, expertPlayed, expertWins}]}, du plus joué au moins joué (le nom, le
+ *           héros et l'affinité de sa dernière partie, comme le serveur ; expertPlayed et expertWins : celles en expert,
+ *           comptées dans played et wins)
  */
 export function statsOfGames(games = []) {
   const decks = new Map()
@@ -159,10 +140,14 @@ export function statsOfGames(games = []) {
     if (!deck.label || finishedAt >= deck.lastPlayedAt) {
       Object.assign(deck, { label: game.deckLabel || 'précon', hero: game.hero, aspects: game.aspects ?? [], lastPlayedAt: finishedAt })
     }
-    const opponent = deck.opponents.get(game.scenario) ?? { scenario: game.scenario, played: 0, wins: 0 }
+    const opponent = deck.opponents.get(game.scenario) ?? { scenario: game.scenario, played: 0, wins: 0, expertPlayed: 0, expertWins: 0 }
     deck.opponents.set(game.scenario, opponent)
     opponent.played++
     opponent.wins += won
+    if (game.expert) {
+      opponent.expertPlayed++
+      opponent.expertWins += won
+    }
   }
   return {
     totals: { played: games.length, wins },
@@ -172,9 +157,40 @@ export function statsOfGames(games = []) {
   }
 }
 
+/** Les difficultés de la page : son sélecteur Standard / Expert. */
+export const STATS_MODES = ['standard', 'expert']
+
+/**
+ * Les statistiques d'une difficulté ('standard' ou 'expert'), dans la même forme : rien que ses parties, d'après
+ * expertPlayed et expertWins de chaque adversaire (statsOfGames, et le serveur). Les adversaires et les decks sans
+ * partie de cette difficulté sont retirés ; les totaux sont recomptés. Des statistiques d'un serveur d'avant ces
+ * champs comptent tout en standard. null reste null (celles du compte, pas encore lues).
+ */
+export function statsOfMode(stats, mode) {
+  if (!stats) return null
+  const expert = mode === 'expert'
+  const totals = { played: 0, wins: 0 }
+  const decks = []
+  for (const deck of stats.decks ?? []) {
+    const opponents = deck.opponents
+      .map(({ scenario, played, wins, expertPlayed = 0, expertWins = 0 }) => (expert
+        ? { scenario, played: expertPlayed, wins: expertWins }
+        : { scenario, played: played - expertPlayed, wins: wins - expertWins }))
+      .filter(opponent => opponent.played > 0)
+      .sort(byPlayedThenId(opponent => opponent.scenario))
+    if (!opponents.length) continue
+    const played = opponents.reduce((sum, opponent) => sum + opponent.played, 0)
+    const wins = opponents.reduce((sum, opponent) => sum + opponent.wins, 0)
+    decks.push({ ...deck, played, wins, opponents })
+    totals.played += played
+    totals.wins += wins
+  }
+  return { totals, decks }
+}
+
 /**
  * Les méchants de la page, en colonnes : les scénarios proposés en « Nouvelle partie » (data.js AVAILABLE_SCENARIOS),
- * dans leur ordre ; puis ceux d'une partie finie qui ne le sont plus (Kang, retiré pour l'instant), dans l'ordre de
+ * dans leur ordre ; puis ceux d'une partie finie qui ne le sont pas (une partie sauvegardée contre Les Démolisseurs), dans l'ordre de
  * SCENARIOS ; enfin ceux qu'une autre version de l'appli connaît et pas celle-ci. Rend leurs identifiants.
  */
 export function statsScenarios(stats) {
