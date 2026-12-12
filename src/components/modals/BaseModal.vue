@@ -57,7 +57,7 @@ const modalStyle = computed(() => ({
  * Le bas du contenu, tant qu'il en reste à faire défiler : un fondu, au-dessus du pied, pour que ce qui défile ne soit
  * pas coupé net par la découpe (main.css, .more-below). Recalculé au défilement, quand le contenu ou la fenêtre
  * change de taille, et quand le contenu change (un autre onglet, un autre écran). Un contenu qui ne défile pas
- * lui-même (overflow: hidden : la page « Statistiques », dont une partie défile seule) n'en a pas.
+ * lui-même (overflow: hidden : la page « Tableau de chasse », dont une partie défile seule) n'en a pas.
  */
 const bodyElement = ref(null)
 const moreBelow = ref(false)

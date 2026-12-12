@@ -464,12 +464,14 @@ watch(step, async () => {
 
 <style scoped>
 /* ---------- l'en-tête ----------
-   les étapes à 17 px sous le titre, centrées ; la difficulté à droite, à 25 px du bord du panneau (la ligne
-   déborde dans la marge de l'en-tête), alignée sur le bas des étapes. Si la place manque, les étapes se
-   décalent un peu à gauche plutôt que de passer sous la difficulté */
+   les étapes à 17 px sous le titre, centrées ; la difficulté à droite, à 20 px du bord du panneau, alignée sur
+   les boutons du pied, et sur le bas des étapes. La ligne déborde dans la marge de l'en-tête : elle part de
+   bord à bord (100cqw, comme la bande des decks ; --pad, en %, ne se calcule pas ici sur la même largeur),
+   moins 20 px de chaque côté. Si la place manque, les étapes se décalent un peu à gauche plutôt que de passer
+   sous la difficulté */
 .setup-head {
   justify-self: stretch; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end;
-  margin: calc(17 * var(--su)) calc(25 * var(--su) - var(--pad)) 0;
+  margin: calc(17 * var(--su)) calc(20 * var(--su) + (100% - 100cqw) / 2) 0;
 }
 .hexes { grid-column: 2; display: flex; margin: 0; padding: 0; list-style: none; }
 .difficulty { grid-column: 3; justify-self: end; display: flex; margin-bottom: calc(1 * var(--su)); }

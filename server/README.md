@@ -40,7 +40,7 @@ server/
     bug-report-test.php      test des rapports de bug (40 vérifications)
     mc4db-test.php           test du relais MC4DB (52 vérifications), avec un faux MC4DB (mc4db-fake.php)
     account-test.php         test de l'espace connecté (66 vérifications)
-    player-test.php          test des données du joueur : decks, parties, statistiques, campagnes (53 vérifications)
+    player-test.php          test des données du joueur : decks, parties, statistiques, campagnes (68 vérifications)
     smtp-sink.php            faux serveur SMTP utilisé par le test
 ```
 
@@ -429,13 +429,14 @@ PHP hache les mots de passe en Argon2id s'il l'a (`php -r "var_dump(defined('PAS
 | `POST deck-delete` | `{ key, deletedAt }` | 200 |
 | `POST game` | `{ uid, hero, deckKey, deckLabel, aspects, scenario, modulars, expert, result: "victory" \| "defeat", turns }` | 200, 409 au-delà de 20 000 parties, 422 |
 | `POST game-cancel` | `{ uid }` | 200 : la partie est retirée (« Annuler » sur la fenêtre de fin) |
+| `POST games-import` | `{ games: [{ …comme game, finishedAt }] }` (1 à 200 parties) | 200 `{ ok, added, invalid, full }` : les parties jouées sans compte dans un navigateur, ajoutées au compte à la demande du joueur ; 413 au-delà de 256 Ko, 422 |
 | `GET stats` | | 200 `{ ok, totals, decks, opponents }` |
 | `GET campaigns` | | 200 `{ ok, campaigns, deleted }` : les campagnes, et celles qui ont été effacées |
 | `POST campaign-save` | `{ campaign: { id, campaign, hero, deckKey, deckLabel, expert, startedAt, abandonedAt, updatedAt, games: [{ uid, scenario, result, finishedAt }] } }` | 200 `{ ok, status: "saved" \| "older" }`, 409 au-delà de 200 campagnes, 413 au-delà de 128 Ko |
 | `POST campaign-delete` | `{ id, deletedAt }` | 200 |
 
 - **Decks** : gardés tels quels (les fiches des cartes lues sur MarvelCDB comprises) ; `savedAt` (l'heure du navigateur) départage deux versions : la plus récente reste. Un deck supprimé laisse une trace (`deleted_at`, sans ses cartes), pour qu'un autre appareil le supprime aussi au lieu de le renvoyer ; gardé de nouveau plus tard, il revient.
-- **Parties** : une ligne par partie finie (victoire, héros battu, manigance achevée), reconnue par l'identifiant que l'appli lui donne (`uid`) : la même partie finie deux fois garde son dernier résultat. Elle garde le héros, le deck (clé, nom, affinités), le scénario, les sets modulaires, la difficulté et le nombre de tours.
+- **Parties** : une ligne par partie finie (victoire, héros battu, manigance achevée), reconnue par l'identifiant que l'appli lui donne (`uid`) : la même partie finie deux fois garde son dernier résultat. Elle garde le héros, le deck (clé, nom, affinités), le scénario, les sets modulaires, la difficulté et le nombre de tours. Les parties jouées sans compte, que le joueur ajoute ensuite (`games-import`), gardent l'heure de leur fin (`finishedAt` ; dans le futur ou illisible, l'heure de l'envoi) ; une partie que le compte a déjà garde sa version, si bien qu'un envoi répété ou interrompu n'ajoute rien en double. Les parties illisibles sont sautées et comptées (`invalid`), comme celles au-delà de 20 000 (`full`).
 - **Campagnes** : gardées telles que l'appli les envoie (une campagne et ses parties : `{ uid, scenario, result, finishedAt }`), comme les decks : `updatedAt` (l'heure du navigateur) départage deux versions, la plus récente reste ; une campagne effacée laisse une trace (`deleted_at`) pour que les autres appareils l'effacent aussi. Le serveur ne calcule rien : l'appli déduit l'état d'une campagne de ses parties et de l'ordre de ses scénarios (`CAMPAIGNS` de `src/game/data.js`).
 - **Statistiques** : calculées à chaque demande. `totals` `{ played, wins }` ; `decks` : par deck, du plus récemment joué au plus ancien, `{ key, label, hero, aspects, played, wins, lastPlayedAt, opponents: [{ scenario, played, wins, expertPlayed, expertWins }] }` (dont les parties en expert, pour le choix Standard / Expert de la page « Statistiques ») ; `opponents` : par adversaire, du plus joué au moins joué, `{ scenario, played, wins, byAspects: [{ aspects, played, wins }] }` (par affinité du deck joué).
 - Ces actions demandent une session (sinon 401) ; elles ne comptent pas dans la limite par connexion, mais chaque compte est plafonné (200 decks, 20 000 parties, 200 campagnes de 500 parties). Un compte ne voit jamais les données d'un autre.

@@ -53,7 +53,7 @@ const CONTACT = 'contact@gameboxheroes.fr'
       <ul>
         <li><strong>Responsable :</strong> Laurent Jassaud ({{ CONTACT }}).</li>
         <li><strong>Données :</strong> Votre adresse e-mail, votre nom affiché, votre mot de passe (jamais en clair&nbsp;: seulement une empreinte chiffrée), les dates de création du compte et de dernière connexion&nbsp;; vos decks&nbsp;; le résultat de vos parties finies (héros, deck, méchant, sets modulaires, difficulté, nombre de tours, victoire ou défaite, date)&nbsp;; vos campagnes (héros, deck, difficulté, scénarios joués et leurs résultats).</li>
-        <li><strong>But :</strong> Retrouver vos decks et vos campagnes sur tous vos appareils, et suivre vos statistiques. Rien d'autre&nbsp;!<br>Vos données ne sont ni vendues, ni cédées.</li>
+        <li><strong>But :</strong> Retrouver vos decks et vos campagnes sur tous vos appareils, et suivre votre tableau de chasse. Rien d'autre&nbsp;!<br>Vos données ne sont ni vendues, ni cédées.</li>
         <li><strong>Base légale :</strong> Votre consentement, donné en cochant la case à la création du compte.</li>
         <li><strong>Accès :</strong> L'éditeur seul. Les données sont enregistrées chez l'hébergeur (Diatem)&nbsp;; les mails du compte (confirmation de l'adresse, mot de passe oublié) partent par OVH.</li>
         <li><strong>Durée :</strong> Jusqu'à la suppression de votre compte, possible à tout moment (Mon compte → Supprimer mon compte)&nbsp;: tout est alors effacé aussitôt. Un compte dont l'adresse n'est jamais confirmée est effacé au bout de 30 jours.</li>
@@ -68,7 +68,7 @@ const CONTACT = 'contact@gameboxheroes.fr'
 
     <section>
       <h3>Cookies</h3>
-      <p>Un seul cookie, posé quand vous vous connectez à votre espace joueur&nbsp;: il garde votre session (30 jours après votre dernière visite), sert seulement à vous reconnaître et disparaît à la déconnexion. Nécessaire au service, il ne demande pas d'accord à part. Aucune mesure d'audience, aucune publicité.<br>L'appli garde aussi dans votre navigateur votre partie en cours et son déroulé (pour l'« Enregistrer » à la fin), vos réglages, vos decks, vos campagnes, le résultat des parties finies sans être connecté (pour vos statistiques) et, après une inscription, votre nom. Ces données ne quittent pas votre appareil, sauf la partie jointe à un rapport de bug que vous envoyez et, si vous êtes connecté, vos decks, vos campagnes et le résultat de vos parties.</p>
+      <p>Un seul cookie, posé quand vous vous connectez à votre espace joueur&nbsp;: il garde votre session (30 jours après votre dernière visite), sert seulement à vous reconnaître et disparaît à la déconnexion. Nécessaire au service, il ne demande pas d'accord à part. Aucune mesure d'audience, aucune publicité.<br>L'appli garde aussi dans votre navigateur votre partie en cours et son déroulé (pour l'« Enregistrer » à la fin), vos réglages, vos decks, vos campagnes, le résultat des parties finies sans être connecté (pour votre tableau de chasse) et, après une inscription, votre nom. Ces données ne quittent pas votre appareil, sauf la partie jointe à un rapport de bug que vous envoyez et, si vous êtes connecté, vos decks, vos campagnes et le résultat de vos parties (dont celles finies sans être connecté, si vous choisissez de les ajouter à votre compte).</p>
     </section>
 
     <section>

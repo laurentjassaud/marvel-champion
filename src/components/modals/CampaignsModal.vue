@@ -1,7 +1,8 @@
 <script setup>
 // La fenêtre « Campagnes » (maquette Figma « Campagne(s) ») : les campagnes du joueur, gardées dans ce navigateur
 // (stores/campaigns.js), sans compte ; connecté, elles se synchronisent avec le compte (tous ses appareils).
-// Grande fenêtre (wide), centrée sur tout l'écran. Dans l'en-tête, le titre et son icône ; au pied, à droite de
+// Grande fenêtre (wide), centrée sur tout l'écran ; sans campagne, à la hauteur de son contenu : dans la bande, un
+// panneau avec « Aucune campagne pour l'instant » et où elles sont gardées. Dans l'en-tête, le titre et son icône ; au pied, à droite de
 // « Fermer », « Créer une nouvelle campagne », qui ouvre « Préparation de la campagne » (SetupModal, ui.modal.campaign).
 // Une campagne à la fois, de la plus récente à la plus ancienne : des points et deux flèches passent de l'une à
 // l'autre (une seule campagne : ni points ni flèches, et le titre dit « Campagne »). D'une campagne à l'autre, la
@@ -274,7 +275,7 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
 </script>
 
 <template>
-  <BaseModal :title="rows.length === 1 ? 'Campagne' : 'Campagnes'" wide without-zoom>
+  <BaseModal :title="rows.length === 1 ? 'Campagne' : 'Campagnes'" wide without-zoom :class="{ 'no-campaign': !rows.length }">
     <template #title>
       <span class="title-icon" aria-hidden="true">
         <img class="combat" :src="combatIconUrl" width="43.645" height="39.11" alt="" draggable="false">
@@ -406,11 +407,13 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
             <p class="note slide">Campagne inconnue de cette version de l’appli ({{ row.campaign.campaign }}).</p>
           </section>
 
-          <section v-else key="none" class="page empty">
-            <h2>Aucune campagne pour l’instant</h2>
-            <p class="note slide">« Créer une nouvelle campagne », en bas, en commence une.<br>Un
-              scénario perdu se rejoue et la campagne est gagnée avec son dernier scénario. <br>Vos campagnes sont gardées dans ce
-              navigateur, connecté à votre compte, vous les retrouvez sur tous vos appareils.</p>
+          <!-- aucune campagne : un panneau dans la bande, le titre et une phrase, centrés -->
+          <section v-else key="none" class="page none">
+            <div class="none-panel slide">
+              <h2>Aucune campagne pour l’instant</h2>
+              <p>Vos campagnes sont gardées dans ce navigateur, connecté à votre compte,<br>vous les retrouvez sur tous vos
+                appareils.</p>
+            </div>
           </section>
         </Transition>
       </div>
@@ -520,6 +523,17 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
 .emblem-enter-active, .emblem-leave-active { transition: rotate 700ms var(--ease-in-out), opacity 400ms ease; }
 .emblem-enter-from, .emblem-leave-to { opacity: 0; }
 .page.empty { padding-block: calc(40 * var(--su)); }
+/* aucune campagne : la fenêtre à la hauteur de son contenu ; dans la bande, un panneau de la couleur du contenu
+   (24 px sous son haut, 12 px au-dessus de son bas, 20 px des côtés), le titre et la phrase centrés, en blanc */
+.modal.no-campaign :deep(.box.wide) { height: auto; }
+.modal.no-campaign :deep(.box.wide .box-body) { padding-bottom: calc(var(--notch-h) + 22 * var(--su)); }
+.page.none { padding: calc(24 * var(--su)) calc(20 * var(--su)) calc(12 * var(--su)); }
+.none-panel {
+  padding: calc(27 * var(--su)) calc(20 * var(--su)) calc(61 * var(--su));
+  background: var(--body-bg); text-align: center; color: #fff;
+}
+.none-panel h2 { margin: 0; font: 600 max(18px, calc(23 * var(--su)))/1.45 var(--font-text); }
+.none-panel p { max-width: none; margin: calc(26 * var(--su)) 0 0; font: max(15px, calc(18 * var(--su)))/1.22 var(--font-text); color: inherit; }
 
 /* l'avancée, le nom (42 px, lavande) et le badge Expert, posé en exposant, 10 px après ; un filet dessous */
 .title-row {

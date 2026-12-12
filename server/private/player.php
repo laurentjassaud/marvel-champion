@@ -2,8 +2,8 @@
 /**
  * Les données d'un joueur connecté (espace connecté, private/account.php) : ses decks, ses parties finies et ses
  * campagnes. Tables player_decks, player_games et player_campaigns (créées par account.php, effacées avec le compte).
- * Utilisé par public/api/account.php (actions decks, deck-save, deck-delete, game, game-cancel, stats, campaigns,
- * campaign-save, campaign-delete).
+ * Utilisé par public/api/account.php (actions decks, deck-save, deck-delete, game, game-cancel, games-import, stats,
+ * campaigns, campaign-save, campaign-delete).
  *
  *  - Decks : ceux de « Mes decks » de l'appli, gardés tels quels ({key, label, hero, deckList, importedDefinitions,
  *    savedAt}) ; le plus récent l'emporte (savedAt, l'heure du navigateur qui l'a gardé). Un deck supprimé laisse une
@@ -11,7 +11,8 @@
  *  - Parties : une ligne par partie finie (victoire, ou défaite : héros battu, manigance achevée), reconnue par
  *    l'identifiant que l'appli lui donne (game_uid) : la même partie finie deux fois garde son dernier résultat, et
  *    « Annuler » sur la fenêtre de fin la retire. Elle garde le héros, le deck (sa clé, son nom, son affinité), le
- *    scénario, les sets modulaires, la difficulté et le nombre de tours.
+ *    scénario, les sets modulaires, la difficulté et le nombre de tours. Les parties jouées sans compte dans un
+ *    navigateur s'y ajoutent si le joueur le demande, avec l'heure de leur fin (import_games).
  *  - Statistiques : calculées à la demande, par deck (parties, victoires, par adversaire) et par adversaire
  *    (parties, victoires, par affinité du deck joué).
  *  - Campagnes : celles de la fenêtre « Campagnes » de l'appli, qui les garde d'abord dans le navigateur (elles se
@@ -34,6 +35,9 @@ const CAMPAIGNS_MAX = 200;
 const CAMPAIGN_BODY_MAX = 131_072; // octets : une campagne de 500 parties fait moins de 80 Ko
 const CAMPAIGN_GAMES_MAX = 500;
 const GAMES_MAX = 20_000;
+/** Les parties finies sans compte qu'un navigateur ajoute au compte : au plus 200 par envoi (l'appli en envoie 100). */
+const GAMES_IMPORT_MAX = 200;
+const GAMES_IMPORT_BODY_MAX = 262_144; // octets : une partie fait 250 à 700 octets
 const KEY_MAX = 200;
 const LABEL_MAX = 120;
 /** Héros, scénario, set modulaire : les identifiants de la table (« spider_man », « bomb_scare »). */
@@ -233,6 +237,53 @@ function cancel_game(PDO $pdo, int $accountId, string $uid): void
     $pdo->prepare('DELETE FROM player_games WHERE account_id = ? AND game_uid = ?')->execute([$accountId, $uid]);
 }
 
+/**
+ * Les parties finies sans compte qu'un navigateur ajoute au compte, à la demande du joueur (au plus
+ * GAMES_IMPORT_MAX) : chacune comme une partie de l'action game, avec l'heure de sa fin (finishedAt, une heure de
+ * l'appli ; dans le futur, absente ou illisible : maintenant). Une partie déjà gardée (même identifiant) reste telle
+ * quelle : celle du compte est la plus récente, et un envoi répété n'ajoute rien. Les parties illisibles sont
+ * sautées, comme celles qui dépasseraient GAMES_MAX.
+ * @return array{added: int, invalid: int, full: int}
+ */
+function import_games(PDO $pdo, int $accountId, array $games, int $now): array
+{
+    $st = $pdo->prepare('SELECT COUNT(*) FROM player_games WHERE account_id = ?');
+    $st->execute([$accountId]);
+    $count = (int) $st->fetchColumn();
+    $st->closeCursor();
+    $insert = $pdo->prepare(<<<'SQL'
+        INSERT INTO player_games (account_id, game_uid, hero, deck_key, deck_label, aspects, scenario, modulars, expert, result, turns, finished_at)
+        VALUES (:account, :uid, :hero, :deckKey, :deckLabel, :aspects, :scenario, :modulars, :expert, :result, :turns, :finishedAt)
+        ON CONFLICT (account_id, game_uid) DO NOTHING
+        SQL);
+    $added = $invalid = $full = 0;
+    $pdo->beginTransaction();
+    try {
+        foreach ($games as $in) {
+            [$game] = validate_game($in);
+            if ($game === null) {
+                $invalid++;
+                continue;
+            }
+            if ($count >= GAMES_MAX) {
+                $full++;
+                continue;
+            }
+            $time = is_time($in['finishedAt'] ?? null) ? strtotime($in['finishedAt']) : false;
+            $insert->execute(['account' => $accountId, 'finishedAt' => \GameboxHero\Account\iso($time === false ? $now : min($time, $now))] + $game);
+            if ($insert->rowCount() > 0) {
+                $added++;
+                $count++;
+            }
+        }
+        $pdo->commit();
+    } catch (\Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    return ['added' => $added, 'invalid' => $invalid, 'full' => $full];
+}
+
 /** "justice,leadership" → ['justice', 'leadership'] ; '' → []. */
 function aspect_list(string $aspects): array
 {
@@ -245,7 +296,7 @@ function aspect_list(string $aspects): array
  *   decks      par deck (précon ou deck perso), du plus récemment joué au plus ancien : {key, label, hero, aspects,
  *              played, wins, lastPlayedAt, opponents: [{scenario, played, wins, expertPlayed, expertWins}]} (le nom et
  *              l'affinité de sa dernière partie ; expertPlayed et expertWins : les parties en expert, comptées dans
- *              played et wins, pour le sélecteur Standard / Expert de la page « Statistiques »)
+ *              played et wins, pour le sélecteur Standard / Expert de la page « Tableau de chasse »)
  *   opponents  par adversaire (scénario), du plus joué au moins joué : {scenario, played, wins, byAspects: [{aspects,
  *              played, wins}]}, le détail par affinité du deck joué
  */
@@ -325,7 +376,7 @@ function campaign_game_record(array $game): ?array
             continue;
         }
         $ids = $game[$key];
-        if (!is_array($ids) || !array_is_list($ids) || count($ids) > CAMPAIGN_RECORD_CARDS_MAX || count(array_filter($ids, 'is_id')) !== count($ids)) {
+        if (!is_array($ids) || !array_is_list($ids) || count($ids) > CAMPAIGN_RECORD_CARDS_MAX || count(array_filter($ids, __NAMESPACE__ . '\is_id')) !== count($ids)) {
             return null;
         }
         $record[$key] = $ids;

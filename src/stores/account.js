@@ -6,7 +6,8 @@
 // Rien du compte n'est gardé dans le navigateur : la session est un cookie que le serveur pose et que l'appli ne voit pas ;
 // à l'ouverture, l'appli demande le compte (refresh, App.vue). Connecté, les decks et les campagnes se synchronisent
 // (stores/decks.js, stores/campaigns.js) et chaque partie finie (victoire, héros battu, manigance achevée) est envoyée ; « Annuler » sur
-// la fenêtre de fin la retire (stores/game.js). Hors connexion, rien n'est envoyé.
+// la fenêtre de fin la retire (stores/game.js). Hors connexion, rien n'est envoyé. Les parties jouées sans compte
+// rejoignent le compte si le joueur le demande (stores/finishedGames.js addToAccount, account/LocalGamesOffer.vue).
 
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { ref } from 'vue'
@@ -115,11 +116,16 @@ export const useAccountStore = defineStore('account', () => {
     stats.value = null
     Api.cancelGame(uid).catch(error => console.warn('[compte] partie non retirée :', error.message))
   }
+  /**
+   * Des parties jouées sans compte dans ce navigateur, ajoutées au compte (stores/finishedGames.js addToAccount) :
+   * rend {added, invalid, full}. Les statistiques ne sont pas oubliées ici : addToAccount les relit à la fin.
+   */
+  const importGames = games => signedIn(() => Api.importGames(games))
 
   return {
     available, account, checked, stats,
     refresh, login, register, logout, resendVerification, forgotPassword, updateName, changePassword, deleteAccount,
-    loadStats, recordGameEnd, cancelGameEnd
+    loadStats, recordGameEnd, cancelGameEnd, importGames
   }
 })
 

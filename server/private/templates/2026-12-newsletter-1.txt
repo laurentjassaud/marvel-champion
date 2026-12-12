@@ -1,0 +1,29 @@
+MARVEL CHAMPIONS TABLE — NEWSLETTER #1
+
+
+L’AVÈNEMENT DE CRÂNE ROUGE
+
+La première campagne est maintenant entièrement jouable, et non plus simplement en scénario indépendant. Toutes les règles de campagne sont respectées, en mode standard ou expert.
+
+Commencer la campagne : https://www.gameboxheroes.fr/marvel-champions-table/
+
+
+LE TABLEAU DE CHASSE
+
+On peut maintenant suivre les Méchants que l’on a vaincus, et savoir qui les a battus. Les statistiques sont séparées entre le mode standard et le mode expert, et l’on peut suivre, pour chaque adversaire, avec quel deck on l’a affronté.
+
+
+CRÉATION DE COMPTE
+
+Il est dorénavant possible de créer un compte sur l’application. Avant, les données de jeu étaient sauvegardées directement dans le navigateur ; un compte permet de les conserver et de les retrouver sur plusieurs appareils. C’est toujours intéressant pour conserver ses statistiques de jeu et pour voir son tableau de chasse.
+
+Bien sûr, ce n’est pas une obligation : il est toujours possible de jouer sans se connecter, et l’application ne garde alors aucune donnée personnelle.
+
+Lancer une partie : https://www.gameboxheroes.fr/marvel-champions-table/
+
+
+--
+Ce n’est pas vous qui avez donné cette adresse, ou vous changez d’avis ?
+Se désinscrire (votre nom et votre adresse seront effacés) : {{desinscription}}
+
+Vous recevez ce message car votre adresse ({{email}}) a été inscrite sur gameboxheroes.fr/marvel-champions-table

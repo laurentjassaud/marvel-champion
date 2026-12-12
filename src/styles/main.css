@@ -19,7 +19,7 @@
   --fg: #ffffff;
   --muted: #aeb3dc;
   /* libellés des piles : bleu pour le joueur, orangé pour la Rencontre */
-  --label: #789eca;
+  --label: #c2c3fd;
   --label-enc: #f2a868;
   /* boutons en biais : leur couleur et, en bas, leur liseré plus foncé */
   --steel: #536992;
@@ -148,7 +148,7 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 /* ---------- boutons et libellés ---------- */
 /* bouton ordinaire (fenêtres, menus de la table) */
 .btn {
-  background: rgb(83 105 146 / .38); border: 1px solid rgb(120 158 202 / .35); border-radius: 3px; padding: 7px 12px;
+  background: rgb(83 105 146 / .38); border: 1px solid rgb(194 195 253 / .35); border-radius: 3px; padding: 7px 12px;
   line-height: 1.1; white-space: nowrap; color: var(--fg);
   transition: transform 140ms var(--ease-out), background-color 150ms ease, border-color 150ms ease;
 }
@@ -273,7 +273,7 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 .pile:active .slot { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) {
   /* pas pendant qu'une carte glissée passe dessus : le cadre jaune l'emporte */
-  .pile:not(.over):hover .slot { border-color: rgb(120 158 202 / .9); }
+  .pile:not(.over):hover .slot { border-color: rgb(194 195 253 / .9); }
 }
 
 /* la main : un éventail centré, les cartes se recouvrent davantage quand elles sont nombreuses */

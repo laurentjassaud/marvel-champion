@@ -27,6 +27,8 @@
  *   POST game              { uid, hero, deckKey, deckLabel, aspects, scenario, modulars, expert, result, turns }
  *                          une partie finie                                       200 { ok } | 409 | 422
  *   POST game-cancel       { uid }               la retire (« Annuler »)          200 { ok }
+ *   POST games-import      { games: [{…comme game, finishedAt}] }  les parties jouées sans compte dans ce navigateur,
+ *                          ajoutées au compte (200 au plus par envoi)  200 { ok, added, invalid, full } | 422
  *   GET  stats             { ok, totals, decks, opponents }
  *   GET  campaigns         ses campagnes, et celles qu'il a effacées              200 { ok, campaigns, deleted }
  *   POST campaign-save     { campaign: {id, campaign, hero, deckKey, deckLabel, expert, startedAt, abandonedAt, updatedAt, games} }
@@ -108,7 +110,7 @@ function json_body(int $max): array
 const ACTIONS = ['me' => 'GET', 'register' => 'POST', 'login' => 'POST', 'logout' => 'POST', 'resend' => 'POST',
     'forgot' => 'POST', 'profile' => 'POST', 'password' => 'POST', 'delete' => 'POST',
     'decks' => 'GET', 'deck-save' => 'POST', 'deck-delete' => 'POST', 'game' => 'POST', 'game-cancel' => 'POST',
-    'stats' => 'GET', 'campaigns' => 'GET', 'campaign-save' => 'POST', 'campaign-delete' => 'POST'];
+    'games-import' => 'POST', 'stats' => 'GET', 'campaigns' => 'GET', 'campaign-save' => 'POST', 'campaign-delete' => 'POST'];
 /** Les actions qui écrivent ou envoient un e-mail : comptées par connexion (rate_limit). */
 const COUNTED = ['register', 'login', 'resend', 'forgot', 'profile', 'password', 'delete'];
 const UNAVAILABLE = 'Le service est momentanément indisponible. Réessayez plus tard.';
@@ -159,6 +161,7 @@ try {
     $in = json_body(match ($action) {
         'deck-save' => Player\DECK_BODY_MAX,
         'campaign-save' => Player\CAMPAIGN_BODY_MAX,
+        'games-import' => Player\GAMES_IMPORT_BODY_MAX,
         default => Account\BODY_MAX,
     });
 
@@ -344,6 +347,13 @@ try {
             }
             Player\cancel_game($pdo, $id, $uid);
             respond(200, ['ok' => true]);
+
+        case 'games-import':
+            $games = $in['games'] ?? null;
+            if (!is_array($games) || !array_is_list($games) || $games === [] || count($games) > Player\GAMES_IMPORT_MAX) {
+                fail(422, 'Parties illisibles.');
+            }
+            respond(200, ['ok' => true] + Player\import_games($pdo, $id, $games, $now));
 
         case 'campaign-save':
             [$campaign, $error] = Player\validate_campaign($in['campaign'] ?? null);

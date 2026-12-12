@@ -3,12 +3,12 @@
 // oublié, puis le message « un e-mail vient de partir ». Les erreurs sont celles du serveur (api/account.js), par
 // champ et en tête ; une adresse pas encore confirmée propose de renvoyer le lien. La création de compte a le champ
 // piège invisible et le délai minimal de « Rester informé » (anti-robots), et demande l'accord du joueur. Le texte
-// d'en-tête de la connexion peut être remplacé (loginIntro : celui de « Se connecter » de la page « Statistiques »).
+// d'en-tête de la connexion peut être remplacé (loginIntro : celui de « Se connecter » de la page « Tableau de chasse »).
 import { ref, reactive, computed, nextTick, onMounted, useId } from 'vue'
 import { useAccountStore } from '../../../stores/account.js'
 
 const props = defineProps({
-  /** Le texte d'en-tête de la connexion, à la place du texte habituel (« Statistiques » sans connexion). */
+  /** Le texte d'en-tête de la connexion, à la place du texte habituel (« Tableau de chasse » sans connexion). */
   loginIntro: { type: String, default: null }
 })
 const accountStore = useAccountStore()
@@ -28,8 +28,8 @@ const unverified = ref(false)
 let shownAt = 0
 
 const INTROS = {
-  login: 'Connectez-vous pour garder vos decks sur votre compte, et suivre vos statistiques.',
-  register: 'Votre compte garde vos decks (sur tous vos appareils) et le résultat de vos parties, pour vos statistiques.',
+  login: 'Connectez-vous pour garder vos decks sur votre compte, et suivre votre tableau de chasse.',
+  register: 'Votre compte garde vos decks (sur tous vos appareils) et le résultat de vos parties, pour votre tableau de chasse.',
   forgot: 'Indiquez l’adresse de votre compte : un lien pour choisir un nouveau mot de passe vous sera envoyé.'
 }
 const SUBMITS = { login: 'Se connecter', register: 'Créer mon compte', forgot: 'Envoyer le lien' }

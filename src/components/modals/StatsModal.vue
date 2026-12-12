@@ -1,5 +1,5 @@
 <script setup>
-// La page « Statistiques » (« Statistiques » du menu de l'accueil, maquette Figma « Statistiques ») : les parties
+// La page « Tableau de chasse » (« Tableau de chasse » du menu de l'accueil, maquette Figma « Statistiques ») : les parties
 // finies du joueur. Connecté, celles de son compte (stores/account.js loadStats, calculées par le serveur,
 // private/player.php stats) ; sinon, celles gardées dans ce navigateur (stores/finishedGames.js, game/playerStats.js
 // statsOfGames). Grande fenêtre (wide), centrée sur tout l'écran.
@@ -8,19 +8,25 @@
 // difficulté, Standard ou Expert (statsOfMode : tout ne compte que les parties de cette difficulté ; la page s'ouvre
 // sur Standard, sauf si toutes les parties sont en expert).
 //  1. Les héros : l'emblème compte toutes les parties ; dessous, les héros joués à cette difficulté, du plus joué au
-//     moins joué (game/playerStats.js heroBoard), en vignettes (portrait, nom, victoires sur parties), puis d'où
-//     viennent les parties (le compte, ou ce navigateur, avec « Se connecter »). Un appui sur un héros ouvre son écran.
+//     moins joué (game/playerStats.js heroBoard), en vignettes (portrait, nom, victoires sur parties), qui arrivent
+//     en vague à l'ouverture puis rangée par rangée au défilement, puis d'où viennent les parties (le compte, ou ce
+//     navigateur, avec « Connectez-vous »), au milieu, au bout du défilement. Un appui sur un héros ouvre son écran.
+//     Sans aucune partie finie : sous l'emblème (0/0), « Aucune partie finie pour l'instant. », et rien d'autre.
+//     Connecté, si ce navigateur garde des parties jouées sans compte, en tête : les ajouter au compte ?
+//     (account/LocalGamesOffer.vue ; ajoutées, la page compte avec elles).
 //  2. Un héros (maquette) : l'emblème ne compte que ses parties ; à gauche, sa carte d'identité, inclinée ; à droite,
 //     tous les méchants (statsScenarios : ceux de « Nouvelle partie », puis ceux d'une partie finie qui n'y sont plus),
 //     dix par rangée au plus, chacun avec son nom au-dessus, une médaille s'il a été vaincu au moins une fois, et
 //     dessous le score, victoires/défaites ; jamais affronté par ce héros à cette difficulté, il est éteint. Un appui
 //     sur un méchant affronté ouvre le détail (stats/StatsDecks.vue) : les decks du héros qui l'ont affronté à cette
-//     difficulté, avec leurs affinités, les précons signalés, et leurs pourcentages de victoires et de défaites ;
+//     difficulté, une pastille au laurier jaune (a gagné) ou bleue (n'a fait que perdre), leurs affinités, les
+//     précons signalés, leurs victoires et leurs défaites ;
 //     refermé, le focus revient à la case. « Retour », au pied, ramène aux héros, le focus sur sa vignette.
 // Seul le bas défile (l'emblème reste en place).
-import { ref, computed, watch, nextTick, useId } from 'vue'
+import { ref, computed, watch, nextTick, useId, onBeforeUnmount } from 'vue'
 import BaseModal from './BaseModal.vue'
 import StatsDecks from './stats/StatsDecks.vue'
+import LocalGamesOffer from './account/LocalGamesOffer.vue'
 import { portraitOf, cropStyle } from './setup/portraits.js'
 import { SCENARIOS, heroName } from '../../game/data.js'
 import { ONLINE_PRECONS } from '../../game/precons.js'
@@ -133,6 +139,55 @@ function screenEntered() {
   element?.focus({ preventScroll: true })
 }
 
+/* ---------- l'arrivée des vignettes des héros ----------
+   Chaque vignette arrive une fois (elle monte un peu et apparaît, CSS .arrived), quand elle entre dans la zone qui
+   défile (un cinquième visible), en vague avec celles qui arrivent en même temps : rangée par rangée, de gauche à
+   droite, 35 ms d'un cran à l'autre (la diagonale : rangée + colonne), 10 crans au plus. À l'ouverture, les
+   vignettes visibles arrivent ainsi ; au défilement, chaque rangée qui entre ; au changement de difficulté, toutes
+   repartent. Revenir d'un héros ne les rejoue pas. Sans IntersectionObserver, elles sont là d'emblée. */
+const STAGGER_MS = 35
+const STAGGER_STEPS = 10
+/** Les vignettes arrivées : héros → retard de son arrivée, en ms. */
+const arrived = ref(new Map())
+const staged = typeof IntersectionObserver !== 'undefined'
+/** La zone qui défile du 1er écran (null sur l'écran d'un héros) : la racine de l'observateur. */
+const heroesArea = ref(null)
+let tileObserver = null
+function tilesArrive(entries) {
+  const coming = entries.filter(entry => entry.isIntersecting)
+  if (!coming.length) return
+  const top = entry => entry.boundingClientRect.top
+  coming.sort((a, b) => top(a) - top(b) || a.boundingClientRect.left - b.boundingClientRect.left)
+  const next = new Map(arrived.value)
+  let row = 0
+  let column = 0
+  let rowTop = top(coming[0])
+  for (const entry of coming) {
+    if (top(entry) - rowTop > 4) {
+      row++
+      column = 0
+      rowTop = top(entry)
+    }
+    next.set(entry.target.dataset.tile, Math.min(row + column, STAGGER_STEPS) * STAGGER_MS)
+    column++
+    tileObserver.unobserve(entry.target)
+  }
+  arrived.value = next
+}
+// à l'entrée du 1er écran et quand la liste change : suivre les vignettes pas encore arrivées
+watch([heroesArea, rows], ([area]) => {
+  if (!staged) return
+  if (tileObserver?.root !== area) {
+    tileObserver?.disconnect()
+    tileObserver = area ? new IntersectionObserver(tilesArrive, { root: area, threshold: .2 }) : null
+  }
+  for (const tile of area?.querySelectorAll('.heroes li') ?? []) {
+    if (!arrived.value.has(tile.dataset.tile)) tileObserver.observe(tile)
+  }
+}, { flush: 'post' })
+watch(mode, () => { arrived.value = new Map() })
+onBeforeUnmount(() => tileObserver?.disconnect())
+
 /** Ce que compte l'emblème : toutes les parties (1er écran) ou celles du héros (2e). */
 const shown = computed(() => {
   const { played = 0, wins = 0 } = heroRow.value ?? stats.value?.totals ?? {}
@@ -141,7 +196,7 @@ const shown = computed(() => {
 const summaryLabel = computed(() => `${heroRow.value ? `${heroRow.value.label} : ` : ''}${plural(shown.value.wins, 'victoire')} sur `
   + `${plural(shown.value.played, 'partie')} en ${modeLabel.value}${shown.value.played ? `, ${shown.value.rate} %` : ''}`)
 
-const heroTileLabel = row => `${row.label} : ${plural(row.wins, 'victoire')} sur ${plural(row.played, 'partie')}. Voir ses statistiques`
+const heroTileLabel = row => `${row.label} : ${plural(row.wins, 'victoire')} sur ${plural(row.played, 'partie')}. Voir son tableau de chasse`
 const scoreLabel = cell => `${plural(cell.wins, 'victoire')}, ${plural(cell.losses, 'défaite')}`
 function cellLabel(row, cell, villain) {
   if (!cell.played) return `${row.label} n’a pas encore affronté ${villain.name} en ${modeLabel.value}`
@@ -164,9 +219,16 @@ function closeDetail() {
 </script>
 
 <template>
-  <BaseModal title="Statistiques" wide without-zoom>
+  <BaseModal title="Tableau de chasse" wide without-zoom>
     <div ref="statsPage" class="stats-page">
-      <p v-if="checking || loading" class="note" role="status">Chargement des statistiques…</p>
+      <!-- l'accentuation des portraits (#stats-sharpen, aussi dans stats/StatsDecks.vue) : les scans des cartes
+           (394 × 560, en JPEG) sont doux une fois réduits ; un filtre de netteté léger, appliqué à la taille d'affichage -->
+      <svg class="filters" width="0" height="0" aria-hidden="true" focusable="false">
+        <filter id="stats-sharpen" color-interpolation-filters="sRGB">
+          <feConvolveMatrix order="3" kernelMatrix="0 -0.5 0 -0.5 3 -0.5 0 -0.5 0" edgeMode="duplicate" preserveAlpha="true" />
+        </filter>
+      </svg>
+      <p v-if="checking || loading" class="note" role="status">Chargement du tableau de chasse…</p>
       <p v-else-if="error" class="form-alert" role="alert">{{ error }}
         <button type="button" class="link-btn" @click="loadAccountStats">Réessayer</button></p>
       <template v-else-if="stats">
@@ -189,16 +251,19 @@ function closeDetail() {
         </div>
 
         <Transition name="screen" mode="out-in" @after-enter="screenEntered">
-          <!-- 1er écran : les héros joués (sans partie, ce qu'il faut pour en compter une), puis d'où viennent les parties -->
+          <!-- 1er écran : les héros joués, puis d'où viennent les parties, au bout du défilement ; sans partie, une
+               phrase et rien d'autre -->
           <section v-if="!heroRow" key="heroes" class="screen" aria-label="Héros joués">
-            <div class="scroll-area scroll-y">
-              <p v-if="!anyGame" class="empty note">Aucune partie finie pour l’instant. Une partie compte à sa fin (victoire,
-                héros battu ou manigance achevée) ; « Continuer la partie » sur la fenêtre de fin la retire.</p>
-              <p v-else-if="!rows.length" class="empty note">Aucune partie finie en {{ modeLabel }} pour l’instant.</p>
+            <div ref="heroesArea" class="scroll-area scroll-y">
+              <!-- connecté, si ce navigateur garde des parties jouées sans compte : les ajouter au compte ? -->
+              <LocalGamesOffer v-if="signedIn" class="offer" />
+              <p v-if="!anyGame" class="empty">Aucune partie finie pour l’instant.</p>
+              <p v-else-if="!rows.length" class="empty">Aucune partie finie en {{ modeLabel }} pour l’instant.</p>
               <template v-else>
                 <p class="list-title" aria-hidden="true">Choisissez un héros</p>
-                <ul class="heroes">
-                  <li v-for="row in rows" :key="row.hero">
+                <ul class="heroes" :class="{ staged }">
+                  <li v-for="row in rows" :key="row.hero" :data-tile="row.hero" :class="{ arrived: arrived.has(row.hero) }"
+                    :style="{ '--delay': `${arrived.get(row.hero) ?? 0}ms` }">
                     <button type="button" class="hero-tile" :data-hero="row.hero" :title="heroTileLabel(row)" :aria-label="heroTileLabel(row)"
                       @click="openHero(row.hero)">
                       <span class="portrait" aria-hidden="true">
@@ -211,11 +276,11 @@ function closeDetail() {
                   </li>
                 </ul>
               </template>
+              <p v-if="anyGame && signedIn" class="note source">Les parties du compte de {{ accountStore.account.name }}, sur tous vos appareils.</p>
+              <p v-else-if="anyGame" class="note source">Le tableau de chasse provient des informations conservées dans votre
+                navigateur.<template v-if="accountStore.available"><br>Soyez connecté pour retrouver votre tableau de chasse sur
+                tous vos appareils.<br><button type="button" class="link-btn" @click="ui.openModal('account', { view: 'stats' })">Connectez-vous</button></template></p>
             </div>
-            <p v-if="signedIn" class="note source">Les parties du compte de {{ accountStore.account.name }}, sur tous vos appareils.</p>
-            <p v-else class="note source">Les parties finies dans ce navigateur.<template v-if="accountStore.available"> Connecté, celles
-              de votre compte, sur tous vos appareils.
-              <button type="button" class="link-btn" @click="ui.openModal('account', { view: 'stats' })">Se connecter</button></template></p>
           </section>
 
           <!-- 2e écran (maquette) : la carte du héros, et ses méchants -->
@@ -279,28 +344,64 @@ function closeDetail() {
 /* ---------- le contenu : presque de bord à bord de la fenêtre (24 px des bords, et non à sa marge de 10 %) ----------
    Il prend toute la hauteur du milieu de la fenêtre, qui ne défile plus : le bas d'un écran défile seul, sous
    l'emblème ; il prend la place qu'il lui faut, au plus celle qui reste */
-.modal :deep(.box-body) { overflow: hidden; grid-template-rows: minmax(0, 1fr); }
+.modal :deep(.box-body) { position: relative; overflow: hidden; grid-template-rows: minmax(0, 1fr); }
+/* la fenêtre, plus haute que « Nouvelle partie » (850 px au lieu de 794 sur 1920 × 1080) : la 2e rangée de héros
+   s'y voit en entier, scores compris ; sur un écran bas, elle s'approche des bords (5 % de la hauteur au lieu de 10) */
+.modal :deep(.box.wide) { height: min(100%, max(640px, calc(850 * var(--u)))); }
+@media (max-height: 800px) {
+  .modal { padding-block: max(16px, 5svh); }
+}
+/* le fond illustré (maquette : un ciel étoilé, src/assets/modal/fond-modal.webp, 1158 × 393), du filet qui ferme le
+   haut jusqu'au pied, de bord à bord, en couvrant la zone depuis son haut ; sous le contenu (le corps est un contexte
+   d'empilement : son clip-path). Le filet est à l'avancée de l'en-tête + 184 px du haut du corps, à toutes les
+   hauteurs d'écran (36 px de marge, − 66, + 214 de haut ; sur un écran bas, 21 − 51 + 214) */
+.modal :deep(.box-body)::before {
+  content: ''; position: absolute; z-index: -1; inset: calc(var(--notch-h) + 184 * var(--su) - 1px) 0 0;
+  background: url('../../assets/modal/fond-modal.webp') center top / cover no-repeat; pointer-events: none;
+}
 .stats-page {
   width: calc(100cqw - 48 * var(--su)); min-height: 0; margin-inline: calc((100% - 100cqw) / 2 + 24 * var(--su));
   display: grid; grid-template-rows: auto minmax(0, max-content); gap: calc(16 * var(--su)); align-content: start;
 }
 .screen { min-height: 0; display: grid; grid-template-rows: minmax(0, max-content); grid-auto-rows: auto; gap: calc(16 * var(--su)); align-content: start; }
+/* le pied : « Retour » à 20 px du bord gauche, comme « Fermer » du bord droit (de même dans CampaignsModal) */
+.modal :deep(.box-actions) { padding-left: calc(20 * var(--su)); }
 /* la médaille et la carte inclinée débordent un peu de leur case : le défilement leur laisse de la place */
 .scroll-area { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: calc(12 * var(--su)) 4px calc(12 * var(--su)) 0; }
-/* d'où viennent les parties : sur une ligne si elle tient (main.css limite les paragraphes des fenêtres à 68 caractères) */
-.source { max-width: none; }
+/* d'où viennent les parties : au bout du défilement, 50 px sous les héros ; au milieu du bloc, une phrase par ligne
+   (main.css limite les paragraphes des fenêtres à 68 caractères) */
+.source { max-width: none; margin-top: calc(50 * var(--su)); text-align: center; }
 .win { color: var(--yellow); }
 .of { color: #c2c3fd; }
-.empty { max-width: none; padding: calc(30 * var(--su)) 0; text-align: center; }
+/* pas de partie (maquette) : une phrase au milieu, en lavande, le haut de ses lettres à 56 px du filet */
+.empty {
+  max-width: none; padding: calc(22 * var(--su)) 0 calc(30 * var(--su)); text-align: center;
+  font: 600 max(16px, calc(21 * var(--su)))/1.3 var(--font-text); color: var(--label);
+}
 .empty-mode { margin-top: calc(16 * var(--su)); max-width: none; text-align: center; }
+/* connecté, la question des parties de ce navigateur (account/LocalGamesOffer.vue) : un panneau au milieu, au-dessus
+   des héros, la question puis les deux boutons ; répondue, la réponse seule */
+.offer {
+  display: grid; gap: calc(16 * var(--su)); justify-items: center; box-sizing: border-box;
+  width: min(100%, max(420px, calc(640 * var(--su)))); margin: 0 auto calc(28 * var(--su));
+  padding: calc(20 * var(--su)) calc(24 * var(--su)); border: 1px solid #303365; border-radius: 6px;
+  background: rgb(28 33 68 / .92); text-align: center;
+}
+.offer :deep(p) { max-width: none; font: max(15px, calc(18 * var(--su)))/1.3 var(--font-text); color: #fff; }
+.offer :deep(.ask) { display: block; }
+.offer :deep(.form-success) { padding: 0; border: 0; background: none; }
+.offer :deep(.form-alert) { font-size: 14px; text-align: left; }
+.offer :deep(.form-actions) { justify-content: center; }
 
 /* d'un écran à l'autre : un fondu, l'écran qui arrive glisse un peu */
 .screen-enter-active, .screen-leave-active { transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out); }
 .screen-enter-from { opacity: 0; transform: translateY(6px); }
 .screen-leave-to { opacity: 0; }
 
-/* ---------- le haut (maquette) : l'emblème, 12 px sous l'en-tête, au milieu ; la difficulté à droite ----------
-   Les mesures de la maquette, en pixels (--su) : l'emblème fait 277 × 204 ; un filet de bord à bord le ferme */
+/* ---------- le haut (maquette) : l'emblème au milieu ; la difficulté à droite ----------
+   Les mesures de la maquette, en pixels (--su) : l'emblème fait 277 × 204 ; un filet de bord à bord le ferme.
+   L'emblème descend de 13 px : ce qui s'en voit (de la couronne au bas du bandeau) est à mi-hauteur entre le bord
+   de l'en-tête et le filet */
 .summary { position: relative; height: calc(214 * var(--su)); margin-top: calc(-66 * var(--su)); }
 @media (max-height: 800px) {
   .summary { margin-top: calc(-51 * var(--su)); }
@@ -309,7 +410,7 @@ function closeDetail() {
   content: ''; position: absolute; bottom: 0; left: calc(-24 * var(--su)); right: calc(-24 * var(--su));
   height: 1px; background: rgb(53 57 112 / .25);
 }
-.emblem { position: absolute; top: 0; left: 50%; width: calc(277.145 * var(--su)); height: calc(204 * var(--su)); transform: translateX(-50%); }
+.emblem { position: absolute; top: calc(13 * var(--su)); left: 50%; width: calc(277.145 * var(--su)); height: calc(204 * var(--su)); transform: translateX(-50%); }
 /* le fond de l'emblème (ailes, étoile couronnée, cercle ; embleme-fond.webp, 277 × 162, son fond bleu rendu
    transparent) : toute la largeur, 32 px sous le haut, l'étoile à sa place de la maquette */
 .emblem-art {
@@ -343,6 +444,24 @@ function closeDetail() {
   padding: 1px 4px; border: 1px solid var(--yellow); border-radius: 2px; white-space: nowrap;
   font: italic 700 max(11px, calc(14 * var(--su)))/1.2 var(--font-display); letter-spacing: -.02em; color: var(--yellow);
 }
+/* les chiffres au milieu de leur cadre. text-box rogne la ligne de la hauteur des capitales (0,7 em dans Barlow
+   Condensed) à la ligne de base ; la taille de la police (--fs), l'intérieur du cadre (--h : 1,2 em + 2 px, comme
+   au-dessus) et la ligne de base (--k, depuis le haut de l'intérieur) tombent sur des pixels entiers, pour que le
+   navigateur les arrondisse ensemble, où que tombe le cadre. --k : à mi-hauteur des chiffres ; sur un écran à
+   l'échelle 1, 0,2 px plus bas (--rate-bias : le lissage des polices y remonte les chiffres d'un pixel à 14 px).
+   Mesuré de 11 à 20 px, aux échelles 1, 1,25, 1,5 et 2 : un pixel d'écart au plus à l'échelle 1 (deux avant) */
+@supports (text-box: trim-both cap alphabetic) {
+  .rate {
+    --fs: max(11px, round(nearest, calc(14 * var(--su)), 1px));
+    --h: round(nearest, calc(1.2 * var(--fs) + 2px), 1px);
+    --k: round(nearest, calc((var(--h) + .7 * var(--fs)) / 2 + var(--rate-bias, 0px)), 1px);
+    font-size: var(--fs); line-height: 1; text-box: trim-both cap alphabetic;
+    padding-block: calc(var(--k) - .7 * var(--fs)) calc(var(--h) - var(--k));
+  }
+  @media (max-resolution: 1.1dppx) {
+    .rate { --rate-bias: .2px; }
+  }
+}
 /* la difficulté : deux boutons à filet fin, à droite, à la hauteur du bas du bandeau ; le choix fait est plein */
 .modes { position: absolute; right: 0; top: calc(156 * var(--su)); display: flex; gap: 10px; }
 .modes label { position: relative; cursor: pointer; }
@@ -364,6 +483,10 @@ function closeDetail() {
   border: 1px solid #34426c; border-radius: 6px; background: #202651; box-shadow: 0 0 0 2px rgb(0 0 0 / .45);
 }
 .portrait img { position: absolute; max-width: none; }
+/* plus nets (le filtre en tête de la page) : les portraits des héros, des méchants affrontés, et la carte du héros ;
+   un méchant jamais affronté garde son gris. Le SVG du filtre ne prend pas de place */
+.filters { position: absolute; width: 0; height: 0; overflow: hidden; }
+.hero-tile .portrait img, .played .portrait img, .hero-card img { filter: url(#stats-sharpen); }
 .initials { font: italic 700 18px/1 var(--font-display); text-transform: uppercase; color: #fff; }
 .score {
   display: flex; justify-content: center;
@@ -405,6 +528,19 @@ function closeDetail() {
 }
 .hero-name span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
 .hero-tile .score { font-size: max(15px, calc(20 * var(--su))); }
+/* l'arrivée d'une vignette (script : « l'arrivée des vignettes ») : en attendant, cachée, 20 px plus bas et un peu
+   plus petite, sans transition (quand la difficulté change, elle s'efface d'un coup avant de revenir) ; elle arrive
+   en 300 ms, après son retard (--delay). Une vignette qui a le focus est toujours là. Mouvement réduit : le fondu
+   seul */
+.heroes.staged li:not(.arrived, :focus-within) { opacity: 0; transform: translateY(calc(20 * var(--su))) scale(.94); }
+.heroes.staged li.arrived {
+  transition: opacity 240ms var(--ease-out), transform 300ms var(--ease-out);
+  transition-delay: var(--delay);
+}
+@media (prefers-reduced-motion: reduce) {
+  .heroes.staged li:not(.arrived, :focus-within) { transform: none; }
+  .heroes.staged li.arrived { transition: opacity 200ms ease; transition-delay: var(--delay); }
+}
 
 /* ---------- 2e écran (maquette) : la carte du héros, inclinée, puis ses méchants ---------- */
 .hero-board {

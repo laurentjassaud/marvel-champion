@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="fr" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<!-- Newsletter n° 1 (maquette Figma « Test Figma Console MCP », cadre 340:371), envoyée avec bin/mailing.php. Le titre
+     devient le sujet, le bloc caché après <body> le texte d'aperçu ; la version texte est le fichier .txt du même nom.
+     Variables : email et desinscription (le lien personnel). Les trois images sont hébergées sur le site (dossier
+     public/mail du script serveur, déposé dans WWW/base/mail) : le fond de l'en-tête (960 × 460), le logo (593 × 182,
+     en double résolution) et Crâne Rouge (446 × 522, déjà posé sur le bleu nuit). Sans elles (images bloquées,
+     Outlook qui ignore les fonds), le mail reste bleu nuit et tout son texte se lit.
+     Sous 860 px, la première rubrique passe sur une colonne : le texte et son bouton d'abord, Crâne Rouge ensuite,
+     posé sur le filet comme sur ordinateur. Sur téléphone (moins de 620 px), les marges et les titres se resserrent. -->
+<title>Newsletter #1 : l’avènement de Crâne Rouge</title>
+<style>
+  /* sous 860 px, Crâne Rouge et son texte ne tiennent plus côte à côte : le texte passe au-dessus, centré sur
+     580 px comme les autres rubriques, et l'image en dessous, centrée */
+  @media (max-width: 860px) {
+    .cols { padding: 16px 20px 0 !important; text-align: center !important; }
+    .col-text { max-width: 580px !important; }
+    .col-text td { padding-left: 0 !important; text-align: left !important; }
+    .col-text .gap-image { padding-bottom: 32px !important; }
+    .col-img img { margin: 0 auto !important; }
+  }
+  @media (max-width: 620px) {
+    .hero { padding: 40px 0 32px !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .gap-nl { padding-top: 20px !important; }
+    .gap-nl h1 { font-size: 34px !important; line-height: 40px !important; }
+    .gap-s1 { padding-top: 56px !important; }
+    h2 { font-size: 28px !important; }
+    .col { max-width: 100% !important; }
+    .gap-sec { padding-top: 48px !important; }
+    .gap-sec-end { padding-bottom: 48px !important; }
+    .gap-text { padding-top: 20px !important; }
+    .gap-button { padding-top: 32px !important; }
+    .gap-footer { padding-top: 48px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#eceef2;">
+  <!-- Texte d'aperçu affiché par la messagerie à côté du sujet -->
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
+    La première campagne est entièrement jouable, le tableau de chasse garde la trace des Méchants vaincus, et les comptes joueurs arrivent.&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eceef2;">
+    <tr>
+      <td align="center" style="padding:24px 12px;">
+        <table role="presentation" class="container" width="960" cellpadding="0" cellspacing="0" border="0" bgcolor="#02153a" style="width:100%;max-width:960px;background:#02153a;border-radius:12px;overflow:hidden;">
+          <tr>
+            <!-- tout le mail sur le bleu nuit : le fond de comics en haut (il s'y fond), le logo à 69 px du haut -->
+            <td class="hero" align="center" valign="top" background="https://www.gameboxheroes.fr/mail/fond-entete.jpg" bgcolor="#02153a" style="padding:69px 0 43px;background-color:#02153a;background-image:url('https://www.gameboxheroes.fr/mail/fond-entete.jpg');background-position:center top;background-size:100% auto;background-repeat:no-repeat;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td class="px" align="center" style="padding:0 40px;">
+                    <img src="https://www.gameboxheroes.fr/mail/logo-marvel-champions-table.png" width="593" height="182" alt="Marvel Champions Table" style="display:block;width:593px;max-width:100%;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;font:700 28px/1.2 Arial,Helvetica,sans-serif;color:#ffffff;">
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px gap-nl" align="center" style="padding:36px 40px 0;">
+                    <h1 style="margin:0;font:700 60px/69px Arial,Helvetica,sans-serif;text-transform:uppercase;color:#ffffff;text-align:center;">Newsletter #1</h1>
+                  </td>
+                </tr>
+
+                <!-- 1. La campagne : le titre jaune centré, puis Crâne Rouge à gauche et le texte à droite (306 px, centré
+                     en hauteur sur l'image) avec son bouton rouge. Le texte vient avant l'image dans le code, et la
+                     ligne est en sens droite-à-gauche : côte à côte, l'image passe à gauche ; l'une sous l'autre, le
+                     texte reste au-dessus et l'image finit posée sur le filet. -->
+                <tr>
+                  <td class="px gap-s1" align="center" style="padding:112px 40px 0;">
+                    <h2 style="margin:0;font:700 36px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;text-align:center;">L’avènement de Crâne Rouge</h2>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="cols" dir="rtl" align="left" style="padding:17px 0 0 70px;font-size:0;line-height:0;text-align:left;">
+                    <!--[if mso]><table role="presentation" dir="rtl" width="741" cellpadding="0" cellspacing="0" border="0" align="left"><tr><td dir="ltr" width="348" valign="middle"><![endif]-->
+                    <div class="col col-text" dir="ltr" style="display:inline-block;width:100%;max-width:348px;vertical-align:middle;">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td style="padding-left:42px;font:16px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-align:left;">
+                            <p style="margin:0;">La première campagne est maintenant entièrement jouable, et non plus simplement en scénario indépendant. Toutes les règles de campagne sont respectées, en mode standard ou expert.</p>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td class="gap-image" style="padding:46px 0 0 42px;text-align:left;">
+                            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                              <tr>
+                                <td align="center" bgcolor="#d94040" style="border-radius:4px;background:#d94040;">
+                                  <a href="https://www.gameboxheroes.fr/marvel-champions-table/" target="_blank" style="display:inline-block;padding:24px;font:700 21px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-decoration:none;border-radius:4px;">Commencer la campagne</a>
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                        </tr>
+                      </table>
+                    </div>
+                    <!--[if mso]></td><td dir="ltr" width="393" valign="bottom"><![endif]-->
+                    <div class="col col-img" dir="ltr" style="display:inline-block;width:100%;max-width:393px;vertical-align:middle;">
+                      <img src="https://www.gameboxheroes.fr/mail/crane-rouge.jpg" width="393" height="460" alt="Crâne Rouge, le Cube cosmique à la main" style="display:block;width:100%;max-width:393px;height:auto;border:0;outline:none;text-decoration:none;font:700 16px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;">
+                    </div>
+                    <!--[if mso]></td></tr></table><![endif]-->
+                  </td>
+                </tr>
+
+                <!-- filet jaune d'un pixel, à 48 px des bords -->
+                <tr>
+                  <td class="px" style="padding:0 48px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr><td height="1" bgcolor="#ffc118" style="height:1px;line-height:1px;font-size:1px;background:#ffc118;">&nbsp;</td></tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- 2. Le tableau de chasse : titre jaune, puis le texte sur 580 px, centré -->
+                <tr>
+                  <td class="px gap-sec" align="center" style="padding:72px 40px 0;">
+                    <h2 style="margin:0;font:700 36px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;text-align:center;">Le tableau de chasse</h2>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px gap-text gap-sec-end" align="center" style="padding:44px 40px 72px;">
+                    <table role="presentation" width="580" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:580px;">
+                      <tr>
+                        <td style="font:16px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-align:left;">
+                          <p style="margin:0;">On peut maintenant suivre les Méchants que l’on a vaincus, et savoir qui les a battus. Les statistiques sont séparées entre le mode standard et le mode expert, et l’on peut suivre, pour chaque adversaire, avec quel deck on l’a affronté.</p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td class="px" style="padding:0 48px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr><td height="1" bgcolor="#ffc118" style="height:1px;line-height:1px;font-size:1px;background:#ffc118;">&nbsp;</td></tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- 3. Les comptes : titre jaune, le texte sur 580 px, puis le bouton rouge centré -->
+                <tr>
+                  <td class="px gap-sec" align="center" style="padding:82px 40px 0;">
+                    <h2 style="margin:0;font:700 36px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;text-align:center;">Création de compte</h2>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px gap-text" align="center" style="padding:44px 40px 0;">
+                    <table role="presentation" width="580" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:580px;">
+                      <tr>
+                        <td style="font:16px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-align:left;">
+                          <p style="margin:0 0 22px;">Il est dorénavant possible de créer un compte sur l’application. Avant, les données de jeu étaient sauvegardées directement dans le navigateur ; un compte permet de les conserver et de les retrouver sur plusieurs appareils. C’est toujours intéressant pour conserver ses statistiques de jeu et pour voir son tableau de chasse.</p>
+                          <p style="margin:0;">Bien sûr, ce n’est pas une obligation : il est toujours possible de jouer sans se connecter, et l’application ne garde alors aucune donnée personnelle.</p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px gap-button" align="center" style="padding:48px 40px 0;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td align="center" bgcolor="#d94040" style="border-radius:4px;background:#d94040;">
+                          <a href="https://www.gameboxheroes.fr/marvel-champions-table/" target="_blank" style="display:inline-block;padding:24px;font:700 21px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-decoration:none;border-radius:4px;">Lancer une partie</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- pied de page, en petit, centré sur 580 px -->
+                <tr>
+                  <td class="px gap-footer" align="center" style="padding:46px 40px 0;">
+                    <table role="presentation" width="580" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:580px;">
+                      <tr>
+                        <td align="center" style="font:12px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-align:center;">
+                          <p style="margin:0 0 16px;">Ce n’est pas vous qui avez donné cette adresse, ou vous changez d’avis ?<br><a href="{{desinscription}}" style="color:#ffffff;text-decoration:underline;">Se désinscrire</a> : votre nom et votre adresse seront effacés.</p>
+                          <p style="margin:0 0 16px;">Vous recevez ce message car votre adresse (<a href="mailto:{{email}}" style="color:#ffffff;text-decoration:underline;">{{email}}</a>) a été inscrite sur<br><a href="https://www.gameboxheroes.fr/marvel-champions-table/" target="_blank" style="color:#ffffff;text-decoration:underline;">gameboxheroes.fr/marvel-champions-table</a></p>
+                          <p style="margin:0;"><a href="{{desinscription}}" style="color:#ffffff;text-decoration:underline;">Se désinscrire</a></p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

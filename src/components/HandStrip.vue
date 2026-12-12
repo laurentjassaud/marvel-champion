@@ -49,7 +49,7 @@ watch(handCards, cards => {
 /* « MAIN • 6 » : 16 px comme sur la maquette, à 15 px du bas de l'écran */
 .hand-count {
   display: flex; align-items: center; gap: 8px; margin-bottom: max(10px, calc(15 * var(--u)));
-  font: italic 700 16px/19px var(--font-display); letter-spacing: -.02em; text-transform: uppercase; color: #789eca;
+  font: italic 700 16px/19px var(--font-display); letter-spacing: -.02em; text-transform: uppercase; color: #c2c3fd;
 }
 /* trois traits d'un pixel : celui du milieu plus long, vers l'extérieur ; celui de droite en miroir */
 .lines {

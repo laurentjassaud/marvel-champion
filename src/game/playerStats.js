@@ -1,6 +1,6 @@
 // Ce que l'appli garde des parties finies, et comment elle le montre : pour l'espace connecté (stores/account.js,
 // server/private/player.php), les affinités d'un deck et la partie finie envoyée au compte ; pour les campagnes,
-// gardées dans le navigateur (stores/campaigns.js), leurs résultats et leur état ; pour la page « Statistiques »
+// gardées dans le navigateur (stores/campaigns.js), leurs résultats et leur état ; pour la page « Tableau de chasse »
 // (StatsModal), les statistiques des parties gardées dans le navigateur sans compte (stores/finishedGames.js), la
 // grille héros × méchants et le détail par deck d'un héros contre un méchant.
 // Fonctions pures, sans Vue ni réseau.
@@ -105,7 +105,7 @@ export function campaignProgress(definition, results = [], abandonedAt = null) {
   }
 }
 
-/* ---------- la page « Statistiques » (StatsModal) ---------- */
+/* ---------- la page « Tableau de chasse » (StatsModal) ---------- */
 
 /** Un précon (de la table, ou lu sur MarvelCDB) : sa clé est « precon:<héros> » (deckKeyOf) ; un deck perso a la sienne. */
 export const isPreconKey = key => String(key ?? '').startsWith('precon:')

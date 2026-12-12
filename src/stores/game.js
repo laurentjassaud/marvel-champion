@@ -199,7 +199,7 @@ export const useGameStore = defineStore('game', () => {
         game.value.setup.uid ??= newGameUid()
         const campaignsStore = useCampaignsStore()
         campaignsStore.recordGameEnd(game.value, result.kind)
-        // connecté, elle part au compte ; sinon, elle est gardée dans le navigateur (page « Statistiques »)
+        // connecté, elle part au compte ; sinon, elle est gardée dans le navigateur (page « Tableau de chasse »)
         useAccountStore().recordGameEnd(game.value, result.kind)
         useFinishedGamesStore().recordGameEnd(game.value, result.kind)
         presentedEndUid = game.value.setup.uid

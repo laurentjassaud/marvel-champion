@@ -107,7 +107,7 @@ onBeforeUnmount(() => {
 .pawn-source:active { transform: scale(.97); }
 .pawn-source:focus-visible { outline: none; border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
 @media (hover: hover) and (pointer: fine) {
-  .pawn-source:hover { border-color: rgb(120 158 202 / .8); }
+  .pawn-source:hover { border-color: rgb(194 195 253 / .8); }
 }
 @media (prefers-reduced-motion: reduce) {
   .pawn-tray, .pawn-source { transition: opacity 160ms ease; }

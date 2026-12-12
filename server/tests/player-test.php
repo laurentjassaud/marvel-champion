@@ -178,6 +178,38 @@ check('Rhino, par affinité du deck joué', ($byAspects['justice']['played'] ?? 
     && ($byAspects['aggression']['played'] ?? 0) === 1, json_encode($byAspects));
 check('le plus joué en tête', $stats['opponents'][0]['scenario'] === 'rhino');
 
+// ── Parties d'un navigateur, ajoutées au compte ─────────────────────────────
+
+echo "Parties d'un navigateur, ajoutées au compte\n";
+$mj = account('mj@example.com');
+[$status] = api('games-import', ['games' => [$game('local-0001')]]);
+check('sans session : 401', $status === 401, (string) $status);
+api('game', $game('local-0003', ['result' => 'victory']), $mj);
+[$status, $json] = api('games-import', ['games' => [
+    $game('local-0001', ['finishedAt' => '2026-01-02T03:04:05.678Z']),
+    $game('local-0002', ['result' => 'defeat', 'finishedAt' => '2099-01-01T00:00:00.000Z']),
+    $game('local-0003', ['result' => 'defeat', 'finishedAt' => '2026-01-03T00:00:00.000Z']),
+    $game('local-0004'),
+    $game('local-0005', ['turns' => 0]),
+]], $mj);
+check('ajoutées : 3 nouvelles, 1 illisible sautée', $status === 200 && $json === ['ok' => true, 'added' => 3, 'invalid' => 1, 'full' => 0], "$status " . json_encode($json));
+$times = db()->query("SELECT game_uid, finished_at, result FROM player_games WHERE game_uid LIKE 'local-%' ORDER BY game_uid")->fetchAll(PDO::FETCH_UNIQUE);
+check('l’heure de leur fin est gardée', ($times['local-0001']['finished_at'] ?? '') === '2026-01-02T03:04:05Z', json_encode($times));
+check('une heure dans le futur devient maintenant', strcmp($times['local-0002']['finished_at'] ?? '9', gmdate('Y-m-d\TH:i:s\Z', time() + 5)) <= 0
+    && strcmp($times['local-0002']['finished_at'], '2026-12-01') > 0, json_encode($times['local-0002'] ?? null));
+check('déjà sur le compte : celle du compte reste', ($times['local-0003']['result'] ?? '') === 'victory', json_encode($times['local-0003'] ?? null));
+[, $json] = api('games-import', ['games' => [$game('local-0001'), $game('local-0002')]], $mj);
+check('envoyées de nouveau : rien n’est ajouté', ($json['added'] ?? -1) === 0 && count($times) === 4, json_encode($json));
+[, $stats] = api('stats', null, $mj);
+check('comptées dans les statistiques du compte', ($stats['totals'] ?? null) === ['played' => 4, 'wins' => 3], json_encode($stats['totals'] ?? null));
+foreach ([[], ['games' => []], ['games' => 'non'], ['games' => ['a' => $game('local-0009')]], ['games' => array_fill(0, 201, $game('local-0009'))]] as $bad) {
+    [$status] = api('games-import', $bad, $mj);
+    check('envoi illisible (' . (isset($bad['games']) && is_array($bad['games']) ? count($bad['games']) . ' parties' : json_encode($bad)) . ') : 422', $status === 422, (string) $status);
+}
+[$status] = api('delete', ['password' => 'mot de passe solide'], $mj);
+$left = db()->query("SELECT COUNT(*) FROM player_games WHERE game_uid LIKE 'local-%'")->fetchColumn();
+check('compte effacé : ses parties ajoutées avec lui', $status === 200 && (int) $left === 0, "$status, reste $left");
+
 // ── Campagnes ───────────────────────────────────────────────────────────────
 
 echo "Campagnes\n";

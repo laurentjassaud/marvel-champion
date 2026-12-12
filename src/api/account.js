@@ -99,6 +99,8 @@ export const saveDeck = deck => callAccount('deck-save', { deck })
 export const deleteDeck = (key, deletedAt) => callAccount('deck-delete', { key, deletedAt })
 export const recordGame = game => callAccount('game', game)
 export const cancelGame = uid => callAccount('game-cancel', { uid })
+/** Les parties jouées sans compte dans ce navigateur, ajoutées au compte : rend {added, invalid, full}. */
+export const importGames = games => callAccount('games-import', { games })
 export const fetchStats = () => callAccount('stats')
 export const fetchCampaigns = () => callAccount('campaigns')
 export const saveCampaign = campaign => callAccount('campaign-save', { campaign })

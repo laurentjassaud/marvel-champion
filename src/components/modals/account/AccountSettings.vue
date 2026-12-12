@@ -1,9 +1,11 @@
 <script setup>
-// Le volet Compte de « Mon compte » (AccountModal) : le nom affiché, le mot de passe (l'actuel, puis le nouveau ; les
-// autres appareils sont déconnectés), la déconnexion de ce navigateur, et la suppression du compte, avec le mot de
-// passe : le compte, ses decks, ses parties et ses campagnes sont effacés du serveur (les decks restent dans ce
-// navigateur). Chaque formulaire a ses messages ; les erreurs sont celles du serveur (api/account.js).
+// Le volet Compte de « Mon compte » (AccountModal) : en tête, si ce navigateur garde des parties jouées sans compte,
+// la question de les ajouter au compte (LocalGamesOffer) ; le nom affiché, le mot de passe (l'actuel, puis le
+// nouveau ; les autres appareils sont déconnectés), la déconnexion de ce navigateur, et la suppression du compte, avec
+// le mot de passe : le compte, ses decks, ses parties et ses campagnes sont effacés du serveur (les decks restent dans
+// ce navigateur). Chaque formulaire a ses messages ; les erreurs sont celles du serveur (api/account.js).
 import { ref, reactive, useId } from 'vue'
+import LocalGamesOffer from './LocalGamesOffer.vue'
 import { useAccountStore } from '../../../stores/account.js'
 
 const accountStore = useAccountStore()
@@ -54,6 +56,11 @@ function removeAccount() {
 
 <template>
   <div class="settings">
+    <!-- les parties jouées sans compte dans ce navigateur, s'il en garde : les ajouter au compte -->
+    <LocalGamesOffer class="form" always>
+      <template #heading><h3 class="section">Parties de ce navigateur</h3></template>
+    </LocalGamesOffer>
+
     <form class="form" novalidate @submit.prevent="saveName">
       <h3 class="section">Nom affiché</h3>
       <div class="form-field">
@@ -67,7 +74,6 @@ function removeAccount() {
     </form>
 
     <form class="form" novalidate @submit.prevent="savePassword">
-      <h3 class="section">Mot de passe</h3>
       <!-- l'adresse, invisible, pour que le gestionnaire de mots de passe range le nouveau au bon compte -->
       <input class="form-trap" type="text" :value="accountStore.account?.email" autocomplete="username" readonly tabindex="-1" aria-hidden="true">
       <div class="form-field">

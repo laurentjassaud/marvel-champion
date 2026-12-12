@@ -80,7 +80,7 @@ describe('espace connecté : parties, decks, campagnes', () => {
   })
 })
 
-describe('la page « Statistiques » : héros × méchants, decks d’un héros contre un méchant', () => {
+describe('la page « Tableau de chasse » : héros × méchants, decks d’un héros contre un méchant', () => {
   // des parties gardées dans le navigateur (gameRecordOf, avec finishedAt)
   const played = (hero, deckKey, deckLabel, aspects, scenario, result, finishedAt) =>
     ({ uid: `${hero}-${scenario}-${finishedAt}`, hero, deckKey, deckLabel, aspects, scenario, modulars: [], expert: false, result, turns: 5, finishedAt })
@@ -228,7 +228,7 @@ describe('la fin d’une partie : notée dans sa campagne, envoyée au compte (s
     expect(calls).toEqual([])
   })
 
-  it('sans compte : la partie finie est gardée dans le navigateur (page « Statistiques »), « Annuler » la retire ; connecté, non', async () => {
+  it('sans compte : la partie finie est gardée dans le navigateur (page « Tableau de chasse »), « Annuler » la retire ; connecté, non', async () => {
     const { useGameStore } = await import('../stores/game.js')
     const { useAccountStore } = await import('../stores/account.js')
     const { useFinishedGamesStore } = await import('../stores/finishedGames.js')
@@ -278,5 +278,84 @@ describe('la fin d’une partie : notée dans sa campagne, envoyée au compte (s
     await expect(campaignsStore.nextGameOptions(campaignsStore.campaigns[0])).rejects.toThrow('plus de scénario')
     campaignsStore.remove(campaign.id)
     expect(campaignsStore.campaigns).toEqual([])
+  })
+})
+
+describe('les parties d’un navigateur, ajoutées au compte (store des parties finies)', () => {
+  let calls
+  let answer
+  const local = count => Array.from({ length: count }, (_, index) => ({
+    uid: `local-${String(index).padStart(4, '0')}`, hero: 'spider_man', deckKey: 'precon:spider_man', deckLabel: 'précon Justice', aspects: ['justice'],
+    scenario: 'rhino', modulars: ['bomb_scare'], expert: false, result: index % 2 ? 'defeat' : 'victory', turns: 7, finishedAt: '2026-01-02T03:04:05.000Z'
+  }))
+  const peter = { id: 7, email: 'peter@example.com', name: 'Peter', verified: true, createdAt: '' }
+  beforeEach(async () => {
+    calls = []
+    answer = games => ({ added: games.length, invalid: 0, full: 0 })
+    vi.resetModules()
+    vi.doMock('../api/account.js', async original => ({
+      ...(await original()),
+      importGames: async games => { calls.push(['importGames', games.map(game => game.uid)]); return answer(games) },
+      fetchStats: async () => { calls.push(['fetchStats']); return { totals: { played: 250, wins: 125 }, decks: [] } }
+    }))
+    const items = new Map()
+    globalThis.localStorage = { getItem: key => items.get(key) ?? null, setItem: (key, value) => items.set(key, String(value)), removeItem: key => items.delete(key) }
+    setActivePinia(createPinia())
+  })
+
+  it('par lots de 100, avec l’heure de leur fin : reçues, elles quittent le navigateur ; les statistiques lues sont relues', async () => {
+    localStorage.setItem('mc-table-games', JSON.stringify(local(250)))
+    const { useAccountStore } = await import('../stores/account.js')
+    const { useFinishedGamesStore, IMPORT_BATCH } = await import('../stores/finishedGames.js')
+    const accountStore = useAccountStore()
+    const finishedGames = useFinishedGamesStore()
+    expect(IMPORT_BATCH).toBe(100)
+    // déconnecté : rien ne part
+    await finishedGames.addToAccount()
+    expect(calls).toEqual([])
+    accountStore.account = peter
+    accountStore.stats = { totals: { played: 0, wins: 0 }, decks: [] }
+    await finishedGames.addToAccount()
+    expect(calls.map(([kind, uids]) => (uids ? [kind, uids.length, uids[0]] : [kind]))).toEqual([
+      ['importGames', 100, 'local-0000'], ['importGames', 100, 'local-0100'], ['importGames', 50, 'local-0200'], ['fetchStats']
+    ])
+    expect(finishedGames.games).toEqual([])
+    expect(JSON.parse(localStorage.getItem('mc-table-games'))).toEqual([])
+    expect(accountStore.stats.totals).toEqual({ played: 250, wins: 125 })
+  })
+
+  it('un envoi qui échoue : les lots reçus sont partis, les autres restent ; un compte plein garde le lot ici', async () => {
+    localStorage.setItem('mc-table-games', JSON.stringify(local(250)))
+    const { useAccountStore } = await import('../stores/account.js')
+    const { useFinishedGamesStore } = await import('../stores/finishedGames.js')
+    const { AccountError } = await import('../api/account.js')
+    const finishedGames = useFinishedGamesStore()
+    useAccountStore().account = peter
+    let sent = 0
+    answer = games => {
+      if (++sent === 2) throw new AccountError('network', 'Impossible de joindre le serveur. Vérifiez votre connexion.')
+      return { added: games.length, invalid: 0, full: 0 }
+    }
+    await expect(finishedGames.addToAccount()).rejects.toThrow('Impossible de joindre le serveur')
+    expect(finishedGames.games).toHaveLength(150)
+    expect(finishedGames.games[0].uid).toBe('local-0100')
+    expect(calls.some(([kind]) => kind === 'fetchStats')).toBe(false) // pas lues : pas relues
+    // le compte plein : le lot reste ici
+    answer = games => ({ added: 10, invalid: 0, full: games.length - 10 })
+    await expect(finishedGames.addToAccount()).rejects.toThrow('nombre de parties')
+    expect(finishedGames.games).toHaveLength(150)
+  })
+
+  it('« Non, les laisser ici » : retenu pour ce compte seulement, et gardé dans le navigateur', async () => {
+    const { useFinishedGamesStore } = await import('../stores/finishedGames.js')
+    const finishedGames = useFinishedGamesStore()
+    expect(finishedGames.isKeptFor(7)).toBe(false)
+    finishedGames.keepFor(7)
+    finishedGames.keepFor(7)
+    expect(finishedGames.isKeptFor(7)).toBe(true)
+    expect(finishedGames.isKeptFor(8)).toBe(false)
+    expect(JSON.parse(localStorage.getItem('mc-table-games-kept'))).toEqual([7])
+    setActivePinia(createPinia())
+    expect(useFinishedGamesStore().isKeptFor(7)).toBe(true)
   })
 })
