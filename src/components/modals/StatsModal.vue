@@ -526,7 +526,7 @@ function closeDetail() {
   display: grid; align-items: start; width: 100%;
   font: italic 700 max(13px, calc(17 * var(--su)))/1.05 var(--font-display); letter-spacing: -.01em; text-transform: uppercase; color: #fff;
 }
-.hero-name span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
+.hero-name span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
 .hero-tile .score { font-size: max(15px, calc(20 * var(--su))); }
 /* l'arrivée d'une vignette (script : « l'arrivée des vignettes ») : en attendant, cachée, 20 px plus bas et un peu
    plus petite, sans transition (quand la difficulté change, elle s'efface d'un coup avant de revenir) ; elle arrive
@@ -573,7 +573,7 @@ function closeDetail() {
   display: grid; align-items: end; width: 100%; min-height: 2.1em;
   font: italic 700 max(11px, calc(14 * var(--su)))/1.05 var(--font-display); letter-spacing: -.01em; text-transform: uppercase; color: var(--label);
 }
-.villain-name span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
+.villain-name span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
 .frame { position: relative; display: block; width: min(100%, calc(58 * var(--su))); min-width: 30px; }
 .villain .portrait { width: 100%; }
 /* jamais affronté : éteint */
