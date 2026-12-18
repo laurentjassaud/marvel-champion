@@ -59,6 +59,18 @@ const shownCard = computed(() => previewedCard.value && zoomedCard(previewedCard
   text-align: center;
 }
 
+/* tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) : la carte plus près du bord du
+   panneau, donc plus grande ; le texte à 85 % */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .preview {
+    padding: 6px;
+  }
+
+  .empty {
+    font-size: 12px;
+  }
+}
+
 /* téléphones : une seule colonne sous la table, sans hauteur imposée ; la carte garde une taille raisonnable */
 @media (max-width: 700px) {
   .preview {

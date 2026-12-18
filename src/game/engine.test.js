@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import * as E from './engine.js'
 import {
   CARD_DEFINITIONS, PRECON_DECKS, HEROES, SCENARIOS, DEFINITION_BY_ID, DEFINITION_BY_CODE, MODULAR_SETS, VICTORY_TEXTS,
-  AVAILABLE_HEROES, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS
+  AVAILABLE_HEROES, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, AVAILABLE_STANDARD_SETS, AVAILABLE_EXPERT_SETS, modularCountOf
 } from './data.js'
 import { HERO_RULES, IMPORTED_HERO_RULES, SCENARIO_RULES, SHADOW_OF_THE_PAST_ID } from './rules.js'
 import { migrateSavedGame, SAVED_GAME_VERSION } from './savedGame.js'
@@ -47,17 +47,23 @@ describe('données', () => {
     expect(MODULAR_SETS.find(m => m.id === 'the_doomsday_chair').name).toBe("Le Siège de l'Apocalypse")
   })
 
-  it('mise en place : la boîte de base, les paquets Le Bouffon Vert et Kang, la campagne de Crâne Rouge, les paquets héros Captain America, Hulk et Thor, et Kraven (fan-made)', () => {
+  it('mise en place : la boîte de base, les paquets Le Bouffon Vert, Les Démolisseurs, Kang et The Hood, la campagne de Crâne Rouge, la boîte L\'Ère d\'Apocalypse, les paquets héros Captain America, Hulk et Thor, et Kraven, Vermine et Scorpion (fan-made)', () => {
     // tous les héros de la table, avec leur précon (les autres se lisent en ligne : game/precons.js)
     expect(AVAILABLE_HEROES.map(h => h.id)).toEqual(['spider_man', 'captain_marvel', 'she_hulk', 'iron_man', 'black_panther', 'black_widow', 'doctor_strange',
       'captain_america', 'hulk', 'ms_marvel', 'thor', 'hawkeye', 'spider_woman', 'quicksilver', 'scarlet_witch', 'wasp', 'ant_man'])
     // chaque héros proposé a son deck préconstruit
     for (const hero of AVAILABLE_HEROES) expect(PRECON_DECKS[hero.id], hero.id).toBeTruthy()
-    expect(AVAILABLE_SCENARIOS.map(v => v.id)).toEqual(['rhino', 'klaw', 'ultron', 'risky_business', 'mutagen_formula', 'crossbones', 'absorbing_man',
-      'taskmaster', 'zola', 'red_skull', 'kang', 'kraven'])
+    expect(AVAILABLE_SCENARIOS.map(v => v.id)).toEqual(['rhino', 'klaw', 'ultron', 'risky_business', 'mutagen_formula', 'wrecking_crew', 'crossbones', 'absorbing_man',
+      'taskmaster', 'zola', 'red_skull', 'kang', 'the_hood', 'unus', 'four_horsemen', 'apocalypse', 'dark_beast', 'en_sabah_nur', 'kraven', 'vermine',
+      'scorpion'])
     expect(AVAILABLE_MODULAR_SETS.map(m => m.id)).toEqual(['bomb_scare', 'masters_of_evil', 'under_attack', 'legions_of_hydra', 'the_doomsday_chair',
       'goblin_gimmicks', 'a_mess_of_things', 'power_drain', 'running_interference', 'hydra_assault', 'weapon_master', 'hydra_patrol', 'temporal',
-      'anachronauts', 'master_of_time', 'savage_six'])
+      'anachronauts', 'master_of_time', 'beasty_boys', 'brothers_grimm', 'crossfire_crew', 'mister_hyde', 'ransacked_armory', 'sinister_syndicate',
+      'state_of_emergency', 'streets_of_mayhem', 'wrecking_crew_modular', 'infinites', 'dystopian_nightmare', 'hounds', 'dark_riders', 'savage_land',
+      'genosha', 'blue_moon', 'celestial_tech', 'clan_akkaba', 'savage_six', 'feral_instincts'])
+    // les sets de difficulté du paquet The Hood, et Standard III (L'Ère d'Apocalypse)
+    expect(AVAILABLE_STANDARD_SETS.map(set => set.id)).toEqual(['standard', 'standard_ii', 'standard_iii'])
+    expect(AVAILABLE_EXPERT_SETS.map(set => set.id)).toEqual(['expert', 'expert_ii'])
     // le set conseillé de chaque scénario proposé est proposé lui aussi
     for (const scenario of AVAILABLE_SCENARIOS) {
       for (const id of scenario.advisedModulars) expect(AVAILABLE_MODULAR_SETS.map(m => m.id), scenario.id).toContain(id)
@@ -446,23 +452,24 @@ describe('paquets', () => {
     expect(E.cardsInZone(s, 'playerDiscard')).toHaveLength(0)
     expect(E.cardsInZone(s, 'playerDeck')).toHaveLength(total)
     expect(E.cardsInZone(s, 'encounterDeck')).toHaveLength(enc - 1)
-    // the encounter card, face down in front of the identity (above it)
+    // the encounter card, face down in front of the identity: in its column, in the middle of the table, above the
+    // allies (L is low: a single middle row, halfway between the minions and the allies, at 234)
     const id = E.identityCard(s)
     const dealt = E.cardsInZone(s, 'table').filter(c => E.isEncounterCard(c) && !c.faceUp)
     expect(dealt).toHaveLength(1)
-    expect(dealt[0]).toMatchObject({ dealtToPlayer: true, x: id.x, y: id.y - L.cardWidth * 1.4 - 12 })
+    expect(dealt[0]).toMatchObject({ dealtToPlayer: true, x: id.x, y: 234 })
     expect(logTexts(s).at(-1)).toBe(`Votre défausse (${total} cartes) est remélangée dans votre paquet, qui compte maintenant ${total} cartes. Paquet vide : vous recevez une carte Rencontre face cachée, posée devant ${E.cardName(id)}.`)
     expect(E.drawCard(s, L)).toBe(true)
-    // it follows the identity once moved; a second one fans out to the left (the identity is on the right)
+    // it follows the identity once moved
     id.x = 300
     E.cardsInZone(s, 'playerDeck').forEach(c => E.moveCard(s, c, 'discard', {}, true))
     E.shuffleDiscardIntoDeck(s, 'playerDiscard', L)
     const next = E.cardsInZone(s, 'table').find(c => c.dealtToPlayer && c !== dealt[0])
-    expect(next).toMatchObject({ x: 300 - L.cardWidth * 0.35, y: id.y - L.cardWidth * 1.4 - 12 })
+    expect(next).toMatchObject({ x: 300, y: 234 })
     // back in a pile, it is no longer dealt
     E.moveCard(s, next, 'discard')
     expect(next.dealtToPlayer).toBeUndefined()
-    // a boost stays in the villain row
+    // a boost goes to the encounter zone: it is not dealt to you
     expect(E.dealBoostCard(s, L).dealtToPlayer).toBeUndefined()
     // nothing left to draw at all
     E.cardsInZone(s, 'playerDeck').forEach(c => E.moveCard(s, c, 'hand', {}, true))
@@ -880,6 +887,8 @@ describe('Les Démolisseurs', () => {
     E.addDamage(s, null, 3)
     expect(villainOf(s, 'wrecker').damage).toBe(3)
     expect(s.counters[1].value).toBe(11)
+    // les PV restants de chacun
+    expect(['wrecker', 'thunderball', 'piledriver'].map(set => E.crewVillainHitPointsLeft(s, villainOf(s, set)))).toEqual([11, 13, 9])
     E.setActiveVillain(s, 'piledriver')
     expect(s.counters[1]).toMatchObject({ label: 'Le Compresseur A', value: 9 })
   })
@@ -909,6 +918,39 @@ describe('Les Démolisseurs', () => {
     expect(villains(s)).toHaveLength(0)
     // the defeated villains are not shuffled back into an encounter deck
     expect(E.cardsInZone(s, 'encounterDiscard').some(c => E.definitionOf(c).type === 'villain')).toBe(false)
+  })
+
+  it('un méchant qui part laisse sa colonne : celles de sa droite glissent d\'une place, manigances et attachements compris', () => {
+    const s = crewGame()
+    const main = E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'main_scheme')
+    const sets = ['wrecker', 'thunderball', 'piledriver', 'bulldozer']
+    // les cinq colonnes de la mise en place : les quatre méchants, puis la manigance principale
+    const columns = [...sets.map(set => villainOf(s, set).x), main.x]
+    expect(sets.map(set => sideOf(s, set).x)).toEqual(columns.slice(0, 4))
+    const taunt = E.cardsInZone(s, 'encounterDeck').find(c => E.cardName(c) === 'Provocations Agaçantes')
+    taunt.faceUp = true // révélée
+    E.attachCard(s, taunt, villainOf(s, 'bulldozer'), L)
+    expect(taunt.attachedToId).toBe(villainOf(s, 'bulldozer').id)
+    const tauntOffset = taunt.x - villainOf(s, 'bulldozer').x
+    const wreckerY = villainOf(s, 'wrecker').y
+    E.addDamage(s, villainOf(s, 'thunderball'), 99, L)
+    expect(['wrecker', 'piledriver', 'bulldozer'].map(set => villainOf(s, set).x)).toEqual(columns.slice(0, 3))
+    expect(['wrecker', 'piledriver', 'bulldozer'].map(set => sideOf(s, set).x)).toEqual(columns.slice(0, 3))
+    expect(main.x).toBe(columns[3])
+    expect(taunt.x - villainOf(s, 'bulldozer').x).toBe(tauntOffset)
+    expect(villainOf(s, 'wrecker').y).toBe(wreckerY)
+  })
+
+  it('un méchant déplacé à la main hors de la rangée y reste quand un autre part', () => {
+    const s = crewGame()
+    const main = E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'main_scheme')
+    const piledriverX = villainOf(s, 'piledriver').x
+    const bulldozer = villainOf(s, 'bulldozer')
+    Object.assign(bulldozer, { x: 600, y: 420 })
+    E.moveCard(s, villainOf(s, 'piledriver'), 'discard', { layout: L })
+    expect([bulldozer.x, bulldozer.y]).toEqual([600, 420])
+    // la manigance principale prend la colonne libérée
+    expect(main.x).toBe(piledriverX)
   })
 
   it('paquet du méchant actif vide : seule sa défausse est remélangée, +1 accélération', () => {
@@ -1266,6 +1308,437 @@ describe('Kang le Conquérant', () => {
   })
 })
 
+describe('The Hood', () => {
+  const SEVEN = ['beasty_boys', 'brothers_grimm', 'crossfire_crew', 'mister_hyde', 'ransacked_armory', 'sinister_syndicate', 'streets_of_mayhem']
+  const hood = over => game({ scenario: 'the_hood', modulars: SEVEN, ...over })
+  const villain = s => E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'villain')
+  const mainScheme = s => E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'main_scheme')
+  const setsIn = (s, zone) => [...new Set(E.cardsInZone(s, zone).map(c => E.definitionOf(c).set))]
+  const dealt = s => E.cardsInZone(s, 'table').filter(c => c.dealtToPlayer && !c.faceUp)
+  const isHood = d => d.set === 'the_hood'
+  const notHood = d => d.set !== 'the_hood'
+  // une carte du paquet Rencontre (pas une de `skip`), et la poser sur le dessus du paquet
+  const deckCard = (s, pred, skip = []) => E.cardsInZone(s, 'encounterDeck').find(c => pred(E.definitionOf(c)) && !skip.includes(c))
+  const toTop = (s, ...cards) => { for (const c of [...cards].reverse()) E.moveCard(s, c, 'encounterDeck', {}, true) }
+  const kill = s => E.addDamage(s, null, s.counters[1].value, L)
+
+  it('les sets ont le nombre de cartes imprimé ; le scénario prend 7 sets modulaires, ses 9 conseillés', () => {
+    const sizes = {
+      the_hood: 16, beasty_boys: 4, brothers_grimm: 5, crossfire_crew: 6, expert_ii: 4, mister_hyde: 4, ransacked_armory: 7,
+      sinister_syndicate: 7, standard_ii: 8, state_of_emergency: 6, streets_of_mayhem: 4, wrecking_crew_modular: 7
+    }
+    for (const [set, n] of Object.entries(sizes)) expect(qty(d => d.set === set), set).toBe(n)
+    const scenario = SCENARIOS.find(v => v.id === 'the_hood')
+    expect(scenario.advisedModulars).toHaveLength(9)
+    expect(modularCountOf(scenario)).toBe(7)
+    expect(modularCountOf(SCENARIOS.find(v => v.id === 'crossbones'))).toBe(3)
+    expect(modularCountOf(SCENARIOS.find(v => v.id === 'wrecking_crew'))).toBe(1)
+    // codes MarvelCDB de la boîte 24 : les manigances par leur face A
+    expect(DEFINITION_BY_CODE['24001'].id).toBe('hod-01')
+    expect(DEFINITION_BY_CODE['24004a'].id).toBe('hod-04')
+    expect(DEFINITION_BY_CODE['24049a'].id).toBe('hod-49')
+    expect(VICTORY_TEXTS['hod-04']).toBeTruthy()
+  })
+
+  it('mise en place : The Hood I, les 7 sets de côté dont un seul mélangé dans le paquet Rencontre', () => {
+    const s = hood()
+    expect(E.definitionOf(villain(s))).toMatchObject({ name: 'The Hood', stage: 'I', hitPoints: 14 })
+    expect(s.counters[2].label).toBe('Menace /5')
+    expect(E.asideModularSets(s)).toHaveLength(6)
+    const inDeck = setsIn(s, 'encounterDeck').filter(set => SEVEN.includes(set))
+    expect(inDeck).toHaveLength(1)
+    expect(E.asideModularSets(s)).not.toContain(inDeck[0])
+    const enc = qty(d => ['the_hood', 'standard', inDeck[0]].includes(d.set) && !['villain', 'main_scheme'].includes(d.type)) + 1
+    expect(E.cardsInZone(s, 'encounterDeck')).toHaveLength(enc)
+    expect(logTexts(s).join('\n')).toMatch(/7 sets modulaires de côté, dont le set « .+ » \(\d+ cartes?\) mélangé dans le paquet Rencontre/)
+  })
+
+  it('expert : The Hood II, révélé, mélange un deuxième set ; set Expert', () => {
+    const s = hood({ expert: true })
+    expect(E.definitionOf(villain(s))).toMatchObject({ stage: 'II', hitPoints: 16 })
+    expect(E.asideModularSets(s)).toHaveLength(5)
+    expect(setsIn(s, 'encounterDeck').filter(set => SEVEN.includes(set))).toHaveLength(2)
+    expect(setsIn(s, 'encounterDeck')).toContain('expert')
+    expect(logTexts(s).join('\n')).toContain('« The Hood » II, une fois révélé : le set « ')
+  })
+
+  it('sets au hasard : 7 sets différents', () => {
+    const s = game({ scenario: 'the_hood', modulars: 'random' })
+    expect(new Set(s.setup.modulars).size).toBe(7)
+    expect(E.asideModularSets(s)).toHaveLength(6)
+  })
+
+  it('Tricherie de The Hood I : la carte du dessus défaussée, attribuée si elle n\'est pas de son set', () => {
+    const s = hood()
+    const other = deckCard(s, notHood)
+    toTop(s, other)
+    expect(E.resolveFoulPlay(s, L).dealt).toBe(1)
+    expect(other).toMatchObject({ zone: 'table', faceUp: false, dealtToPlayer: true })
+    const own = deckCard(s, isHood)
+    toTop(s, own)
+    const { dealt: count, text } = E.resolveFoulPlay(s, L)
+    expect(count).toBe(0)
+    expect(own.zone).toBe('encounterDiscard')
+    expect(text).toContain('défaussée (set The Hood)')
+  })
+
+  it('Tricherie de The Hood II : la première des 2 qui n\'est pas de son set ; III : chacune', () => {
+    const s = hood({ expert: true })
+    const [own, other] = [deckCard(s, isHood), deckCard(s, notHood)]
+    toTop(s, own, other)
+    expect(E.resolveFoulPlay(s, L).dealt).toBe(1)
+    expect([own.zone, other.dealtToPlayer]).toEqual(['encounterDiscard', true])
+    const first = deckCard(s, notHood)
+    const second = deckCard(s, notHood, [first])
+    toTop(s, first, second)
+    expect(E.resolveFoulPlay(s, L).dealt).toBe(1)
+    expect([first.dealtToPlayer, second.zone]).toEqual([true, 'encounterDiscard'])
+    // The Hood III : un set de plus, et chaque carte qui n'est pas de son set
+    kill(s)
+    expect(E.definitionOf(villain(s)).stage).toBe('III')
+    expect(E.asideModularSets(s)).toHaveLength(4)
+    const third = deckCard(s, notHood)
+    const fourth = deckCard(s, notHood, [third])
+    toTop(s, third, fourth)
+    expect(E.resolveFoulPlay(s, L).dealt).toBe(2)
+    expect([third.dealtToPlayer, fourth.dealtToPlayer]).toEqual([true, true])
+  })
+
+  it('Tricherie sur un paquet vide : sa défausse est remélangée, avec un pion Accélération', () => {
+    const s = hood()
+    for (const c of E.cardsInZone(s, 'encounterDeck')) E.moveCard(s, c, 'discard', {}, true)
+    const { text } = E.resolveFoulPlay(s, L)
+    expect(text).not.toContain('plus aucune carte')
+    expect(s.accelerationTokens).toBe(1)
+  })
+
+  it('les stades de la manigance : 1B Tricherie ; 2A un set et un pion ; 2B Tricherie ou 2 menaces ; 3A ; 3B à chaque phase du méchant', () => {
+    const s = hood()
+    const processed = () => dealt(s).length + E.cardsInZone(s, 'encounterDiscard').length
+    E.flipCard(s, mainScheme(s), L) // 1B
+    expect(processed()).toBe(1)
+    expect(logTexts(s).join('\n')).toContain('« Se Faire des Relations » (1B), une fois révélée : Tricherie de « The Hood » I')
+    expect(E.addThreat(s, null, 10, L)).toMatchObject({ kind: 'schemeAdvance' })
+    // 2A : un set de côté mélangé, un pion Accélération
+    expect(E.definitionOf(mainScheme(s)).stage).toBe('2A')
+    expect(E.asideModularSets(s)).toHaveLength(5)
+    expect(s.accelerationTokens).toBe(1)
+    expect(s.counters[2]).toMatchObject({ value: 2, label: 'Menace /8' })
+    expect(logTexts(s).join('\n')).toContain('Une fois révélée, fait par la table : le set « ')
+    // 2B : une carte du set The Hood sur le dessus, aucune attribuée : 2 menaces
+    toTop(s, deckCard(s, isHood))
+    E.flipCard(s, mainScheme(s), L)
+    expect(s.counters[2].value).toBe(4)
+    expect(logTexts(s).join('\n')).toContain('aucune carte ne vous a été attribuée : 2 menaces sur la manigance (4)')
+    // 3A : un set, un pion, et la Tricherie
+    const before = processed()
+    E.addThreat(s, null, 10, L)
+    expect(E.definitionOf(mainScheme(s)).stage).toBe('3A')
+    expect([E.asideModularSets(s).length, s.accelerationTokens, processed()]).toEqual([4, 2, before + 1])
+    // 3B : la Tricherie au début de chaque phase du méchant
+    E.flipCard(s, mainScheme(s), L)
+    E.startVillainPhase(s, L)
+    expect(processed()).toBe(before + 2)
+    expect(logTexts(s).join('\n')).toContain('« État Criminel » (3B), phase du méchant : Tricherie de « The Hood » I')
+  })
+
+  it('Ambition Démesurée en jeu : 4 menaces en solo, et la Tricherie au début de la phase du méchant', () => {
+    const s = hood()
+    const ambition = s.cards.find(c => c.definitionId === 'hod-11')
+    E.moveCard(s, ambition, 'table', {}, true)
+    expect(ambition.threat).toBe(4)
+    E.startVillainPhase(s, L)
+    expect(logTexts(s).join('\n')).toContain('« Ambition Démesurée », phase du méchant : Tricherie')
+  })
+
+  it('environnements SITUATION : un nouveau défausse les autres, pas Ennemi Redoutable', () => {
+    const s = hood({ standardSet: 'standard_ii' })
+    const [enclave, lair] = ['hod-60', 'hod-61'].map(id => s.cards.find(c => c.definitionId === id))
+    E.moveCard(s, enclave, 'table', {}, true)
+    E.moveCard(s, lair, 'table', {}, true)
+    expect([enclave.zone, lair.zone]).toEqual(['encounterDiscard', 'table'])
+    expect(s.cards.find(c => c.definitionId === 'hod-49').zone).toBe('table')
+    expect(logTexts(s).join('\n')).toContain('un seul environnement SITUATION en jeu')
+  })
+
+  it('menu de The Hood : un set de côté mélangé, puis plus aucun', () => {
+    const s = hood()
+    for (let i = 0; i < 6; i++) E.shuffleAsideModularFromMenu(s)
+    expect(E.asideModularSets(s)).toEqual([])
+    expect(E.shuffleAsideModularIntoDeck(s)).toBe('plus aucun set modulaire de côté')
+    // la Tricherie depuis le menu est écrite au journal
+    E.foulPlayFromMenu(s, L)
+    expect(logTexts(s).at(-1)).toMatch(/^Tricherie de « The Hood » I : /)
+  })
+})
+
+describe('Standard II et Expert II', () => {
+  const formidableFoe = s => s.cards.find(c => c.definitionId === 'hod-49')
+
+  it('par défaut : les sets Standard et Expert, rien dans setup', () => {
+    const s = game({ expert: true })
+    expect(setsIn(s)).toEqual(expect.arrayContaining(['standard', 'expert']))
+    expect(setsIn(s)).not.toContain('standard_ii')
+    expect(s.setup).not.toHaveProperty('standardSet')
+    expect(formidableFoe(s)).toBeUndefined()
+  })
+
+  it('Standard II : Ennemi Redoutable en jeu sur sa face Standard, les autres cartes dans le paquet', () => {
+    const s = game({ standardSet: 'standard_ii' })
+    expect(formidableFoe(s)).toMatchObject({ zone: 'table', faceUp: true, side: 0 })
+    expect(setsIn(s)).toContain('standard_ii')
+    expect(setsIn(s)).not.toContain('standard')
+    expect(s.setup.standardSet).toBe('standard_ii')
+    expect(E.setupSummary(s.setup)).toBe(', module Alerte à la Bombe, standard (Standard II)')
+    expect(logTexts(s).join('\n')).toContain('« Ennemi Redoutable » en jeu, face Standard')
+  })
+
+  it('expert : Ennemi Redoutable sur sa face Expert ; Expert II à la place d\'Expert', () => {
+    const s = game({ standardSet: 'standard_ii', expert: true, expertSet: 'expert_ii' })
+    expect(formidableFoe(s)).toMatchObject({ zone: 'table', side: 1 })
+    expect(setsIn(s)).toContain('expert_ii')
+    expect(setsIn(s)).not.toContain('expert')
+    expect(E.setupSummary(s.setup)).toBe(', module Alerte à la Bombe, expert (Standard II et Expert II)')
+    // Expert II seul, avec le set Standard
+    expect(E.setupSummary(game({ expert: true, expertSet: 'expert_ii' }).setup)).toBe(', module Alerte à la Bombe, expert (Expert II)')
+  })
+
+  it('Personne ne Passe : l\'environnement de la mise en place ne défausse pas Ennemi Redoutable', () => {
+    const s = game({ scenario: 'absorbing_man', modulars: ['hydra_patrol'], standardSet: 'standard_ii' })
+    const environments = E.cardsInZone(s, 'table').filter(c => E.definitionOf(c).type === 'environment')
+    expect(environments).toHaveLength(2)
+    expect(environments.map(c => c.definitionId)).toContain('hod-49')
+  })
+
+  it('L\'Ombre du Passé de Standard II : comme celle de la boîte de base', () => {
+    expect(E.revealHint({ definitionId: 'hod-53' })).toContain('Mettre en jeu la Némésis')
+  })
+
+  // les sets des cartes de la partie, hors de la table
+  function setsIn(s) {
+    return [...new Set(s.cards.filter(c => c.owner === 'encounter' && c.zone !== 'table').map(c => E.definitionOf(c).set))]
+  }
+})
+
+describe("L'Ère d'Apocalypse", () => {
+  const villains = s => E.cardsInZone(s, 'table').filter(c => E.definitionOf(c).type === 'villain')
+  const villain = s => villains(s)[0]
+  const inZone = (s, zone, id) => E.cardsInZone(s, zone).filter(c => c.definitionId === id)
+  const mainScheme = s => E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'main_scheme')
+  const dealt = s => E.cardsInZone(s, 'table').filter(c => c.dealtToPlayer && !c.faceUp)
+  const play = (scenario, over = {}) => game({ scenario, modulars: SCENARIOS.find(v => v.id === scenario).advisedModulars, ...over })
+  const isPrelate = c => E.definitionOf(c).set === 'prelates'
+
+  it('les sets ont le nombre de cartes imprimé ; codes MarvelCDB de la boîte 45 ; textes de victoire', () => {
+    const sizes = {
+      unus: 14, infinites: 8, dystopian_nightmare: 6, standard_iii: 8, four_horsemen: 16, war: 2, famine: 2, pestilence: 2, death: 2, hounds: 7,
+      apocalypse: 18, prelates: 5, dark_riders: 6, dark_beast: 13, savage_land: 8, genosha: 8, blue_moon: 8, en_sabah_nur: 16, celestial_tech: 4,
+      clan_akkaba: 7
+    }
+    for (const [set, n] of Object.entries(sizes)) expect(qty(d => d.set === set), set).toBe(n)
+    expect(DEFINITION_BY_CODE['45059'].id).toBe('aoa-059')
+    expect(DEFINITION_BY_CODE['45081a'].id).toBe('aoa-081a')
+    expect(DEFINITION_BY_CODE['45103a'].id).toBe('aoa-103')
+    expect(DEFINITION_BY_CODE['45179b'].id).toBe('aoa-179')
+    expect(DEFINITION_BY_CODE['45184a']).toMatchObject({ id: 'aoa-184', forms: ['Biomorphe', 'Cyberpathe', 'Géant'] })
+    for (const id of ['aoa-062', 'aoa-085', 'aoa-103', 'aoa-121', 'aoa-147', 'aoa-148']) expect(VICTORY_TEXTS[id], id).toBeTruthy()
+  })
+
+  it('Unus : la Réserve de Gènes en jeu, 1 menace à chaque phase du méchant (stade 1B) ; en expert, une carte attribuée', () => {
+    const s = play('unus')
+    expect(E.definitionOf(villain(s))).toMatchObject({ name: 'Unus', stage: 'I', hitPoints: 12 })
+    expect(villain(s).tough).toBe(true)
+    const [genePool] = inZone(s, 'table', 'aoa-071')
+    expect(genePool.threat).toBe(4)
+    expect(s.counters[2].label).toBe('Menace /11')
+    expect(dealt(s)).toHaveLength(0)
+    E.flipCard(s, mainScheme(s), L)
+    E.startVillainPhase(s, L)
+    expect(genePool.threat).toBe(5)
+    const expert = play('unus', { expert: true })
+    expect(E.definitionOf(villain(expert)).stage).toBe('II')
+    expect(dealt(expert)).toHaveLength(1)
+  })
+
+  it('Les Quatre Cavaliers : quatre méchants dans un ordre tiré au hasard, un seul paquet Rencontre ; un Cavalier à 0 PV reste en jeu, le dernier donne la victoire', () => {
+    const s = play('four_horsemen')
+    expect(villains(s)).toHaveLength(4)
+    expect([...s.crew].sort()).toEqual(['death', 'famine', 'pestilence', 'war'])
+    expect(villains(s).every(v => E.definitionOf(v).stage === 'A')).toBe(true)
+    expect(s.activeVillainSet).toBe(s.crew[0])
+    expect(s.counters[1]).toMatchObject({ label: `${E.activeVillainName(s)} A`, value: 9 })
+    // une de leurs manigances annexes, avec ses 6 menaces ; un seul paquet Rencontre, avec les sets modulaires ; la Némésis de côté
+    const sideSchemes = E.cardsInZone(s, 'table').filter(c => E.definitionOf(c).type === 'side_scheme')
+    expect(sideSchemes.map(c => [E.definitionOf(c).set, c.threat])).toEqual([['four_horsemen', 6]])
+    expect(E.encounterPile(s, 'encounterDeck')).toHaveLength(E.cardsInZone(s, 'encounterDeck').length)
+    expect(E.cardsInZone(s, 'encounterDeck').some(c => E.definitionOf(c).set === 'hounds')).toBe(true)
+    expect(E.cardsInZone(s, 'setAside').some(c => E.definitionOf(c).set === 'spider_man_nemesis')).toBe(true)
+    // le jeton Actif passe au suivant, à droite
+    E.passActiveVillainToken(s)
+    expect(s.activeVillainSet).toBe(s.crew[1])
+    // à 0 PV, un Cavalier reste en jeu tant qu'un autre a des PV ; le dernier donne la victoire
+    const ordered = s.crew.map(set => villains(s).find(v => E.definitionOf(v).set === set))
+    for (const v of ordered.slice(0, 3)) expect(E.addDamage(s, v, 9, L)).toBeUndefined()
+    expect(villains(s)).toHaveLength(4)
+    expect(logTexts(s).at(-1)).toContain('ne peut pas être vaincu tant qu\'un autre méchant a des PV')
+    expect(E.addDamage(s, ordered[3], 9, L)).toMatchObject({ kind: 'victory', villainId: ordered[3].id })
+    // expert : la version B
+    expect(villains(play('four_horsemen', { expert: true })).every(v => E.definitionOf(v).stage === 'B')).toBe(true)
+  })
+
+  it('Apocalypse : II en jeu, seuil X, Cœur de l\'Empire et un sbire PRÉLAT ; la manigance achevée le fait passer à l\'étape suivante, puis la défaite', () => {
+    const s = play('apocalypse')
+    expect(E.definitionOf(villain(s))).toMatchObject({ name: 'Apocalypse', stage: 'II', hitPoints: 9 })
+    const stagesAside = E.cardsInZone(s, 'setAside').filter(c => E.definitionOf(c).type === 'villain').map(c => E.definitionOf(c).stage)
+    expect(stagesAside.sort()).toEqual(['III', 'IV'])
+    expect(s.counters[2]).toMatchObject({ label: 'Menace /9', value: 1 })
+    expect(inZone(s, 'table', 'aoa-104')[0].threat).toBe(2)
+    expect(E.cardsInZone(s, 'table').filter(isPrelate)).toHaveLength(1)
+    expect(E.cardsInZone(s, 'setAside').filter(isPrelate)).toHaveLength(4)
+    expect(inZone(s, 'setAside', 'aoa-105')).toHaveLength(1)
+    expect(inZone(s, 'setAside', 'aoa-105b')).toHaveLength(1)
+    expect(E.addThreat(s, null, 8, L)).toMatchObject({ kind: 'stage', stageLeft: true })
+    expect(E.definitionOf(villain(s)).stage).toBe('III')
+    expect(s.counters[2]).toMatchObject({ label: 'Menace /10', value: 0 })
+    expect(E.addThreat(s, null, 10, L)).toMatchObject({ kind: 'stage' })
+    expect(s.counters[2].label).toBe('Menace /11')
+    expect(E.addThreat(s, null, 11, L)).toMatchObject({ kind: 'schemeDefeat' })
+    // expert : III en jeu, IV de côté
+    const expert = play('apocalypse', { expert: true })
+    expect(E.definitionOf(villain(expert)).stage).toBe('III')
+    expect(expert.counters[2].label).toBe('Menace /10')
+  })
+
+  it('Apocalypse se relève tant qu\'il n\'est pas Devenu Digne ; Cœur de l\'Empire → La Majestueuse Citadelle → Le Trône du Tyran → Devenu Digne', () => {
+    const s = play('apocalypse')
+    const discardPrelates = () => { for (const c of E.cardsInZone(s, 'table').filter(isPrelate)) E.moveCard(s, c, 'discard', {}, true) }
+    // à 0 PV sans Devenu Digne : soigné, X menaces retirées de la manigance
+    E.addThreat(s, null, 5, L)
+    expect(E.addDamage(s, null, 9, L)).toBeUndefined()
+    expect(s.counters[1].value).toBe(9)
+    expect(s.counters[2].value).toBe(0)
+    // pas de menace retirée tant qu'un sbire PRÉLAT est en jeu
+    const [heart] = inZone(s, 'table', 'aoa-104')
+    E.addThreat(s, heart, -2, L)
+    expect(heart.threat).toBe(2)
+    discardPrelates()
+    E.stepCounter(s, heart, 'threat', -1, L)
+    E.stepCounter(s, heart, 'threat', -1, L)
+    // déjouée : un sbire PRÉLAT révélé, La Majestueuse Citadelle avec 3 menaces
+    expect(heart).toMatchObject({ zone: 'table', side: 1, threat: 3 })
+    expect(E.cardsInZone(s, 'table').filter(isPrelate)).toHaveLength(1)
+    discardPrelates()
+    E.addThreat(s, heart, -3, L)
+    expect(heart.zone).toBe('outOfGame')
+    const [throne] = inZone(s, 'table', 'aoa-105')
+    expect(throne.threat).toBe(4)
+    discardPrelates()
+    E.addDamage(s, null, 6, L)
+    E.addThreat(s, throne, -4, L)
+    expect(throne.zone).toBe('outOfGame')
+    expect(inZone(s, 'table', 'aoa-105b')[0].attachedToId).toBe(villain(s).id)
+    expect(s.counters[1].value).toBe(8)
+    // Devenu Digne : pas de dégâts tant qu'un sbire PRÉLAT est en jeu ; vaincu, la victoire
+    expect(E.cardsInZone(s, 'table').filter(isPrelate)).toHaveLength(1)
+    E.addDamage(s, null, 3, L)
+    expect(s.counters[1].value).toBe(8)
+    discardPrelates()
+    expect(E.addDamage(s, null, 8, L)).toMatchObject({ kind: 'victory' })
+  })
+
+  it('Le Fauve Noir : ses sets d\'environnements de côté, un environnement révélé au hasard à chaque étape ; en expert, Lunettes High-Tech', () => {
+    const SETS = ['blue_moon', 'genosha', 'savage_land']
+    const environmentsOf = s => E.cardsInZone(s, 'table').filter(c => E.definitionOf(c).type === 'environment')
+    const s = play('dark_beast')
+    expect(environmentsOf(s)).toHaveLength(1)
+    const revealedSet = E.definitionOf(environmentsOf(s)[0]).set
+    expect(SETS).toContain(revealedSet)
+    // le reste de son set dans le paquet Rencontre, les deux autres sets de côté
+    expect(E.cardsInZone(s, 'encounterDeck').filter(c => E.definitionOf(c).set === revealedSet)).toHaveLength(7)
+    const aside = new Set(E.cardsInZone(s, 'setAside').map(c => E.definitionOf(c).set))
+    expect(SETS.filter(set => aside.has(set))).toHaveLength(2)
+    // Le Fauve Noir II : un autre environnement (SITUATION : le premier est défaussé), et une carte attribuée
+    E.addDamage(s, null, s.counters[1].value, L)
+    expect(E.definitionOf(villain(s)).stage).toBe('II')
+    expect(environmentsOf(s)).toHaveLength(1)
+    expect(E.definitionOf(environmentsOf(s)[0]).set).not.toBe(revealedSet)
+    expect(dealt(s)).toHaveLength(1)
+    const expert = play('dark_beast', { expert: true })
+    expect(inZone(expert, 'table', 'aoa-122')[0].attachedToId).toBe(villain(expert).id)
+    expect(dealt(expert)).toHaveLength(1)
+  })
+
+  it('En Sabah Nur : une carte attribuée, les formes d\'Apocalypse, les jetons Pouvoir et les cartes SUPER-POUVOIR', () => {
+    const s = play('en_sabah_nur')
+    const apocalypse = villain(s)
+    expect(apocalypse.side).toBe(0)
+    expect(dealt(s)).toHaveLength(1)
+    expect(s.counters[2].label).toBe('Menace /8')
+    // Géant : soigné de 1 (étape I) ; Cyberpathe : 1 menace sur chaque manigance
+    E.addDamage(s, null, 3, L)
+    E.setVillainForm(s, apocalypse, 2, L)
+    expect(apocalypse.side).toBe(2)
+    expect(s.counters[1].value).toBe(14)
+    const threat = s.counters[2].value
+    E.setVillainForm(s, apocalypse, 1, L)
+    expect(s.counters[2].value).toBe(threat + 1)
+    // stade 1B : 1 jeton Pouvoir par phase du méchant ; au 4e, une carte SUPER-POUVOIR révélée
+    const scheme = mainScheme(s)
+    E.flipCard(s, scheme, L)
+    scheme.tokens = 3
+    E.startVillainPhase(s, L)
+    expect(scheme.tokens).toBe(0)
+    const superPowers = E.cardsInZone(s, 'table').filter(c => c.faceUp && !c.dealtToPlayer && E.definitionOf(c).traits?.includes('super-pouvoir'))
+    expect(superPowers).toHaveLength(1)
+  })
+
+  it('Standard III : Poursuivi par le Passé en jeu dès la mise en place ; au 4e jeton Poursuite, la Némésis, puis son activation', () => {
+    const s = game({ standardSet: 'standard_iii' })
+    const [pursued] = inZone(s, 'table', 'aoa-075')
+    expect(pursued).toBeTruthy()
+    expect(E.cardsInZone(s, 'encounterDeck').some(c => E.definitionOf(c).set === 'standard')).toBe(false)
+    for (let i = 0; i < 3; i++) E.addTokens(s, pursued, 1, L)
+    expect(pursued.tokens).toBe(3)
+    E.addTokens(s, pursued, 1, L)
+    // il reste sur sa face B : la face A, c'est à la main
+    expect(pursued).toMatchObject({ zone: 'table', side: 1, tokens: 0 })
+    const nemesis = E.cardsInZone(s, 'table').filter(c => E.definitionOf(c).set === 'spider_man_nemesis')
+    expect(nemesis.some(c => E.definitionOf(c).type === 'minion')).toBe(true)
+    expect(logTexts(s).at(-1)).toContain('retournez cet environnement sur sa face A')
+    E.flipCard(s, pursued, L)
+    expect(pursued.side).toBe(0)
+    for (let i = 0; i < 4; i++) E.addTokens(s, pursued, 1, L)
+    expect(pursued).toMatchObject({ side: 0, tokens: 0 })
+    expect(logTexts(s).at(-1)).toContain('il s\'active contre vous')
+  })
+
+  it('Standard III : Poursuivi par le Passé retourné à la main sur sa face B amène la Némésis, et y reste ; sur sa face A, rien', () => {
+    const s = game({ standardSet: 'standard_iii' })
+    const [pursued] = inZone(s, 'table', 'aoa-075')
+    const nemesisIn = zone => E.cardsInZone(s, zone).filter(c => E.definitionOf(c).set === 'spider_man_nemesis')
+    const nemesisSetAside = nemesisIn('setAside').length
+    E.flipCard(s, pursued, L)
+    expect(pursued).toMatchObject({ zone: 'table', side: 1 })
+    const types = nemesisIn('table').map(c => E.definitionOf(c).type)
+    expect(types).toContain('minion')
+    expect(types).toContain('side_scheme')
+    expect(nemesisIn('setAside')).toHaveLength(0)
+    expect(nemesisIn('encounterDeck')).toHaveLength(nemesisSetAside - 2)
+    expect(logTexts(s).at(-1)).toContain('retournez cet environnement sur sa face A')
+    // retourné à la main sur sa face A : rien
+    const onTable = nemesisIn('table').length
+    E.flipCard(s, pursued, L)
+    expect(pursued.side).toBe(0)
+    expect(nemesisIn('table')).toHaveLength(onTable)
+    // de nouveau sur sa face B, sans Némésis de côté : pas de Renfort (L'Ombre du Passé), le sbire à trouver à la main
+    E.flipCard(s, pursued, L)
+    expect(pursued.side).toBe(1)
+    expect(nemesisIn('table')).toHaveLength(onTable)
+    expect(logTexts(s).at(-1)).toContain('aucun sbire Némésis de côté (s\'il n\'est pas en jeu')
+    expect(logTexts(s).at(-1)).not.toContain('Renfort')
+  })
+})
+
 describe('Kraven le Chasseur (fan-made)', () => {
   const kraven = over => game({ scenario: 'kraven', modulars: ['savage_six'], ...over })
   const villain = s => E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'villain')
@@ -1355,6 +1828,249 @@ describe('Kraven le Chasseur (fan-made)', () => {
     expect(E.cardsInZone(s, 'scenarioDeck')).toHaveLength(15)
     expect(s.cards.filter(c => c.dealtToPlayer && E.definitionOf(c).set === 'kraven_traps')).toHaveLength(1)
     expect(logTexts(s)).toContain('« Kraven le Chasseur » III, une fois révélé : vous recevez une carte Piège face cachée, posée devant votre identité.')
+  })
+})
+
+describe('Vermine (fan-made)', () => {
+  const vermine = over => game({ scenario: 'vermine', modulars: ['feral_instincts'], ...over })
+  const villain = s => E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'villain')
+  const named = (s, name) => E.cardsInZone(s, 'table').filter(c => E.cardName(c) === name)
+
+  it('les sets ont le nombre de cartes imprimé, absents de MarvelCDB, marqués fan-made', () => {
+    const sizes = { vermine: 29, feral_instincts: 5 }
+    for (const [set, n] of Object.entries(sizes)) expect(qty(d => d.set === set), set).toBe(n)
+    expect(Object.values(DEFINITION_BY_CODE).filter(d => d.pack === 'vermine')).toEqual([])
+    expect(SCENARIOS.find(v => v.id === 'vermine')).toMatchObject({ fanMade: true, advisedModulars: ['feral_instincts'] })
+    expect(MODULAR_SETS.find(m => m.id === 'feral_instincts')).toMatchObject({ name: 'Instincts Sauvages', fanMade: true })
+    // Submergé par les Rats s'attache à votre identité, Instincts Sauvages et Force Primitive au méchant
+    expect(['vrm-18', 'ins-01', 'ins-02'].map(id => DEFINITION_BY_ID[id].attachTo)).toEqual(['identity', 'villain', 'villain'])
+  })
+
+  it('mise en place : Vermine I à 12 PV, Encore Plus de Rats et un Rats Ordinaires en jeu, 1 menace sur 6', () => {
+    const s = vermine()
+    expect(E.definitionOf(villain(s))).toMatchObject({ name: 'Vermine', stage: 'I', hitPoints: 12 })
+    expect(s.counters.map(counter => counter.value)).toEqual([10, 12, 1])
+    expect(s.counters[2].label).toBe('Menace /6')
+    expect(named(s, 'Encore Plus de Rats')).toHaveLength(1)
+    expect(named(s, 'Rats Ordinaires')).toHaveLength(1)
+    // le reste des deux sets et du set Standard dans le paquet Rencontre, avec l'obligation du héros
+    const enc = qty(d => d.faction === 'encounter' && ['vermine', 'feral_instincts', 'standard'].includes(d.set) && !['villain', 'main_scheme'].includes(d.type)) - 2 + 1
+    expect(E.cardsInZone(s, 'encounterDeck')).toHaveLength(enc)
+    // en expert, Vermine II commence la partie
+    expect(E.definitionOf(villain(vermine({ expert: true })))).toMatchObject({ stage: 'II', hitPoints: 14 })
+  })
+
+  it('les sbires RAT reçoivent de la menace, en plus de leurs dégâts ; elle part avec eux', () => {
+    const s = vermine()
+    const rats = named(s, 'Rats Ordinaires')[0]
+    expect(E.characterTakesThreat(rats)).toBe(true)
+    E.addThreat(s, rats, 2)
+    E.addThreat(s, rats, -1)
+    E.addDamage(s, rats, 1)
+    expect(rats).toMatchObject({ threat: 1, damage: 1, zone: 'table' })
+    expect(logTexts(s)).toContain('« Rats Ordinaires » : 1 menace.')
+    expect(s.counters[2].value).toBe(1) // la manigance principale n'en reçoit pas
+    // ses PV valent X : la table ne le défausse pas d'elle-même
+    E.stepCounter(s, rats, 'damage', 1, L)
+    expect(rats.zone).toBe('table')
+    E.moveCard(s, rats, 'discard')
+    expect(rats).toMatchObject({ zone: 'encounterDiscard', threat: 0, damage: 0 })
+    // les autres sbires n'en reçoivent pas
+    const other = game()
+    const minion = onTable(other, 'minion')
+    expect(E.characterTakesThreat(minion)).toBe(false)
+    E.addThreat(other, minion, 1)
+    expect(minion.threat).toBe(0)
+  })
+
+  it('le journal rappelle la menace sur les sbires RAT après l\'étape 1 de la phase du méchant, et Porteur de Peste au stade 2A', () => {
+    const s = vermine()
+    E.flipCard(s, E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'main_scheme')) // stade 1B
+    E.startVillainPhase(s, L)
+    expect(logTexts(s).join('\n')).toContain('« Des Rats et Encore des Rats », après la menace : placez 1 menace sur chaque sbire RAT')
+    E.addThreat(s, null, 5)
+    expect(logTexts(s).join('\n')).toContain('Nouvelle manigance : « Des Rats, des Rats et Encore des Rats » (2A). Une fois révélée : cherchez la manigance annexe Porteur de Peste')
+  })
+})
+
+describe('Scorpion (fan-made)', () => {
+  const scorpion = over => game({ scenario: 'scorpion', modulars: ['feral_instincts'], ...over })
+  const villain = s => E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'villain')
+  const cardOf = (s, id) => s.cards.find(c => c.definitionId === id)
+  const tail = s => cardOf(s, 'scp-07')
+  const jameson = s => cardOf(s, 'scp-06')
+  // une carte du paquet Rencontre, posée face visible sur la table puis attachée à cette cible
+  const attached = (s, id, host) => {
+    const card = cardOf(s, id)
+    E.moveCard(s, card, 'table', {}, true)
+    E.attachCard(s, card, host, L)
+    return card
+  }
+
+  it('le set a ses 24 cartes, absentes de MarvelCDB, marqué fan-made ; les attachements QUEUE vont sur Scorpion, Enserré sur votre identité', () => {
+    expect(qty(d => d.set === 'scorpion')).toBe(24)
+    expect(Object.values(DEFINITION_BY_CODE).filter(d => d.pack === 'scorpion')).toEqual([])
+    expect(SCENARIOS.find(v => v.id === 'scorpion')).toMatchObject({ fanMade: true, advisedModulars: ['feral_instincts'] })
+    expect(['scp-07', 'scp-08', 'scp-09', 'scp-10', 'scp-11'].map(id => DEFINITION_BY_ID[id].attachTo)).toEqual(['villain', 'villain', 'villain', 'villain', 'identity'])
+    expect(Object.keys(VICTORY_TEXTS)).toEqual(expect.arrayContaining(['scp-04', 'scp-05']))
+  })
+
+  it('mise en place : Scorpion I à 15 PV, 1 menace sur 6, J. Jonah Jameson dans votre rangée et la Queue du Scorpion attachée à Scorpion', () => {
+    const s = scorpion()
+    expect(E.definitionOf(villain(s))).toMatchObject({ name: 'Scorpion', stage: 'I', hitPoints: 15 })
+    expect(s.counters.map(counter => counter.value)).toEqual([10, 15, 1])
+    expect(s.counters[2].label).toBe('Menace /6')
+    // J. Jonah Jameson reste une carte Rencontre, mais sous votre contrôle : à gauche de votre identité
+    expect(jameson(s)).toMatchObject({ zone: 'table', faceUp: true, owner: 'encounter', tokens: 0 })
+    expect(E.inHeroRow(jameson(s))).toBe(true)
+    expect(jameson(s).x).toBeLessThan(E.identityCard(s).x)
+    expect(jameson(s).y).toBeGreaterThan(villain(s).y + 200)
+    expect(tail(s)).toMatchObject({ zone: 'table', faceUp: true, attachedToId: villain(s).id, damage: 0 })
+    const start = logTexts(s).join('\n')
+    expect(start).toContain('« J. Jonah Jameson » en jeu, sous votre contrôle')
+    expect(start).toContain('« Queue du Scorpion » en jeu, attachée à « Scorpion »')
+    // le reste du set, d'Instincts Sauvages et du set Standard dans le paquet Rencontre, avec l'obligation du héros
+    const enc = qty(d => d.faction === 'encounter' && ['scorpion', 'feral_instincts', 'standard'].includes(d.set) && !['villain', 'main_scheme'].includes(d.type)) - 2 + 1
+    expect(E.cardsInZone(s, 'encounterDeck')).toHaveLength(enc)
+    // ni J. Jonah Jameson ni la Queue ne prennent la première place de la zone Rencontre
+    expect(E.nextEncounterSpot(s, L)).toEqual(E.nextEncounterSpot({ ...s, cards: s.cards.filter(c => ![jameson(s), tail(s)].includes(c)) }, L))
+    // en expert, Scorpion II commence la partie, avec la Queue
+    const expert = scorpion({ expert: true })
+    expect(E.definitionOf(villain(expert))).toMatchObject({ stage: 'II', hitPoints: 16 })
+    expect(tail(expert).attachedToId).toBe(villain(expert).id)
+  })
+
+  it('la Queue du Scorpion reçoit des dégâts ; à 10, elle est mise de côté, les attachements QUEUE et Enserré défaussés, et Scorpion subit 8 dégâts', () => {
+    const s = scorpion()
+    const t = tail(s)
+    expect(E.counterKindOf(t)).toBe('damage')
+    expect(E.counterStepKindOf(s, t)).toBe('damage') // les boutons + et −, même à 0
+    const stinger = attached(s, 'scp-09', villain(s))
+    const coiled = attached(s, 'scp-11', E.identityCard(s))
+    expect(E.addDamage(s, t, 6, L)).toBeUndefined()
+    expect(E.stepCounter(s, t, 'damage', 1, L)).toBeUndefined()
+    expect(E.stepCounter(s, t, 'damage', -1, L)).toBeUndefined()
+    expect(t).toMatchObject({ zone: 'table', damage: 6, attachedToId: villain(s).id })
+    expect(logTexts(s).at(-1)).toBe('« Queue du Scorpion » : 6 dégâts.')
+    expect(E.addDamage(s, t, 4, L)).toBeUndefined()
+    expect(t).toMatchObject({ zone: 'setAside', damage: 0 })
+    expect(t.attachedToId).toBeUndefined()
+    expect([stinger.zone, coiled.zone]).toEqual(['encounterDiscard', 'encounterDiscard'])
+    expect(s.counters[1].value).toBe(7)
+    expect(logTexts(s)).toContain('« Queue du Scorpion » a 10 dégâts : mise de côté, hors jeu ; « Dard Affûté » et « Enserré » à la défausse ; Scorpion subit 8 dégâts.')
+    expect(logTexts(s).at(-1)).toBe('Dégât sur Scorpion I : 7 PV.')
+  })
+
+  it('les 8 dégâts de la Queue peuvent battre Scorpion : l\'étape suivante le remplace', () => {
+    const s = scorpion()
+    E.addDamage(s, null, 10, L) // Scorpion I à 5 PV
+    const result = E.addDamage(s, tail(s), 10, L)
+    expect(result).toMatchObject({ kind: 'stage' })
+    expect(E.definitionOf(villain(s)).stage).toBe('II')
+    expect(tail(s).zone).toBe('setAside')
+  })
+
+  it('l\'Armure Caudale reçoit aussi des dégâts : à 8, elle est défaussée, sans toucher à Scorpion', () => {
+    const s = scorpion()
+    const armor = attached(s, 'scp-08', villain(s))
+    expect(E.counterStepKindOf(s, armor)).toBe('damage')
+    expect(E.addDamage(s, armor, 8, L)).toBeUndefined()
+    expect(armor).toMatchObject({ zone: 'encounterDiscard', damage: 0 })
+    expect(s.counters[1].value).toBe(15)
+    expect(tail(s).zone).toBe('table')
+    expect(logTexts(s)).toContain('« Armure Caudale » a 8 dégâts : à la défausse.')
+    // les autres attachements n'en reçoivent pas
+    const stinger = attached(s, 'scp-09', villain(s))
+    expect(E.counterKindOf(stinger)).toBe('tokens')
+    E.addDamage(s, stinger, 1, L)
+    expect(stinger.damage).toBe(0)
+  })
+
+  it('fin de la phase du méchant : la Queue du Scorpion revient, attachée à Scorpion, d\'où qu\'elle vienne', () => {
+    const s = scorpion()
+    E.addDamage(s, tail(s), 10, L) // de côté
+    E.startVillainPhase(s, L)
+    expect(tail(s).zone).toBe('setAside')
+    E.startHeroPhase(s, L)
+    expect(tail(s)).toMatchObject({ zone: 'table', faceUp: true, attachedToId: villain(s).id, damage: 0 })
+    const returned = text => text.startsWith('Fin de la phase du méchant, interruption forcée')
+    expect(logTexts(s).filter(returned)).toEqual(['Fin de la phase du méchant, interruption forcée de « Scorpion » : « Queue du Scorpion » (de côté) en jeu, attachée à « Scorpion ».'])
+    // déjà attachée : rien
+    E.startVillainPhase(s, L)
+    E.startHeroPhase(s, L)
+    expect(logTexts(s).filter(returned)).toHaveLength(1)
+    // détachée sur la table, ou défaussée : elle revient aussi
+    E.detachCard(s, tail(s), L)
+    E.startVillainPhase(s, L)
+    E.startHeroPhase(s, L)
+    expect(tail(s).attachedToId).toBe(villain(s).id)
+    E.moveCard(s, tail(s), 'discard', {}, true)
+    E.startVillainPhase(s, L)
+    E.startHeroPhase(s, L)
+    expect(tail(s)).toMatchObject({ zone: 'table', attachedToId: villain(s).id })
+    expect(logTexts(s).filter(returned).at(-1)).toContain('« Queue du Scorpion » (défausse Rencontre) en jeu')
+    // elle passe à l'étape suivante avec les autres cartes attachées
+    E.defeatVillain(s, villain(s), L)
+    expect(E.definitionOf(villain(s)).stage).toBe('II')
+    expect(tail(s).attachedToId).toBe(villain(s).id)
+  })
+
+  it('J. Jonah Jameson reçoit des jetons Blessure ; au 4e, les joueurs perdent la partie', () => {
+    const s = scorpion()
+    const j = jameson(s)
+    expect(E.counterStepKindOf(s, j)).toBe('tokens') // les boutons + et −, même à 0
+    expect(E.addTokens(s, j, 1)).toBeUndefined()
+    expect(logTexts(s).at(-1)).toBe('« J. Jonah Jameson » : 1 jeton Blessure (4 : défaite).')
+    expect(E.stepCounter(s, j, 'tokens', 1, L)).toBeUndefined()
+    expect(E.stepCounter(s, j, 'tokens', -1, L)).toBeUndefined()
+    expect(j).toMatchObject({ zone: 'table', tokens: 1 })
+    E.addTokens(s, j, 2)
+    const defeat = E.stepCounter(s, j, 'tokens', 1, L)
+    expect(defeat).toMatchObject({ kind: 'scenarioDefeat', fromCardId: j.id, stamp: 'Blessé', text: SCENARIO_RULES.scorpion.woundCard.defeat })
+    expect(defeat.detail).toBe('4 jetons Blessure sur « J. Jonah Jameson » au tour 1 : les joueurs perdent la partie.')
+    expect(logTexts(s).at(-1)).toBe(defeat.detail)
+    expect(j.zone).toBe('table')
+    // au-delà, ou en retirant un jeton, plus de nouvelle défaite
+    expect(E.addTokens(s, j, 1)).toBeUndefined()
+    expect(E.addTokens(s, j, -2)).toBeUndefined()
+    // ailleurs, un soutien n'a pas de jetons Blessure
+    const other = game()
+    const support = E.cardsInZone(other, 'playerDeck').find(c => E.definitionOf(c).type === 'support')
+    E.moveCard(other, support, 'table', {}, true)
+    expect(E.addTokens(other, support, 4)).toBeUndefined()
+  })
+
+  it('stade 1B achevé : 1 jeton Blessure sur J. Jonah Jameson, puis le stade 2 ; 2B censé être achevé : 1 jeton Blessure à la place, et sa menace revient à 0', () => {
+    const s = scorpion()
+    expect(E.addThreat(s, null, 5)).toMatchObject({ kind: 'schemeAdvance' })
+    expect(jameson(s).tokens).toBe(1)
+    expect(logTexts(s)).toContain('« Soif de Vengeance » est achevée (6/6) : 1 jeton Blessure sur « J. Jonah Jameson » (1 en tout ; 4 : défaite).')
+    expect(E.definitionOf(E.mainSchemesInPlay(s)[0]).id).toBe('scp-05')
+    expect(s.counters[2].label).toBe('Menace /3')
+    // stade 2 : jamais achevé, une blessure à chaque fois
+    expect(E.addThreat(s, null, 4)).toBeUndefined()
+    expect(jameson(s).tokens).toBe(2)
+    expect(s.counters[2].value).toBe(0)
+    expect(E.definitionOf(E.mainSchemesInPlay(s)[0]).id).toBe('scp-05')
+    expect(logTexts(s).slice(-2)).toEqual([
+      '« Traque Vengeresse » est censée être achevée (4/3) : 1 jeton Blessure sur « J. Jonah Jameson » à la place (2 en tout ; 4 : défaite).',
+      '« Traque Vengeresse » n\'est pas achevée : toute sa menace est retirée.'
+    ])
+    expect(E.addThreat(s, null, 3)).toBeUndefined()
+    // la 4e blessure : défaite
+    expect(E.addThreat(s, null, 3)).toMatchObject({ kind: 'scenarioDefeat', fromCardId: jameson(s).id })
+    expect(jameson(s).tokens).toBe(4)
+  })
+
+  it('Scorpion III révélé : le Laser Caudal cherché (paquet ou défausse) et attaché à Scorpion', () => {
+    const s = scorpion({ expert: true })
+    const laser = cardOf(s, 'scp-10')
+    E.moveCard(s, laser, 'discard', {}, true)
+    E.defeatVillain(s, villain(s), L)
+    expect(E.definitionOf(villain(s)).stage).toBe('III')
+    expect(laser).toMatchObject({ zone: 'table', faceUp: true, attachedToId: villain(s).id })
+    expect(tail(s).attachedToId).toBe(villain(s).id)
+    expect(logTexts(s)).toContain('« Scorpion » III, une fois révélé : « Laser Caudal » attachée au méchant (Attachement), paquet Rencontre mélangé.')
   })
 })
 
@@ -1557,7 +2273,14 @@ describe('règles spéciales (rules.js)', () => {
       if (r.setupCard?.trait && !CARD_DEFINITIONS.some(d => d.type === r.setupCard.type && d.traits?.includes(r.setupCard.trait))) missing.push(r.setupCard.trait)
     }
     for (const r of Object.values(SCENARIO_RULES)) {
-      for (const step of r.setupSteps ?? []) if (step.definitionId) known(step.definitionId)
+      for (const step of r.setupSteps ?? []) if (step.cardId) known(step.cardId)
+      for (const [id, rule] of Object.entries(r.damageCards ?? {})) {
+        known(id, 'attachment')
+        for (const other of rule.discards ?? []) known(other)
+      }
+      if (r.returnsToVillain) known(r.returnsToVillain, 'attachment')
+      if (r.woundCard) known(r.woundCard.cardId, 'support')
+      for (const id of Object.keys(r.schemeWounds ?? {})) known(id, 'main_scheme')
       for (const g of r.setAside ?? []) known(g)
       if (r.kang) known(r.kang.empireCardId, 'side_scheme')
       for (const id of Object.keys(r.mainSchemes ?? {})) known(id, 'main_scheme')
@@ -2252,8 +2975,8 @@ describe('manigance principale achevée', () => {
     expect(E.addThreat(s, side, 20)).toBeUndefined()
   })
 
-  it('chaque scénario (hors Kang, testé à part) : au seuil, le stade suivant à chaque fois, puis la défaite au dernier', () => {
-    for (const scenario of SCENARIOS.filter(v => v.id !== 'kang')) {
+  it('chaque scénario (hors Kang, Scorpion et Apocalypse, testés à part) : au seuil, le stade suivant à chaque fois, puis la défaite au dernier', () => {
+    for (const scenario of SCENARIOS.filter(v => !['kang', 'scorpion', 'apocalypse'].includes(v.id))) {
       for (const expert of [false, true]) {
         const s = game({ scenario: scenario.id, modulars: scenario.advisedModulars.length ? scenario.advisedModulars : ['bomb_scare'], expert })
         const stageCount = CARD_DEFINITIONS.filter(d => d.type === 'main_scheme' && d.set === scenario.id).length
@@ -2272,57 +2995,122 @@ describe('manigance principale achevée', () => {
 })
 
 describe('placement', () => {
-  it('une carte reçue devant l\'identité ne prend pas de place dans la zone Rencontre', () => {
-    const s = game()
-    const before = E.nextEncounterSpot(s, L)
-    E.dealEncounterCardToPlayer(s, L)
-    expect(E.nextEncounterSpot(s, L)).toEqual(before)
-    E.revealEncounterCard(s, L)
-    expect(E.nextEncounterSpot(s, L).x).toBeGreaterThan(before.x)
-  })
+  // une grande table : les PV du méchant sur 200 px à gauche, son illustration sur 150 px en haut. L'identité au
+  // milieu de ce qui reste (de 216 à 1284), en 710 ; toutes les cartes voisines à 16 px l'une de l'autre (par pas
+  // de 96 dans une rangée) ; les rangées, de 112 px de haut, par pas de 128 : méchant en 34, sbires en 162, deux
+  // rangées au milieu (centrées entre 274 et 626 : 330 et 458), alliés en 626, identité en 754
+  const T = { width: 1300, height: 900, cardWidth: 80, villainInset: 150, heroInset: 200 }
+  const rhino = (layout = T) => E.newGame({ hero: 'spider_man', deckList: PRECON_DECKS.spider_man, scenario: 'rhino', modulars: ['bomb_scare'], expert: false }, layout)
+  const ofType = (s, zone, t) => E.cardsInZone(s, zone).filter(c => E.definitionOf(c).type === t)
+  const playerCards = (s, pred) => [...E.cardsInZone(s, 'hand'), ...E.cardsInZone(s, 'playerDeck')].filter(c => pred(E.definitionOf(c)))
+  // révèle cette carte Rencontre : posée sur le paquet, puis révélée
+  const reveal = (s, card) => { E.moveCard(s, card, 'deck', {}, true); return E.revealEncounterCard(s, T) }
+  const at = c => ({ x: c.x, y: c.y })
 
-  it('l\'identité en bas, au milieu de la partie libre de la table ; vos cartes à sa gauche, puis à sa droite, puis une rangée plus haut', () => {
+  it('l\'identité en bas, au milieu de la partie libre de la table ; le méchant en haut, en face d\'elle, et la manigance principale à sa droite', () => {
     // sans PV du méchant sur la table : au milieu de la table
     expect(E.identityCard(game())).toMatchObject({ x: (L.width - L.cardWidth) / 2, y: L.height - L.cardWidth * 1.4 - 34 })
-    // les PV du méchant occupent 200 px à gauche : au milieu de ce qui reste, de 216 à 1084, soit 610
-    const layout = { ...L, heroInset: 200 }
-    const s = E.newGame({ hero: 'spider_man', deckList: PRECON_DECKS.spider_man, scenario: 'rhino', modulars: ['bomb_scare'], expert: false }, layout)
-    const id = E.identityCard(s)
-    expect(id).toMatchObject({ x: 610, y: L.height - L.cardWidth * 1.4 - 34 })
-    const step = L.cardWidth + 12
-    const xs = []
-    for (const card of E.cardsInZone(s, 'hand').slice(0, 5)) {
-      xs.push(E.nextHeroSpot(s, layout).x)
-      E.playToTable(s, layout, card)
-    }
-    const left = id.x - 24 - L.cardWidth
-    const right = id.x + L.cardWidth + 24
-    // à gauche, de 506 à 216 (après les PV du méchant), par pas de 92 : 4 cartes ; à droite, de 714 à 1004
-    // (16 px du bord) : 4 cartes ; 8 par rangée
-    expect(xs).toEqual([left, left - step, left - 2 * step, left - 3 * step, right])
-    expect(Math.min(...E.cardsInZone(s, 'table').filter(c => !E.isEncounterCard(c)).map(c => c.x))).toBeGreaterThanOrEqual(216)
-    expect(Math.max(...E.cardsInZone(s, 'table').filter(c => !E.isEncounterCard(c)).map(c => c.x))).toBeLessThanOrEqual(L.width - 16 - L.cardWidth)
-    for (let n = 5; n < 9; n++) E.playToTable(s, layout, E.cardsInZone(s, 'playerDeck').at(-1))
-    expect(E.nextHeroSpot(s, layout)).toEqual({ x: left - step, y: id.y - (L.cardWidth * 1.4 + 16) })
+    const s = rhino()
+    expect(at(E.identityCard(s))).toEqual({ x: 710, y: 754 })
+    expect(at(ofType(s, 'table', 'villain')[0])).toEqual({ x: 710, y: 34 })
+    expect(at(ofType(s, 'table', 'main_scheme')[0])).toEqual({ x: 710 + 80 + 16, y: 34 })
   })
 
-  it('les cartes Rencontre révélées arrivent dans la zone Rencontre : sous la rangée du méchant, dans la colonne de l\'identité, vers la droite', () => {
-    const layout = { ...L, heroInset: 200 }
-    const s = E.newGame({ hero: 'spider_man', deckList: PRECON_DECKS.spider_man, scenario: 'rhino', modulars: ['bomb_scare'], expert: false }, layout)
-    const id = E.identityCard(s)
-    const villainRowBottom = 34 + L.cardWidth * 1.4
-    const first = E.nextEncounterSpot(s, layout)
-    // une demi-carte sous la rangée du méchant, aligné sur l'identité
-    expect(first).toEqual({ x: id.x, y: villainRowBottom + L.cardWidth * 0.5 })
-    const card = E.revealEncounterCard(s, layout)
-    expect(card).toMatchObject({ x: first.x, y: first.y })
-    // la suivante à sa droite, sur la même rangée
-    const second = E.nextEncounterSpot(s, layout)
-    expect(second.y).toBe(first.y)
-    expect(second.x).toBe(first.x + E.cardSize(card, L.cardWidth).width + 12)
-    // le méchant et la manigance principale gardent leur place, en haut
-    const villain = E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'villain')
-    expect(villain.y).toBe(34)
+  it('les alliés au-dessus de l\'identité : le premier juste au-dessus, puis à sa gauche et à sa droite, tour à tour ; une place libérée resert', () => {
+    const s = rhino()
+    const allies = playerCards(s, d => d.type === 'ally')
+    for (const ally of allies.slice(0, 4)) E.playToTable(s, T, ally)
+    expect(allies.slice(0, 4).map(at)).toEqual([{ x: 710, y: 626 }, { x: 614, y: 626 }, { x: 806, y: 626 }, { x: 518, y: 626 }])
+    // l'allié de gauche quitte la table : le suivant prend sa place, la plus proche de l'identité
+    E.moveCard(s, allies[1], 'discard', {}, true)
+    E.playToTable(s, T, allies[4])
+    expect(at(allies[4])).toEqual({ x: 614, y: 626 })
+  })
+
+  it('les rangées suivent l\'identité où elle est posée : la table ou les cartes ont changé de taille depuis la mise en place, le premier allié est juste au-dessus d\'elle', () => {
+    const s = rhino()
+    // la colonne de droite élargie, les cartes agrandies : l'identité, posée au début, reste en 710
+    const later = { ...T, width: 1100, cardWidth: 90 }
+    const [first, second] = playerCards(s, d => d.type === 'ally')
+    E.playToTable(s, later, first)
+    E.playToTable(s, later, second)
+    // une rangée de 126 px (90 × 1,4) plus 16 px au-dessus de l'identité ; la suivante à 16 px à sa gauche
+    expect(at(first)).toEqual({ x: 710, y: 754 - 126 - 16 })
+    expect(at(second)).toEqual({ x: 710 - 16 - 90, y: 754 - 126 - 16 })
+    // l'identité déplacée à la main : les cartes suivantes s'alignent sur elle
+    const support = playerCards(s, d => d.type === 'support')[0]
+    Object.assign(E.identityCard(s), { x: 400, y: 700 })
+    E.playToTable(s, T, support)
+    expect(at(support)).toEqual({ x: 400 - 16 - 80, y: 700 })
+  })
+
+  it('vos autres cartes sur la rangée de l\'identité, à sa gauche puis à sa droite, tour à tour, entre les PV du méchant et le bord ; puis une rangée plus haut, sans prendre la place des alliés', () => {
+    const s = rhino()
+    const cards = playerCards(s, d => d.type !== 'ally' && !d.landscape).slice(0, 12)
+    for (const card of cards) E.playToTable(s, T, card)
+    // à gauche de 614 à 230 (les PV du méchant finissent en 216), à droite de 806 à 1190 (16 px du bord) : 10 cartes
+    expect(cards.slice(0, 10).map(c => c.x)).toEqual([614, 806, 518, 902, 422, 998, 326, 1094, 230, 1190])
+    expect(cards.slice(0, 10).every(c => c.y === 754)).toBe(true)
+    // les suivantes une rangée plus haut, de part et d'autre de la colonne de l'identité, gardée pour les alliés
+    expect(cards.slice(10).map(at)).toEqual([{ x: 614, y: 626 }, { x: 806, y: 626 }])
+    const ally = playerCards(s, d => d.type === 'ally')[0]
+    E.playToTable(s, T, ally)
+    expect(at(ally)).toEqual({ x: 710, y: 626 })
+  })
+
+  it('une carte inclinée ne décale pas les places de ses voisines', () => {
+    const s = rhino()
+    const [first, second, third] = playerCards(s, d => d.type === 'ally')
+    E.playToTable(s, T, first)
+    E.playToTable(s, T, second)
+    first.exhausted = true
+    second.exhausted = true
+    E.playToTable(s, T, third)
+    expect(at(third)).toEqual({ x: 806, y: 626 })
+  })
+
+  it('les cartes Rencontre révélées : les sbires sous le méchant, en face des alliés ; les manigances annexes à droite de la manigance principale ; les autres au milieu, dans la colonne de l\'identité, vers la droite', () => {
+    const s = rhino()
+    const minions = ofType(s, 'encounterDeck', 'minion').slice(0, 3).map(card => reveal(s, card))
+    // le premier sous le méchant, puis à sa gauche, puis à sa droite
+    expect(minions.map(at)).toEqual([{ x: 710, y: 162 }, { x: 614, y: 162 }, { x: 806, y: 162 }])
+    // couchée, 16 px après la manigance principale (806 + 112 + 16)
+    const sideScheme = reveal(s, ofType(s, 'encounterDeck', 'side_scheme')[0])
+    expect(at(sideScheme)).toEqual({ x: 934, y: 34 })
+    // la rangée du milieu la plus haute
+    const [first, second] = ofType(s, 'encounterDeck', 'treachery').slice(0, 2).map(card => reveal(s, card))
+    expect(at(first)).toEqual({ x: 710, y: 330 })
+    expect(at(second)).toEqual({ x: 710 + E.cardSize(first, 80).width + 16, y: 330 })
+    // une place prise, même par une carte posée à la main, est sautée
+    const [moved] = playerCards(s, d => d.type === 'support')
+    E.moveCard(s, moved, 'table', { x: 980, y: 330 }, true)
+    expect(E.nextEncounterSpot(s, T)).toEqual({ x: 980 + 80 + 16, y: 330 })
+  })
+
+  it('les cartes reçues face cachée devant l\'identité, au-dessus des alliés, vers la gauche ; révélé, un sbire reçu rejoint la rangée des sbires', () => {
+    const s = rhino()
+    const minion = ofType(s, 'encounterDeck', 'minion')[0]
+    const treachery = ofType(s, 'encounterDeck', 'treachery')[0]
+    E.moveCard(s, minion, 'deck', {}, true)
+    const dealtMinion = E.dealEncounterCardToPlayer(s, T)
+    // la rangée du milieu la plus basse, dans la colonne de l'identité
+    expect(dealtMinion).toMatchObject({ dealtToPlayer: true, faceUp: false, x: 710, y: 458 })
+    E.moveCard(s, treachery, 'deck', {}, true)
+    const dealtTreachery = E.dealEncounterCardToPlayer(s, T)
+    expect(at(dealtTreachery)).toEqual({ x: 614, y: 458 })
+    E.flipCard(s, dealtMinion, T)
+    expect(dealtMinion).toMatchObject({ faceUp: true, x: 710, y: 162 })
+    expect(dealtMinion.dealtToPlayer).toBeUndefined()
+    // une traîtrise révélée reste où elle est, devant l'identité
+    E.flipCard(s, dealtTreachery, T)
+    expect(dealtTreachery).toMatchObject({ faceUp: true, x: 614, y: 458 })
+  })
+
+  it('sur une table basse, les cartes reçues et la zone Rencontre se partagent la rangée du milieu sans se recouvrir', () => {
+    // sbires de 162 à 274, alliés de 306 à 418 : une seule rangée au milieu, à mi-chemin, en 234
+    const s = game()
+    expect(at(E.dealEncounterCardToPlayer(s, L))).toEqual({ x: 510, y: 234 })
+    expect(E.nextEncounterSpot(s, L)).toEqual({ x: 510 + 80 + 16, y: 234 })
   })
 
   it('zone Rencontre sur une table étroite : à droite de l\'identité, puis à sa gauche, puis une rangée plus bas, sans jamais deux cartes l\'une sur l\'autre', () => {
@@ -2576,8 +3364,8 @@ Allies
 
 describe('deck MarvelCDB (API)', () => {
   it('chaque carte a son propre code MarvelCDB : numéro de boîte, numéro de carte, face', () => {
-    // les cartes fan-made (Kraven) ne sont pas sur MarvelCDB : elles n'ont pas de code
-    const local = CARD_DEFINITIONS.filter(d => d.pack !== 'marvelcdb' && d.pack !== 'kraven')
+    // les cartes fan-made (Kraven, Vermine, Scorpion) ne sont pas sur MarvelCDB : elles n'ont pas de code
+    const local = CARD_DEFINITIONS.filter(d => d.pack !== 'marvelcdb' && !['kraven', 'vermine', 'scorpion'].includes(d.pack))
     // every card is reached (no code shadows another); a reprint may answer to a second code (orig)
     expect(new Set(Object.values(DEFINITION_BY_CODE).filter(d => d.pack !== 'marvelcdb')).size).toBe(local.length)
     expect(DEFINITION_BY_CODE['01043a'].name).toBe('Wakanda Éternel !')
@@ -2610,12 +3398,16 @@ describe('manigances annexes : 1 menace de plus par héros, une fois révélées
 
   it('les manigances annexes dont l\'« Une fois révélée » ajoute 1 menace par héros', () => {
     const extra = CARD_DEFINITIONS.filter(d => d.extraThreatPerHero)
-    expect(extra.every(d => d.type === 'side_scheme' && d.extraThreatPerHero === 1)).toBe(true)
-    expect(extra.map(d => d.id).filter(id => !/^krv-/.test(id)).map(id => DEFINITION_BY_ID[id].code).sort())
+    // The Hood : Entrave 2 par héros (Ambition Démesurée, Les Meilleurs Talents)
+    expect(extra.every(d => d.type === 'side_scheme' && d.extraThreatPerHero === (d.pack === 'the_hood' ? 2 : 1))).toBe(true)
+    expect(extra.filter(d => d.pack === 'the_hood').map(d => d.name)).toEqual(['Ambition Démesurée', 'Les Meilleurs Talents'])
+    expect(extra.map(d => d.id).filter(id => !/^(krv|scp|hod)-/.test(id)).map(id => DEFINITION_BY_ID[id].code).sort())
       .toEqual(['01107', '01109', '01125', '01126', '01161', '01171', '01176', '27', '55'])
     expect(extra.map(d => d.name)).toEqual(expect.arrayContaining(['Réseau de Défense', 'Casser et Emporter', 'Tueur à Louer', 'Les Ambitions de la Vipère']))
     // Kraven (fan-made) : Le Sérum de Calypso et Gaz Toxique
     expect(extra.filter(d => d.pack === 'kraven').map(d => d.name)).toEqual(['Le Sérum de Calypso', 'Gaz Toxique'])
+    // Scorpion (fan-made) : Attirer la Proie
+    expect(extra.filter(d => d.pack === 'scorpion').map(d => d.name)).toEqual(['Attirer la Proie'])
   })
 
   it('révélée, reprise de la défausse ou retournée face visible : sa menace de départ plus 1', () => {

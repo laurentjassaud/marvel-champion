@@ -36,7 +36,7 @@ const OCTGN_GROUPS = [
 /** Les raccourcis, par groupe : [touches d'une combinaison séparées par une espace (⇧ : Maj), effet]. */
 const SHORTCUT_GROUPS = [
   { title: 'Dégâts, menace, jetons', rows: [['G', 'Dégât +1'], ['⇧ G', 'Dégât −1 (soin)'], ['M', 'Menace +1'], ['⇧ M', 'Menace −1 (contrecarrer)'], ['J', 'Jeton +1'], ['⇧ J', 'Jeton −1']] },
-  { title: 'Partie', rows: [['D', 'Piocher'], ['V', 'Phase du méchant (fin de votre phase)'], ['N', 'Phase du héros (tour suivant)'], ['E', 'Révéler une carte Rencontre'], ['I', 'Lancer l\'invocation (Docteur Strange)'], ['?', 'Afficher cette aide']] },
+  { title: 'Partie', rows: [['D', 'Piocher'], ['V', 'Phase du méchant (fin de votre phase)'], ['N', 'Phase du héros (tour suivant)'], ['E', 'Révéler une carte Rencontre'], ['I', 'Lancer l\'invocation (Docteur Strange)'], ['Ctrl Z', 'Annuler la dernière action'], ['?', 'Afficher cette aide']] },
   { title: 'Carte', rows: [['T', 'Incliner / redresser'], ['F', 'Retourner, changer de forme'], ['H', 'Prendre en main'], ['X', 'Mettre de côté'], ['Suppr', 'Défausser'], ['Entrée', 'Jouer depuis la main'], ['Échap', 'Fermer menu ou fenêtre, désélectionner']] }
 ]
 </script>

@@ -3,7 +3,8 @@
 // appui dessus ferme la fenêtre, sauf si elle attend une réponse), puis le panneau, en trois bandes. En haut, l'en-tête, sur les couvertures de
 // comics : le titre entre ses petits traits, puis ce que la fenêtre y ajoute (slot header : les hexagones et la
 // difficulté de « Nouvelle partie »). Au milieu, le contenu, plus sombre, qui défile (tant qu'il en reste à faire
-// défiler, son bas se fond dans son fond, juste au-dessus du pied : moreBelow). En bas, le pied et ses
+// défiler, son bas se fond dans son fond, juste au-dessus du pied ; de même pour le bas d'une partie qui défile
+// seule, scroll-y : moreBelow). En bas, le pied et ses
 // boutons (slot actions : les autres choix à gauche, puis Annuler ou Fermer, puis l'action principale, en jaune,
 // à droite). Le milieu de l'en-tête descend un peu dans le contenu, celui du pied y remonte ; une barre rouge
 // coiffe le panneau. Le décor et ses mesures sont dans main.css (« fenêtres »).
@@ -54,27 +55,43 @@ const modalStyle = computed(() => ({
 }))
 
 /*
- * Le bas du contenu, tant qu'il en reste à faire défiler : un fondu, au-dessus du pied, pour que ce qui défile ne soit
- * pas coupé net par la découpe (main.css, .more-below). Recalculé au défilement, quand le contenu ou la fenêtre
- * change de taille, et quand le contenu change (un autre onglet, un autre écran). Un contenu qui ne défile pas
- * lui-même (overflow: hidden : la page « Tableau de chasse », dont une partie défile seule) n'en a pas.
+ * Le bas de ce qui défile, tant qu'il en reste à faire défiler : un fondu, pour que ce qui défile ne soit pas coupé
+ * net par la découpe. Le contenu de la fenêtre (main.css, .more-below : posé sur le pied, il suit son avancée), et
+ * chaque partie de la fenêtre qui défile seule (scroll-y : les grilles de « Préparation de la partie », la page
+ * « Tableau de chasse » ; main.css, [data-more-below] : son bas s'efface en opacité). Recalculé à leur défilement,
+ * quand l'une d'elles ou son contenu change de taille, et quand le contenu change (un autre onglet, un autre
+ * écran, une autre étape). Un contenu qui ne défile pas lui-même (overflow: hidden : « Préparation de la partie »,
+ * « Tableau de chasse », dont une partie défile seule) n'a pas le sien.
  */
 const bodyElement = ref(null)
 const moreBelow = ref(false)
 let bodyScrolls = false
+/** Les parties de la fenêtre qui défilent seules (scroll-y), observées. */
+let scrollZones = []
+const hasMoreBelow = element => element.scrollHeight - element.clientHeight - element.scrollTop > 1
+const checkZone = zone => zone.toggleAttribute('data-more-below', hasMoreBelow(zone))
 function checkMoreBelow() {
   const body = bodyElement.value
-  moreBelow.value = !!body && bodyScrolls && body.scrollHeight - body.clientHeight - body.scrollTop > 1
+  moreBelow.value = !!body && bodyScrolls && hasMoreBelow(body)
+  scrollZones.forEach(checkZone)
+}
+/** Un défilement dans le contenu (écouté à la capture : il ne remonte pas) : seul ce qui a défilé est revu. */
+function onContentScroll(event) {
+  if (event.target === bodyElement.value) moreBelow.value = bodyScrolls && hasMoreBelow(event.target)
+  else if (scrollZones.includes(event.target)) checkZone(event.target)
 }
 let resizeObserver = null
 let mutationObserver = null
-function observeBody() {
+function observeContent() {
   const body = bodyElement.value
   if (!body || !resizeObserver) return
   bodyScrolls = /auto|scroll/.test(getComputedStyle(body).overflowY)
+  scrollZones = [...body.querySelectorAll('.scroll-y')]
   resizeObserver.disconnect()
-  resizeObserver.observe(body)
-  for (const child of body.children) resizeObserver.observe(child)
+  for (const element of [body, ...scrollZones]) {
+    resizeObserver.observe(element)
+    for (const child of element.children) resizeObserver.observe(child)
+  }
   checkMoreBelow()
 }
 
@@ -83,9 +100,9 @@ onMounted(() => {
   window.addEventListener('resize', measurePlaces)
   if (bodyElement.value && 'ResizeObserver' in window) {
     resizeObserver = new ResizeObserver(checkMoreBelow)
-    mutationObserver = new MutationObserver(observeBody)
+    mutationObserver = new MutationObserver(observeContent)
     mutationObserver.observe(bodyElement.value, { childList: true, subtree: true })
-    observeBody()
+    observeContent()
   }
   // focus sans défilement : le choix coché ou le premier champ, sinon l'action principale, sinon le premier
   // bouton actif (un bouton désactivé ne prend pas le focus)
@@ -148,7 +165,7 @@ function closeFromBackdrop() {
           <img :src="edgeNotchUrl" width="449.395" height="16" alt="" draggable="false">
         </span>
       </div>
-      <div ref="bodyElement" class="box-body" @scroll.passive="checkMoreBelow">
+      <div ref="bodyElement" class="box-body" @scroll.capture.passive="onContentScroll">
         <slot />
       </div>
       <div v-if="$slots.actions" class="box-actions">

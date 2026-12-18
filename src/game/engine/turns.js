@@ -10,6 +10,9 @@ import { DEFAULT_LAYOUT } from './layout.js'
 import { moveCard } from './moves.js'
 import { drawCard } from './piles.js'
 import { resolvePendingStageChange, masterOfTimeScheme } from './villains.js'
+import { returnCardToVillain } from './attachments.js'
+import { runVillainPhaseEffects } from './theHood.js'
+import { chiAfterPlayerPhase, discardTemporaryCards } from './heroAbilities.js'
 
 /* ---------------------------------------------------------------------------------------------------- */
 /* Taille de main                                                                                        */
@@ -87,13 +90,16 @@ function endHeroPhase(game, layout) {
  * Bouton « Phase du méchant » (touche V), depuis la phase du héros seulement : termine la phase du héros
  * (endHeroPhase), résout un changement de stade qui attendait la fin de la phase (Kang), puis rappelle au
  * journal ce qui se joue à la main : la menace (avec les pions Accélération), les activations, les cartes
- * Rencontre, et la réponse forcée de la manigance principale en jeu (rules.js).
+ * Rencontre, et la réponse forcée de la manigance principale en jeu (rules.js) ; la table fait celles qu'elle peut
+ * (rules.js schemeEffects, eachVillainPhase : la Tricherie de The Hood).
  * Rend false (pas possible), true, ou ce qu'a donné un changement de stade (à montrer dans la fenêtre du méchant).
  */
 export function startVillainPhase(game, layout = DEFAULT_LAYOUT) {
   if (game.phase === 'villain') return false
   game.phase = 'villain'
   endHeroPhase(game, layout)
+  // Maître des Arts Martiaux (Iron Fist) : au-delà de 4 jetons Chi, les autres soignent l'identité
+  chiAfterPlayerPhase(game)
   const stageChange = resolvePendingStageChange(game, layout)
 
   const masterOfTime = masterOfTimeScheme(game)
@@ -112,17 +118,24 @@ export function startVillainPhase(game, layout = DEFAULT_LAYOUT) {
   const mainScheme = cardsInZone(game, 'table').find(card => definitionOf(card).type === 'main_scheme' && card.side && card !== masterOfTime)
   const note = mainScheme && MAIN_SCHEME_NOTES[definitionOf(mainScheme).id]?.eachVillainPhase
   if (note) logMessage(game, `« ${cardName(mainScheme)} », après la menace : ${note}.`, true)
+  // ce que la table fait elle-même à chaque phase du méchant (rules.js schemeEffects : la Tricherie du stade 3B de The
+  // Hood et d'Ambition Démesurée)
+  runVillainPhaseEffects(game, layout)
   return stageChange ?? true
 }
 
 /**
- * Bouton « Phase du héros » (touche N), depuis la phase du méchant seulement : résout un changement de
- * stade qui attendait la fin de la phase (Kang) et commence le round suivant. Comme startVillainPhase,
- * rend false, true, ou ce qu'a donné un changement de stade.
+ * Bouton « Phase du héros » (touche N), depuis la phase du méchant seulement : la carte qui revient au méchant quand
+ * la phase se termine y revient (la Queue du Scorpion : returnCardToVillain), un changement de stade qui attendait
+ * la fin de la phase est résolu (Kang), les cartes Temporaires sont défaussées, et le round suivant commence. Comme startVillainPhase, rend false, true, ou
+ * ce qu'a donné un changement de stade.
  */
 export function startHeroPhase(game, layout = DEFAULT_LAYOUT) {
   if (game.phase !== 'villain') return false
+  returnCardToVillain(game, layout)
   const stageChange = resolvePendingStageChange(game, layout)
+  // fin du round : les cartes Temporaires sont défaussées (heroAbilities.js)
+  discardTemporaryCards(game)
   game.phase = 'hero'
   game.turn += 1
   logMessage(game, `Tour ${game.turn} : phase du héros.`, true)

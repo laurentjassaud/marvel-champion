@@ -1,6 +1,7 @@
 <script setup>
 // Un compteur en grand (maquette « RHINO II / 21 PV ») : son nom au-dessus de sa valeur, avec − et + à côté.
-// Sert aux PV du méchant et à la menace (VillainHud), et aux PV du héros (PlayerDock). Le nom de la menace
+// Sert aux PV du méchant et à la menace (VillainHud), et aux PV du héros (PlayerDock ; VillainHud sur tablette
+// en paysage). Le nom de la menace
 // se modifie ; ceux du méchant et du héros sont un simple texte, qui ne prend jamais le focus. Pendant la lecture
 // d'une partie chargée, rien ne change : − et + sont éteints, le nom ne se modifie pas.
 import { ref, computed, watch } from 'vue'
@@ -139,6 +140,33 @@ input:focus-visible { outline: none; border-bottom-color: var(--yellow); }
   .step + .step, .counter.m .step + .step { margin-left: -17px; }
   /* le champ du nom, plus haut sous le doigt (44 px) sans rien déplacer : sa marge négative reprend sa hauteur */
   input { padding-block: 10px; margin-block: -10px; }
+}
+/* tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) : les textes à 85 % (noms, valeurs,
+   − et +), planchers compris ; les boutons gardent leur taille. Le tout, boutons compris, multiplié par --hud-k
+   (1 par défaut) : les compteurs du bloc du méchant, où ceux du héros le rejoignent, y passent aux trois quarts
+   (VillainHud) */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .counter {
+    --k: var(--hud-k, 1);
+    --name-size: calc(max(24px, calc(72 * .85 * var(--u))) * var(--k)); --value-size: calc(max(37px, calc(96 * .85 * var(--u))) * var(--k));
+    --stroke: calc(6px * var(--k));
+  }
+  .counter.l {
+    --name-size: calc(max(20px, calc(40 * .85 * var(--u))) * var(--k)); --value-size: calc(max(31px, calc(64 * .85 * var(--u))) * var(--k));
+    --stroke: calc(5px * var(--k));
+  }
+  .counter.m {
+    --name-size: calc(max(17px, calc(28 * .85 * var(--u))) * var(--k)); --value-size: calc(max(26px, calc(52 * .85 * var(--u))) * var(--k));
+    --stroke: calc(4px * var(--k));
+  }
+  .step { --h: calc(38px * var(--k)); --lip-h: calc(5px * var(--k)); padding-inline: calc(26px * var(--k)); font-size: calc(22px * var(--k)); }
+  .step + .step { margin-left: calc(-15px * var(--k)); }
+  .counter.m .step { --h: calc(34px * var(--k)); padding-inline: calc(22px * var(--k)); font-size: calc(19px * var(--k)); }
+  .counter.m .step + .step { margin-left: calc(-13px * var(--k)); }
+}
+@media (pointer: coarse) and (min-width: 1024px) and (max-width: 1365px) {
+  .step, .counter.m .step { --h: calc(44px * var(--k)); padding-inline: calc(28px * var(--k)); }
+  .step + .step, .counter.m .step + .step { margin-left: calc(-17px * var(--k)); }
 }
 /* téléphones : le compteur reste lisible sans couvrir la table */
 @media (max-width: 700px) {

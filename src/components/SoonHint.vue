@@ -6,7 +6,7 @@
 import { ref, useId, onBeforeUnmount } from 'vue'
 
 defineProps({
-  /** Où l'étiquette apparaît : 'end' à droite du lien (menu), 'below' dessous (onglets de la barre). */
+  /** Où l'étiquette apparaît : 'end' à droite du lien (menu), 'below' dessous (onglets de la barre), 'above' dessus (boutons du pied d'une fenêtre). */
   placement: { type: String, default: 'end' },
   /** Le texte de l'étiquette. */
   label: { type: String, default: 'Bientôt disponible' }
@@ -43,13 +43,14 @@ const linkAttrs = { 'aria-disabled': 'true', 'aria-describedby': id, onClick: sh
 }
 .end .soon { left: calc(100% + 14px); top: 50%; transform: translate(-6px, -50%); transform-origin: left center; }
 .below .soon { left: 50%; top: calc(100% + 6px); transform: translate(-50%, -4px); transform-origin: top center; }
+.above .soon { left: 50%; bottom: calc(100% + 6px); transform: translate(-50%, 4px); transform-origin: bottom center; }
 .shown .soon, .soon-wrap:has(:focus-visible) .soon { opacity: 1; transition-duration: 160ms; }
 .end.shown .soon, .end:has(:focus-visible) .soon { transform: translate(0, -50%); }
-.below.shown .soon, .below:has(:focus-visible) .soon { transform: translate(-50%, 0); }
+.below.shown .soon, .below:has(:focus-visible) .soon, .above.shown .soon, .above:has(:focus-visible) .soon { transform: translate(-50%, 0); }
 @media (hover: hover) and (pointer: fine) {
   .soon-wrap:hover .soon { opacity: 1; transition-duration: 160ms; }
   .end:hover .soon { transform: translate(0, -50%); }
-  .below:hover .soon { transform: translate(-50%, 0); }
+  .below:hover .soon, .above:hover .soon { transform: translate(-50%, 0); }
 }
 /* téléphones : pas la place à droite d'un lien du menu ; l'étiquette se pose sur le lien lui-même */
 @media (max-width: 700px) {
@@ -60,7 +61,7 @@ const linkAttrs = { 'aria-disabled': 'true', 'aria-describedby': id, onClick: sh
 @media (prefers-reduced-motion: reduce) {
   .soon { transition: opacity 120ms ease; }
   .end .soon { transform: translate(0, -50%); }
-  .below .soon { transform: translate(-50%, 0); }
+  :is(.below, .above) .soon { transform: translate(-50%, 0); }
 }
 @media (prefers-reduced-motion: reduce) and (max-width: 700px) {
   .end .soon { transform: translate(-50%, -50%); }

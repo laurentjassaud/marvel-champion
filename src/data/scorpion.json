@@ -1,0 +1,21 @@
+[
+  {"id": "scp-01", "code": "1", "n": "Scorpion", "t": "villain", "f": "encounter", "s": "scorpion", "q": 1, "l": 0, "st": "I", "hp": 15, "tr": ["criminel"]},
+  {"id": "scp-02", "code": "2", "n": "Scorpion", "t": "villain", "f": "encounter", "s": "scorpion", "q": 1, "l": 0, "st": "II", "hp": 16, "tr": ["criminel"]},
+  {"id": "scp-03", "code": "3", "n": "Scorpion", "t": "villain", "f": "encounter", "s": "scorpion", "q": 1, "l": 0, "st": "III", "hp": 18, "tr": ["criminel"]},
+  {"id": "scp-04", "code": "4A", "n": "Soif de Vengeance", "t": "main_scheme", "f": "encounter", "s": "scorpion", "q": 1, "l": 1, "st": "1A", "bn": "Soif de Vengeance", "bt": "main_scheme", "th": 6, "esc": 1, "bth": 1, "bst": "1B"},
+  {"id": "scp-05", "code": "5A", "n": "Traque Vengeresse", "t": "main_scheme", "f": "encounter", "s": "scorpion", "q": 1, "l": 1, "st": "2A", "bn": "Traque Vengeresse", "bt": "main_scheme", "th": 3, "esc": 1, "bth": 0, "bst": "2B"},
+  {"id": "scp-06", "code": "6", "n": "J. Jonah Jameson", "t": "support", "f": "encounter", "s": "scorpion", "q": 1, "l": 0, "tr": ["individu"]},
+  {"id": "scp-07", "code": "7", "n": "Queue du Scorpion", "t": "attachment", "f": "encounter", "s": "scorpion", "q": 1, "l": 0, "tr": ["tech", "arme"]},
+  {"id": "scp-08", "code": "8", "n": "Armure Caudale", "t": "attachment", "f": "encounter", "s": "scorpion", "q": 1, "l": 0, "tr": ["armure", "queue", "tech"]},
+  {"id": "scp-09", "code": "9", "n": "Dard Affûté", "t": "attachment", "f": "encounter", "s": "scorpion", "q": 1, "l": 0, "tr": ["queue", "tech"]},
+  {"id": "scp-10", "code": "10", "n": "Laser Caudal", "t": "attachment", "f": "encounter", "s": "scorpion", "q": 1, "l": 0, "tr": ["queue", "tech"]},
+  {"id": "scp-11", "code": "11", "n": "Enserré", "t": "attachment", "f": "encounter", "s": "scorpion", "q": 2, "l": 0, "tr": ["condition"]},
+  {"id": "scp-13", "code": "13", "n": "Mouche Humaine", "t": "minion", "f": "encounter", "s": "scorpion", "q": 2, "l": 0, "hp": 2, "tr": ["aérien", "altéré"]},
+  {"id": "scp-15", "code": "15", "n": "Grizzly", "t": "minion", "f": "encounter", "s": "scorpion", "q": 1, "l": 0, "hp": 6, "tr": ["criminel", "altéré"]},
+  {"id": "scp-16", "code": "16", "n": "Hippo", "t": "minion", "f": "encounter", "s": "scorpion", "q": 1, "l": 0, "hp": 6, "tr": ["criminel", "altéré"], "toughness": true},
+  {"id": "scp-17", "code": "17", "n": "Attirer la Proie", "t": "side_scheme", "f": "encounter", "s": "scorpion", "q": 1, "l": 1, "bth": 2, "xth": 1},
+  {"id": "scp-18", "code": "18", "n": "Un Immense Gâchis", "t": "side_scheme", "f": "encounter", "s": "scorpion", "q": 1, "l": 1, "bth": 2},
+  {"id": "scp-19", "code": "19", "n": "Modifications de la Queue", "t": "treachery", "f": "encounter", "s": "scorpion", "q": 2, "l": 0},
+  {"id": "scp-21", "code": "21", "n": "Coup de Dard", "t": "treachery", "f": "encounter", "s": "scorpion", "q": 2, "l": 0},
+  {"id": "scp-23", "code": "23", "n": "Pinces Entravantes", "t": "treachery", "f": "encounter", "s": "scorpion", "q": 2, "l": 0}
+]

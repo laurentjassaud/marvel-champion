@@ -1,0 +1,165 @@
+// The Hood : les sets modulaires mis de côté à la mise en place (rules.js asideModulars), mélangés un à un dans le
+// paquet Rencontre au fil de la partie, et la « Tricherie » du méchant (rules.js foulPlay), qui défausse des cartes
+// Rencontre et vous attribue celles qui ne sont pas de son set. Les effets que la table fait elle-même pour les cartes
+// du scénario (rules.js schemeEffects : stades de la manigance principale, Ambition Démesurée) passent par
+// runScenarioEffects.
+
+import { MODULAR_SETS } from '../data.js'
+import { SCHEME_EFFECTS } from '../rules.js'
+import {
+  definitionOf, cardName, cardsInZone, plural, listInFrench, logMessage, randomIndex, shuffleZone, encounterPile, scenarioRulesOf
+} from './state.js'
+import { DEFAULT_LAYOUT, nextDealtSpot } from './layout.js'
+import { moveCard } from './moves.js'
+import { shuffleDiscardIntoDeck } from './piles.js'
+import { runAgeOfApocalypseEffect } from './ageOfApocalypse.js'
+
+/* ---------------------------------------------------------------------------------------------------- */
+/* Sets modulaires de côté                                                                               */
+/* ---------------------------------------------------------------------------------------------------- */
+
+const modularName = setId => MODULAR_SETS.find(modular => modular.id === setId)?.name ?? setId
+
+/** Les sets modulaires de la partie dont des cartes attendent encore dans la pile « De côté », dans l'ordre du choix. */
+export function asideModularSets(game) {
+  const setsAside = new Set(cardsInZone(game, 'setAside').map(card => definitionOf(card).set))
+  return (game.setup?.modulars ?? []).filter(setId => setsAside.has(setId))
+}
+
+/**
+ * Mise en place (rules.js asideModulars) : les cartes des sets modulaires choisis, déjà dans le paquet Rencontre, sont
+ * mises de côté ; puis un set, tiré au hasard, est mélangé dans le paquet. Rend la phrase du rapport de mise en place.
+ */
+export function setModularsAside(game) {
+  const modulars = game.setup.modulars ?? []
+  // changement de zone direct : des cartes neuves
+  for (const card of cardsInZone(game, 'encounterDeck')) if (modulars.includes(definitionOf(card).set)) card.zone = 'setAside'
+  const setsAside = asideModularSets(game).length
+  return `${setsAside} set${setsAside > 1 ? 's modulaires' : ' modulaire'} de côté, dont ${shuffleAsideModularIntoDeck(game, { short: true })}`
+}
+
+/**
+ * Un set modulaire de côté, tiré au hasard, est mélangé dans le paquet Rencontre (The Hood II et III révélés, stades 2A
+ * et 3A, Opération de Recrutement ; le menu de The Hood). Rend la phrase du journal (« le set « Hommes-Bêtes » (4 cartes)
+ * mélangé dans le paquet Rencontre, 5 sets encore de côté »).
+ *   short  sans le nombre de sets restants (le rapport de mise en place le donne déjà)
+ */
+export function shuffleAsideModularIntoDeck(game, { short = false } = {}) {
+  const sets = asideModularSets(game)
+  if (!sets.length) return 'plus aucun set modulaire de côté'
+  const setId = sets[randomIndex(sets.length)]
+  const cards = cardsInZone(game, 'setAside').filter(card => definitionOf(card).set === setId)
+  // changement de zone direct, comme un remélange : les cartes de côté sont déjà remises à zéro
+  for (const card of cards) Object.assign(card, { zone: 'encounterDeck', faceUp: false })
+  shuffleZone(game, 'encounterDeck')
+  const left = sets.length - 1
+  const leftText = short ? '' : `, ${left ? `${plural(left, 'set')} encore de côté` : 'plus aucun de côté'}`
+  return `le set « ${modularName(setId)} » (${plural(cards.length, 'carte')}) mélangé dans le paquet Rencontre${leftText}`
+}
+
+/* ---------------------------------------------------------------------------------------------------- */
+/* Tricherie                                                                                             */
+/* ---------------------------------------------------------------------------------------------------- */
+
+/** Le méchant de la partie, sur la table (The Hood, l'une de ses étapes). */
+const villainOnTable = game => cardsInZone(game, 'table').find(card => definitionOf(card).type === 'villain')
+
+/** Le scénario a une Tricherie (rules.js foulPlay) : The Hood. */
+export const hasFoulPlay = game => !!scenarioRulesOf(game).foulPlay
+
+/**
+ * La Tricherie du méchant, selon son étape (rules.js foulPlay) : les cartes du dessus du paquet Rencontre sont
+ * défaussées une à une ; celles qui ne sont pas du set du méchant vous sont attribuées face cachée, devant votre
+ * identité (The Hood II : seulement la première). Un paquet vide est remélangé avec sa défausse, avec la pénalité
+ * (un pion Accélération). Rend {dealt, text} : le nombre de cartes attribuées, et la phrase du journal.
+ */
+export function resolveFoulPlay(game, layout = DEFAULT_LAYOUT) {
+  const rule = scenarioRulesOf(game).foulPlay
+  if (!rule) return { dealt: 0, text: '' }
+  const villain = villainOnTable(game)
+  const stage = villain ? definitionOf(villain).stage : 'I'
+  const { discard, deal } = rule.stages[stage] ?? rule.stages.I
+  const outcomes = []
+  let dealt = 0
+  for (let index = 0; index < discard; index++) {
+    if (!encounterPile(game, 'encounterDeck').length) shuffleDiscardIntoDeck(game, 'encounterDiscard', layout)
+    const card = encounterPile(game, 'encounterDeck').at(-1)
+    if (!card) {
+      outcomes.push('plus aucune carte Rencontre')
+      break
+    }
+    const name = `« ${cardName(card)} »`
+    const isVillainSet = definitionOf(card).set === rule.exceptSet
+    if (!isVillainSet && (deal === 'each' || !dealt)) {
+      moveCard(game, card, 'table', { ...nextDealtSpot(game, layout), faceDown: true }, true)
+      card.dealtToPlayer = true
+      dealt++
+      outcomes.push(`${name} vous est attribuée face cachée`)
+    } else {
+      moveCard(game, card, 'discard', {}, true)
+      outcomes.push(`${name} défaussée${isVillainSet ? ` (set ${villain ? cardName(villain) : 'du méchant'})` : ''}`)
+    }
+  }
+  const who = villain ? `« ${cardName(villain)} » ${stage}` : 'du méchant'
+  return { dealt, text: `Tricherie de ${who} : ${listInFrench(outcomes)}` }
+}
+
+/** La Tricherie, depuis le menu du méchant (Établir sa Supériorité, Opération de Recrutement, les boosts…) : écrite au journal. Rend {dealt, text}. */
+export function foulPlayFromMenu(game, layout) {
+  const outcome = resolveFoulPlay(game, layout)
+  if (outcome.text) logMessage(game, `${outcome.text}.`, true)
+  return outcome
+}
+
+/** Un set de côté mélangé dans le paquet Rencontre, depuis le menu du méchant : écrit au journal. */
+export function shuffleAsideModularFromMenu(game) {
+  const text = shuffleAsideModularIntoDeck(game)
+  logMessage(game, `${text.charAt(0).toUpperCase()}${text.slice(1)}.`, true)
+  return text
+}
+
+/* ---------------------------------------------------------------------------------------------------- */
+/* Effets des cartes du scénario                                                                         */
+/* ---------------------------------------------------------------------------------------------------- */
+
+/**
+ * Fait les effets de la carte pour ce moment (rules.js schemeEffects : 'onRevealA', 'onRevealB', 'eachVillainPhase'),
+ * dans l'ordre. Rend la phrase de ce qui a été fait (« le set « … » mélangé dans le paquet Rencontre ; 1 pion
+ * Accélération (2 en tout) ; Tricherie de « The Hood » II : … »), ou '' si la carte n'en a pas.
+ */
+export function runScenarioEffects(game, card, moment, layout = DEFAULT_LAYOUT) {
+  const effects = SCHEME_EFFECTS[card.definitionId]?.[moment]
+  if (!effects?.length) return ''
+  const texts = []
+  for (const effect of effects) {
+    if (effect === 'shuffleAsideModular') texts.push(shuffleAsideModularIntoDeck(game))
+    else if (effect === 'accelerationToken') {
+      game.accelerationTokens += 1
+      texts.push(`1 pion Accélération (${game.accelerationTokens} en tout, +${game.accelerationTokens} menace par phase du méchant)`)
+    } else if (effect === 'foulPlay') texts.push(resolveFoulPlay(game, layout).text)
+    else if (effect === 'foulPlayOrThreat') {
+      const { dealt, text } = resolveFoulPlay(game, layout)
+      texts.push(text)
+      if (!dealt) {
+        game.counters[2].value += 2
+        texts.push(`aucune carte ne vous a été attribuée : 2 menaces sur la manigance (${game.counters[2].value})`)
+      }
+    } else texts.push(runAgeOfApocalypseEffect(game, effect, card, layout)) // L'Ère d'Apocalypse (ageOfApocalypse.js)
+  }
+  return texts.filter(Boolean).join(' ; ')
+}
+
+/**
+ * Début de la phase du méchant : les effets « eachVillainPhase » des cartes en jeu, face visible (le stade 3B et
+ * Ambition Démesurée : la Tricherie), chacun écrit au journal. Seul le stade de la manigance principale sur sa face B
+ * compte (l'effet de État Criminel est sur sa face B).
+ */
+export function runVillainPhaseEffects(game, layout = DEFAULT_LAYOUT) {
+  const cards = cardsInZone(game, 'table').filter(card => card.faceUp && !card.isBoost && SCHEME_EFFECTS[card.definitionId]?.eachVillainPhase
+    && (definitionOf(card).type !== 'main_scheme' || card.side === 1))
+  for (const card of cards) {
+    const text = runScenarioEffects(game, card, 'eachVillainPhase', layout)
+    const stage = definitionOf(card).type === 'main_scheme' ? ` (${definitionOf(card).backStage})` : ''
+    if (text) logMessage(game, `« ${cardName(card)} »${stage}, phase du méchant : ${text}.`, true)
+  }
+}

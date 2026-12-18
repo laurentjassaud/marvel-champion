@@ -1,9 +1,8 @@
 <script setup>
 // L'avancée d'une campagne, devant son nom (maquette « Campagne(s) ») : un anneau de 64 px en cinq arcs, un par
 // scénario, dans l'ordre des aiguilles d'une montre depuis le haut ; ceux des scénarios gagnés sont jaunes. Au
-// milieu, un calendrier (calendar.svg) porte le numéro du scénario à jouer. Les arcs sont ceux de la maquette
-// (tracés pour cinq scénarios : L'Avènement de Crâne Rouge), dessinés ici pour prendre leur couleur de l'avancée.
-import calendarUrl from '../../../assets/campaigns/calendar.svg'
+// milieu, seul, le numéro du scénario à jouer. Les arcs sont ceux de la maquette (tracés pour cinq scénarios :
+// L'Avènement de Crâne Rouge), dessinés ici pour prendre leur couleur de l'avancée.
 
 defineProps({
   /** Le nombre de scénarios gagnés (0 à 5). */
@@ -30,24 +29,19 @@ const ARCS = [
     <svg class="arcs" width="64" height="64.0303" viewBox="0 0 64 64.0303" aria-hidden="true">
       <path v-for="(arc, index) in ARCS" :key="index" :d="arc" :class="{ won: index < won }" />
     </svg>
-    <img class="calendar" :src="calendarUrl" width="27" height="36" alt="" draggable="false">
     <span class="number" aria-hidden="true">{{ current }}</span>
   </span>
 </template>
 
 <style scoped>
-/* 64 px ; le calendrier (27 × 36) au milieu, son numéro dans le bas du calendrier (sous sa barre du haut) */
+/* 64 px ; le numéro au milieu, sans cadre (36 px : ses chiffres de 26 px de haut, presque ceux du nom de la campagne) */
 .ring { position: relative; flex: none; display: block; width: calc(64 * var(--su)); height: calc(64 * var(--su)); }
 .arcs { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .arcs path { fill: #c2c3fd; stroke: #c2c3fd; stroke-width: 1px; transition: fill 200ms ease, stroke 200ms ease; }
 .arcs path.won { fill: #ffc118; stroke: #ffc118; }
-.calendar {
-  position: absolute; left: calc(18.5 * var(--su)); top: calc(14.5 * var(--su)); max-width: none;
-  width: calc(27 * var(--su)); height: calc(36 * var(--su));
-}
+/* line-height 1 : les chiffres d'Inter tombent au milieu de la ligne, donc de l'anneau */
 .number {
-  position: absolute; left: calc(18.5 * var(--su)); top: calc(21.5 * var(--su)); width: calc(27 * var(--su)); height: calc(27 * var(--su));
-  display: grid; place-items: center;
-  font: 800 max(14px, calc(20 * var(--su)))/1 var(--font-text); letter-spacing: -.02em; color: #c2c3fd;
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font: 800 max(18px, calc(36 * var(--su)))/1 var(--font-text); letter-spacing: -.02em; color: #c2c3fd;
 }
 </style>

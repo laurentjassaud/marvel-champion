@@ -1,10 +1,11 @@
 // Menus contextuels (clic droit, ou appui long sur écran tactile) des cartes et des piles.
 
 import {
-  definitionOf, isCharacter, counterKindOf, discardZoneOf, deckZoneOf, zoneLabel, cardName, takesTokens, isAlterEgo, kangStage3Scheme
+  definitionOf, isCharacter, counterKindOf, discardZoneOf, deckZoneOf, zoneLabel, cardName, takesTokens, characterTakesThreat, isAlterEgo, kangStage3Scheme,
+  hasFoulPlay, asideModularSets
 } from '../game/engine.js'
 import { STATUS_CARDS } from '../game/data.js'
-import { SHADOW_OF_THE_PAST_ID } from '../game/rules.js'
+import { isShadowOfThePast, scenarioRules, heroRules } from '../game/rules.js'
 import { useGameStore } from '../stores/game.js'
 import { useUiStore } from '../stores/ui.js'
 
@@ -105,6 +106,10 @@ export function useCardMenu() {
     // Ironheart : Level Up!, une action de sa face héros, remplace l'identité par sa version suivante (rules.js levelUp)
     const nextVersion = card.isIdentity && !isAlterEgo(card) ? gameStore.nextIdentityVersion() : null
     if (nextVersion) otherFormItem = menuItem(`Level Up! (version ${nextVersion.version})`, () => gameStore.levelUpIdentity())
+    // Vilenie (Elektra, héros) : quand elle utilise une capacité de base, une carte de boost face cachée (rules.js villainous)
+    const villainousItem = card.isIdentity && !isAlterEgo(card) && heroRules(gameStore.game?.setup?.hero).villainous
+      ? menuItem('Carte de boost (Vilenie)', () => gameStore.dealVillainousBoost())
+      : null
     if (heroForms && isAlterEgo(card)) otherFormItem = menuItem(`Passer en héros (${heroForms[1]})`, () => gameStore.setIdentityForm(cardId, 2))
     else if (heroForms) {
       const [targetName, targetSide] = card.side === 2 ? [heroForms[0], 0] : [heroForms[1], 2]
@@ -112,14 +117,15 @@ export function useCardMenu() {
     }
     // dégâts sur les personnages, menace sur les manigances, jetons sur le reste ; des jetons en plus sur la
     // manigance principale (jetons Retard de L'Homme Absorbant, jetons Test de Zola), sur l'identité (jetons
-    // Charge de Gambit) et sur un personnage qui en porte (jetons Flèche de Hawkeye)
+    // Charge de Gambit) et sur un personnage qui en porte (jetons Flèche de Hawkeye) ; de la menace en plus sur un
+    // sbire qui en reçoit (les sbires RAT de Vermine)
     const counterItems = {
       damage: [menuItem('Dégât +1', () => gameStore.addDamage(cardId, 1), 'G'), menuItem('Dégât −1', () => gameStore.addDamage(cardId, -1), '⇧G')],
       threat: [menuItem('Menace +1', () => gameStore.addThreat(cardId, 1), 'M'), menuItem('Menace −1', () => gameStore.addThreat(cardId, -1), '⇧M')],
       tokens: [menuItem('Jeton +1', () => gameStore.addTokens(cardId, 1), 'J'), menuItem('Jeton −1', () => gameStore.addTokens(cardId, -1), '⇧J')]
     }
     // L'Ombre du Passé révélée : son « Une fois révélée » en une ligne, en tête du menu
-    const nemesisItem = card.faceUp && card.definitionId === SHADOW_OF_THE_PAST_ID
+    const nemesisItem = card.faceUp && isShadowOfThePast(card.definitionId)
       ? menuItem('Mettre en jeu la Némésis', () => gameStore.putNemesisIntoPlay(cardId))
       : null
     // cartes attachées : « Détacher » sur la carte attachée ; sur sa cible, une ligne par carte qui lui est attachée
@@ -132,10 +138,12 @@ export function useCardMenu() {
       menuItem(card.exhausted ? 'Redresser' : 'Incliner', () => gameStore.toggleExhausted(cardId), 'T'),
       menuItem(flipLabel, () => gameStore.flipCard(cardId), 'F'),
       otherFormItem,
+      villainousItem,
       null,
       ...detachItems,
       null,
       ...counterItems[counterKindOf(card)],
+      ...(characterTakesThreat(card) ? counterItems.threat : []),
       ...(counterKindOf(card) !== 'tokens' && takesTokens(card) ? counterItems.tokens : []),
       null
     ]
@@ -144,9 +152,27 @@ export function useCardMenu() {
     if (kangStage3Scheme(game) === card && !game.pendingStageChange) {
       items.push(menuItem('Stade achevé : passer au stade 4 (Empire de Kang)', () => gameStore.completeKangStage3()), null)
     }
-    // plusieurs méchants (Les Démolisseurs) : donner le jeton Actif à un autre
+    // The Hood : sa Tricherie (Établir sa Supériorité, Opération de Recrutement, les boosts…), et un set modulaire de
+    // côté mélangé dans le paquet Rencontre (Opération de Recrutement)
+    if (hasFoulPlay(game) && definition.type === 'villain' && card.faceUp) {
+      const setsAside = asideModularSets(game).length
+      items.push(menuItem('Tricherie (Spécial)', () => gameStore.resolveFoulPlay()))
+      if (setsAside) items.push(menuItem(`Mélanger un set de côté (${setsAside})`, () => gameStore.shuffleAsideModular()))
+      items.push(null)
+    }
+    // plusieurs méchants (Les Démolisseurs, Les Quatre Cavaliers) : donner le jeton Actif à un autre ; les Cavaliers le
+    // passent au suivant après chaque activation
     if (game.crew && definition.type === 'villain' && definition.set !== game.activeVillainSet) {
       items.push(menuItem('Rendre actif (jeton Actif)', () => gameStore.setActiveVillain(definition.set)), null)
+    } else if (game.crew && definition.type === 'villain' && scenarioRules(game.setup?.scenario).horsemen) {
+      items.push(menuItem('Jeton Actif au suivant', () => gameStore.passActiveVillainToken()), null)
+    }
+    // un méchant à plusieurs formes (Apocalypse d'En Sabah Nur : Biomorphe, Cyberpathe, Géant, ses faces A, B et C)
+    if (definition.type === 'villain' && definition.forms && card.faceUp) {
+      definition.forms.forEach((form, side) => {
+        if (side !== card.side) items.push(menuItem(`Passer sous forme ${form}`, () => gameStore.setVillainForm(cardId, side)))
+      })
+      items.push(null)
     }
     if (card.faceUp && isCharacter(card)) {
       items.push(...STATUS_CARDS.map(status => checkItem(status.label, !!card[status.id], () => gameStore.toggleStatus(cardId, status.id))), null)

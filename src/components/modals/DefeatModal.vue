@@ -6,6 +6,8 @@
 // Deadpool, lui, n'est pas battu sous forme de héros (heroRegenerates, rules.js regeneratesAtZero) : la même
 // fenêtre explique ce qui s'est passé (1 PV, alter ego, 1 pion Accélération), et la partie continue. Elle montre
 // l'identité : elle se passe de la carte agrandie de la colonne de droite et se centre sur tout l'écran (withoutZoom).
+// Un scénario peut aussi être perdu autrement (scenarioDefeat, rules.js woundCard) : J. Jonah Jameson qui reçoit son
+// 4e jeton Blessure (Scorpion) ; la fenêtre montre alors sa carte, la phrase du scénario et ce qui s'est passé.
 import { computed } from 'vue'
 import BaseModal from './BaseModal.vue'
 import GameCard, { printedCard } from '../GameCard.vue'
@@ -14,12 +16,17 @@ import { useUiStore } from '../../stores/ui.js'
 
 const gameStore = useGameStore()
 const ui = useUiStore()
-/** Le résultat à présenter : {kind: 'heroDefeat' | 'heroRegenerates', fromCardId, text, accelerationTokens?}. */
+/**
+ * Le résultat à présenter : {kind: 'heroDefeat' | 'heroRegenerates' | 'scenarioDefeat', fromCardId, text,
+ * accelerationTokens?, detail?, stamp?} (detail et stamp : la défaite d'un scénario, ce qui s'est passé et le tampon).
+ */
 const result = computed(() => ui.modal.result)
 /** Deadpool tombé à 0 PV sous forme de héros : il n'est pas battu. */
 const regenerates = computed(() => result.value.kind === 'heroRegenerates')
-/** L'identité du joueur, sur la face où elle est tombée (Deadpool : déjà passé en alter ego). */
+/** La carte montrée : l'identité du joueur, sur la face où elle est tombée (Deadpool : déjà passé en alter ego), ou celle qui a fait perdre le scénario. */
 const identity = computed(() => gameStore.cardById(result.value.fromCardId))
+/** Le tampon sur la carte. */
+const stamp = computed(() => (regenerates.value ? 'Pas mort' : result.value.stamp ?? 'Vaincu'))
 
 function restart() {
   gameStore.restartGame()
@@ -32,7 +39,7 @@ function restart() {
     <div class="show">
       <div v-if="identity" class="art" :class="{ alive: regenerates }">
         <GameCard :card="printedCard(identity)" :show-face="true" inert />
-        <span class="stamp">{{ regenerates ? 'Pas mort' : 'Vaincu' }}</span>
+        <span class="stamp">{{ stamp }}</span>
       </div>
       <div class="txt">
         <p class="verdict">{{ result.text }}</p>
@@ -45,6 +52,7 @@ function restart() {
           </ul>
           <p>La partie continue.</p>
         </template>
+        <p v-else-if="result.detail">{{ result.detail }}</p>
         <p v-else>Ses points de vie sont tombés à 0 au tour {{ gameStore.turn }} : la partie est perdue.</p>
       </div>
     </div>

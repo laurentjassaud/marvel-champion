@@ -9,7 +9,9 @@
  *   card      une carte, en français              → /api/public/card/<code>.json?locale=fr
  *   pack      les cartes d'une boîte, en français → /api/public/cards/<boîte>.json?locale=fr (obligation, Némésis)
  *   author    les decks publics d'un joueur       → /api/public/decks?author=<pseudo>
- *   image     l'image (anglaise) d'une carte      → /bundles/cards/EN/<boîte>/<code>.webp
+ *   image     l'image anglaise d'une carte        → /bundles/cards/EN/<boîte>/<code>.webp
+ *             ou française, « fr/<boîte>/<code> » → /bundles/cards/FR/<boîte>/<code>.webp (les boîtes officielles
+ *             que MarvelCDB n'a qu'en anglais : src/game/mc4dbRelay.js)
  * Jamais une adresse libre (le serveur servirait à d'autres pour attaquer des sites), jamais les pages de comptes
  * de MC4DB (elles renvoient l'e-mail des inscrits). Un deck privé n'est gardé qu'une minute, et jamais resservi
  * quand MC4DB ne répond pas ou le refuse : son auteur a pu cesser de le partager.
@@ -49,7 +51,8 @@ const USER_AGENT = 'MarvelChampionsTable (gameboxheroes.fr)';
  * Les demandes acceptées : paramètre → [motif de sa valeur, chemin sur MC4DB, durée du cache en secondes, genre,
  * et false si la dernière réponse gardée ne doit jamais resservir quand MC4DB ne répond pas : un deck privé].
  * Codes de cartes : officiels (« 26002 », « 01001a ») ou de fans (« 206201a », « 70302 ») ; boîtes : leur code
- * (« mystique_by_merlin »).
+ * (« mystique_by_merlin ») ; une image française : « fr/ » devant la boîte (« fr/iron_fist/64002 »).
+ * Le relais de développement de Vite (scripts/mc4db-dev-relay.mjs, sans PHP sur le poste) en a une copie : à tenir pareilles.
  */
 function routes(): array
 {
@@ -59,7 +62,12 @@ function routes(): array
         'card' => ['/^\d{5,8}[a-z]?$/', fn (string $v) => "/api/public/card/$v.json?locale=fr", 86400, 'json'],
         'pack' => ['/^[a-z0-9_]{1,60}$/', fn (string $v) => "/api/public/cards/$v.json?locale=fr", 86400, 'json'],
         'author' => ['/^[\p{L}\p{N}_.\- ]{1,40}$/u', fn (string $v) => '/api/public/decks?' . http_build_query(['page' => 1, 'limit' => 100, 'author' => $v]), 600, 'json'],
-        'image' => ['/^[a-z0-9_]{1,60}\/\d{5,8}[a-z]?$/', fn (string $v) => "/bundles/cards/EN/$v.webp", 30 * 86400, 'image'],
+        'image' => [
+            '/^(fr\/)?[a-z0-9_]{1,60}\/\d{5,8}[a-z]?$/',
+            fn (string $v) => preg_match('/^fr\/([^\/]+\/[^\/]+)$/', $v, $m) ? "/bundles/cards/FR/$m[1].webp" : "/bundles/cards/EN/$v.webp",
+            30 * 86400,
+            'image',
+        ],
     ];
 }
 

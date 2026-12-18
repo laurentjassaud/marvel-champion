@@ -71,6 +71,8 @@ fake_routes([
     '/api/public/decks?page=1&limit=100&author=M%C3%A9rlin+D' => [200, DECKS],
     '/bundles/cards/EN/mystique_by_merlin/70302.webp' => $image(WEBP),
     '/bundles/cards/EN/mystique_by_merlin/70303.webp' => $image('<html>Page</html>', 'text/html'),
+    // le scan français d'une carte officielle que MarvelCDB n'a qu'en anglais (Iron Fist)
+    '/bundles/cards/FR/iron_fist/64002.webp' => $image(WEBP),
     '/api/public/decklist/999.json' => [404, '{"error":"Decklist not found"}'],
     '/api/public/decklist/500.json' => [500, '{"error":"boom"}'],
     '/api/public/decklist/501.json' => [200, 'pas du JSON'],
@@ -187,6 +189,8 @@ $before = count(requests());
 check('la même image → servie par le cache', $s === 200 && $b === WEBP && ($h['x-cache'] ?? '') === 'HIT' && ($h['content-type'] ?? '') === 'image/webp' && count(requests()) === $before);
 [$s] = relay('image=mystique_by_merlin/70303');
 check('une « image » qui n\'en est pas une (page HTML) → 502', $s === 502, "statut $s");
+[$s, $b, $h] = relay('image=fr/iron_fist/64002');
+check('image fr/… → l\'image française de MC4DB, gardée un mois', $s === 200 && $b === WEBP && ($h['content-type'] ?? '') === 'image/webp' && last_request()[0] === '/bundles/cards/FR/iron_fist/64002.webp' && ($h['cache-control'] ?? '') === 'public, max-age=2592000', ($h['content-type'] ?? '') . ' ' . json_encode(last_request()));
 
 // ── Ménager MC4DB ───────────────────────────────────────────────────────────
 
@@ -225,6 +229,9 @@ $refused = [
     'image=' . rawurlencode('../../api/public/user/1') => 'image « ../../api/public/user/1 »',
     'image=' . rawurlencode('mystique_by_merlin/../../x') => 'image qui remonte les dossiers',
     'image=' . rawurlencode('Mystique/70302') => 'image avec une majuscule',
+    'image=' . rawurlencode('FR/iron_fist/64002') => 'image « FR/… » en majuscules',
+    'image=' . rawurlencode('fr/../iron_fist/64002') => 'image française qui remonte les dossiers',
+    'image=' . rawurlencode('de/iron_fist/64002') => 'image dans une autre langue',
     'decklist[]=58' => 'decklist en tableau',
     'deck=abc' => 'deck non numérique',
     'deck=' . rawurlencode('1/../../user/1') => 'deck « 1/../../user/1 »',

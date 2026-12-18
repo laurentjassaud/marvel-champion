@@ -6,7 +6,9 @@
 // s'ouvre d'elle-même au début de la partie (App.vue). Pendant la lecture d'une partie chargée (onglet Journal,
 // stores/gameReplay.js), ces onglets laissent la place aux boutons du lecteur : début, étape précédente, lecture ou
 // pause, étape suivante, fin ; les phases ne se changent pas. Tout au bout, en bas à droite de
-// l'écran, la tirette « Taille » des cartes de la table.
+// l'écran, la tirette « Taille » des cartes de la table. Sur tablette en paysage (1024 à 1365 px de large), les
+// PV du héros passent à gauche, sous ceux du méchant et la menace (VillainHud), les phases sous le tour, et la
+// tirette laisse la place à « Taille − + » (CardSizeSlider).
 import { computed, nextTick } from 'vue'
 import CardPile from './CardPile.vue'
 import CardSizeSlider from './CardSizeSlider.vue'
@@ -27,6 +29,7 @@ const atEnd = computed(() => !!gameStore.replay && gameStore.replay.position >= 
 
 /** La bulle d'aide d'une pile de l'identité : ce que fait un clic. */
 function heroPileTitle(pile) {
+  if (pile.toEncounter) return `Deck ${pile.label} · clic : mélanger la carte du dessus dans le paquet Rencontre`
   if (!pile.playsTop) return 'Cartes mises de côté par votre identité · clic : voir · glissez la carte du dessus sur la table pour la jouer'
   return `Deck ${pile.label} · clic : mettre en jeu la carte du dessus${pile.faceDown ? '' : ' · appui long ou clic droit : voir le deck'}`
 }
@@ -133,14 +136,17 @@ async function pickRandomCard() {
   padding: 0 max(12px, calc(20 * var(--u)));
 }
 
-/* la bande rouge au ras de l'écran (maquette : 9 px visibles), sous les onglets, par-dessus l'arc de la main */
+/* la bande rouge au ras de l'écran (maquette : 9 px visibles), sous les onglets, par-dessus l'arc de la main.
+   Sur iPad et iPhone, la page laisse en bas la zone de la barre d'accueil (marge env(safe-area-inset-bottom) de
+   .app, main.css) : la bande y descend, jusqu'au bord de l'écran, au lieu de flotter au-dessus d'elle (de même
+   sur les côtés) ; ailleurs ces marges valent 0 */
 .dock::before {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 9px;
+  left: calc(-1 * env(safe-area-inset-left, 0px));
+  right: calc(-1 * env(safe-area-inset-right, 0px));
+  bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+  height: calc(9px + env(safe-area-inset-bottom, 0px));
   background: #a21212;
 }
 
@@ -321,6 +327,72 @@ async function pickRandomCard() {
     position: static;
     order: -1;
     justify-self: center;
+  }
+}
+
+/* tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) : les textes à 85 % ; les PV du héros
+   sont à gauche, sous la menace (VillainHud) ; le tour, puis dessous les phases, plus petites, au-dessus des
+   onglets de la main ; « Taille − + » (CardSizeSlider) revient en bas à droite de l'écran, comme sur grand
+   écran : les phases n'y sont plus */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .turn span {
+    font-size: 17px;
+  }
+
+  .turn output {
+    font-size: 27px;
+  }
+
+  .foot {
+    font-size: 12px;
+  }
+
+  .foot.draw {
+    font-size: 13.6px;
+  }
+
+  /* les piles près du bord gauche de l'écran, la main juste après elles : sans les PV du héros, la colonne de
+     droite, plus étroite, ne la repousse plus vers la gauche ; celle des piles prend sa largeur, pas la moitié
+     de la place qui reste */
+  .dock {
+    grid-template-columns: max-content minmax(calc(var(--hw) * 2.2), calc(var(--hw) * 5)) minmax(max-content, 1fr);
+  }
+
+  .dock-left {
+    justify-self: start;
+    margin-left: calc(44 * var(--u));
+  }
+
+  .dock-right > .hero-hp {
+    display: none;
+  }
+
+  /* « Tour 1 » au-dessus des phases, aligné sur le haut de la première, en biais */
+  .turn-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .turn {
+    margin-left: 15px;
+  }
+
+  /* les phases : 34 px de haut, 100 px de large, le texte des onglets de la main */
+  .phases .slant {
+    --h: 34px;
+    --lip-h: 4px;
+    width: 100px;
+    padding: 0 0 var(--lip-h);
+    font-size: 12px;
+  }
+
+  .phases .slant + .slant {
+    margin-left: -13.75px;
+  }
+
+  .card-size {
+    bottom: calc(9px + max(8px, calc(14 * var(--u))));
   }
 }
 

@@ -1,6 +1,7 @@
 <script setup>
-// La tirette « Taille », en bas à droite de l'écran (au pied du bandeau du joueur) : la largeur des cartes de
-// la table, de 56 à 130 px (ui.cardWidth, gardée d'une visite à l'autre ; la table y replace ses cartes).
+// La tirette « Taille », en bas à droite de l'écran (au pied du bandeau du joueur : PlayerDock) : la largeur des
+// cartes de la table, de 56 à 130 px (ui.cardWidth, gardée d'une visite à l'autre ; la table y replace ses cartes).
+// Sur tablette en paysage (1024 à 1365 px de large), seulement « Taille − + » : le rail ne se montre pas.
 // Maquette : « − », un rail jaune jusqu'au curseur puis bleu lavande, le curseur en triangle jaune pointé sur
 // le rail, « + ». La tirette est un vrai curseur (input range), invisible, posé sur le rail dessiné : la souris,
 // le doigt, le clavier (flèches) et les lecteurs d'écran s'en servent comme d'habitude. − et + changent la
@@ -81,4 +82,21 @@ input::-moz-range-thumb { width: 13px; height: 100%; border: 0; border-radius: 0
 }
 /* au clavier : le triangle passe au blanc */
 .rail:has(input:focus-visible) .thumb { background: var(--fg); }
+/* tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) : « Taille », puis − et + en petits
+   carrés à filet blanc, sans rail. Le vrai curseur reste, invisible et hors de vue, pour le clavier et les lecteurs
+   d'écran ; quand il a le focus, « Taille » passe au jaune. Les carrés font 22 px ; leur prise, plus grande
+   (::before), monte de 10 px dessus et dessous, et s'arrête au milieu de l'écart entre eux */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .size-slider { gap: 6px; }
+  .zone-label { font-size: 17px; }
+  .size-slider:has(input:focus-visible) .zone-label { color: var(--yellow); }
+  .rail { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .step {
+    position: relative; width: 22px; height: 22px; border: 1px solid; border-radius: 3px; background: var(--bg);
+    font: 600 16px/1 var(--font-text); color: #fff;
+    transition: color 150ms ease, transform 140ms var(--ease-out);
+  }
+  .step::before { content: ''; position: absolute; inset: -10px -3px; }
+  .step:active:not(:disabled) { transform: scale(.94); }
+}
 </style>

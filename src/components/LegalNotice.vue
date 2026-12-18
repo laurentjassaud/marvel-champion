@@ -1,17 +1,21 @@
 <script setup>
 // Les mentions légales de l'appli et ce qu'elle fait des données personnelles : l'inscription « Rester
-// informé », les rapports de « Signaler un bug » et l'espace joueur (comptes, decks, parties, campagnes). Le minimum légal pour un site édité par un particulier :
+// informé », les rapports de « Signaler un bug », l'espace joueur (comptes, decks, parties, campagnes) et les
+// journaux du serveur, d'où viennent les statistiques de fréquentation. Le minimum légal pour un site édité par un particulier :
 // l'éditeur, son contact et l'hébergeur (LCEN, article 6-III), puis, pour chacun, qui collecte quoi, pourquoi,
 // combien de temps, et comment exercer ses droits (RGPD, article 13). Montré par la fenêtre « Mentions légales »
 // (lien en bas de l'accueil, LegalModal), dans « Rester informé », sous le formulaire (SignupModal), et dans
 // « Signaler un bug » (BugReportModal).
 // À tenir à jour avec le script serveur (server/) : données enregistrées, prestataires, durée de conservation.
+// Journaux : la durée suit la rotation d'Apache sur le serveur (/etc/logrotate.d/apache2 : daily, rotate 14,
+// soit le journal du jour et 14 anciens, d'où « 15 jours au plus », relevé le 13/12/2026) ; les statistiques
+// (~/stats/stats-vps.sh) n'en gardent que des totaux, jamais d'adresse IP.
 const CONTACT = 'contact@gameboxheroes.fr'
 </script>
 
 <template>
   <div class="legal-notice">
-    <p class="updated">Mise à jour le 30 novembre 2026.</p>
+    <p class="updated">Mise à jour le 13 décembre 2026.</p>
 
     <section>
       <h3>Éditeur</h3>
@@ -62,13 +66,25 @@ const CONTACT = 'contact@gameboxheroes.fr'
     </section>
 
     <section>
+      <h3>Journaux du serveur et fréquentation</h3>
+      <ul>
+        <li><strong>Responsable :</strong> Laurent Jassaud ({{ CONTACT }}).</li>
+        <li><strong>Données :</strong> Comme sur tout site, chaque demande faite au serveur est notée dans un journal&nbsp;: votre adresse IP, la date et l'heure, la page ou le fichier demandé, la page d'où vous venez, votre navigateur et votre système. L'appli signale aussi chacune de ses ouvertures (et chaque retour après une pause), en précisant seulement si elle est installée ou ouverte dans le navigateur.</li>
+        <li><strong>But :</strong> La sécurité et le bon fonctionnement du serveur, et des statistiques de fréquentation&nbsp;: pages vues, nombre de visiteurs différents et ouvertures de l'appli, jour par jour. Ces statistiques ne gardent que des totaux, jamais d'adresse IP. Rien d'autre&nbsp;!</li>
+        <li><strong>Base légale :</strong> L'intérêt légitime de l'éditeur&nbsp;: protéger le service et savoir s'il est utilisé.</li>
+        <li><strong>Accès :</strong> L'éditeur seul. Les journaux sont enregistrés chez l'hébergeur (Diatem).</li>
+        <li><strong>Durée :</strong> Les journaux sont effacés au bout de 15 jours au plus.</li>
+      </ul>
+    </section>
+
+    <section>
       <h3>Vos droits</h3>
-      <p>À tout moment, vous pouvez consulter vos données, les corriger, les faire effacer, en recevoir une copie ou retirer votre consentement : écrivez à <a :href="`mailto:${CONTACT}`">{{ CONTACT }}</a>. Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la CNIL (<a href="https://www.cnil.fr" target="_blank" rel="noopener noreferrer">cnil.fr</a>).</p>
+      <p>À tout moment, vous pouvez consulter vos données, les corriger, les faire effacer, en recevoir une copie, retirer votre consentement ou vous opposer à leur traitement : écrivez à <a :href="`mailto:${CONTACT}`">{{ CONTACT }}</a>. Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la CNIL (<a href="https://www.cnil.fr" target="_blank" rel="noopener noreferrer">cnil.fr</a>).</p>
     </section>
 
     <section>
       <h3>Cookies</h3>
-      <p>Un seul cookie, posé quand vous vous connectez à votre espace joueur&nbsp;: il garde votre session (30 jours après votre dernière visite), sert seulement à vous reconnaître et disparaît à la déconnexion. Nécessaire au service, il ne demande pas d'accord à part. Aucune mesure d'audience, aucune publicité.<br>L'appli garde aussi dans votre navigateur votre partie en cours et son déroulé (pour l'« Enregistrer » à la fin), vos réglages, vos decks, vos campagnes, le résultat des parties finies sans être connecté (pour votre tableau de chasse) et, après une inscription, votre nom. Ces données ne quittent pas votre appareil, sauf la partie jointe à un rapport de bug que vous envoyez et, si vous êtes connecté, vos decks, vos campagnes et le résultat de vos parties (dont celles finies sans être connecté, si vous choisissez de les ajouter à votre compte).</p>
+      <p>Un seul cookie, posé quand vous vous connectez à votre espace joueur&nbsp;: il garde votre session (30 jours après votre dernière visite), sert seulement à vous reconnaître et disparaît à la déconnexion. Nécessaire au service, il ne demande pas d'accord à part. Aucun cookie de mesure d'audience ni de publicité&nbsp;: les statistiques de fréquentation viennent des journaux du serveur (voir plus haut).<br>L'appli garde aussi dans votre navigateur votre partie en cours et son déroulé (pour l'« Enregistrer » à la fin), vos réglages, vos decks, vos campagnes, le résultat des parties finies sans être connecté (pour votre tableau de chasse) et, après une inscription, votre nom. Ces données ne quittent pas votre appareil, sauf la partie jointe à un rapport de bug que vous envoyez et, si vous êtes connecté, vos decks, vos campagnes et le résultat de vos parties (dont celles finies sans être connecté, si vous choisissez de les ajouter à votre compte).</p>
     </section>
 
     <section>

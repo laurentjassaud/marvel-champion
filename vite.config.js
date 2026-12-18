@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
+import { mc4dbDevRelay } from './scripts/mc4db-dev-relay.mjs'
 
 /**
  * Le commit construit (« 1679dc1 »), que « Signaler un bug » joint au rapport (src/api/bugReport.js,
@@ -32,7 +33,8 @@ function gitCommit(command) {
 // Les chemins sont relatifs ('./') par défaut : dist/ fonctionne où qu'il soit déposé (racine du domaine ou
 // sous-dossier). BASE_PATH impose un préfixe absolu si besoin.
 // L'inscription aux nouvelles (« Rester informé ») appelle /api/signup.php, le script PHP du site. En local
-// (npm run dev, npm run preview), /api est relayé vers ce script lancé à part sur le port 8000 (voir README).
+// (npm run dev, npm run preview), /api est relayé vers ce script lancé à part sur le port 8000 (voir README) ;
+// sans lui, /api/mc4db.php est servi par Vite lui-même (mc4dbDevRelay, scripts/mc4db-dev-relay.mjs).
 const SIGNUP_PROXY = { '/api': 'http://127.0.0.1:8000' }
 
 // Référencement : l'adresse publique de l'appli (SITE_URL, avec sa barre finale), dont index.html a besoin en
@@ -94,15 +96,17 @@ export default defineConfig(({ mode, command }) => {
       outDir: artifact ? 'dist-artifact' : staging ? 'dist-test' : 'dist',
       emptyOutDir: true,
       copyPublicDir: !artifact,
-      // la page unique de l'artefact embarque ses polices (src/styles/fonts.css, ≈450 Ko de woff2), ses SVG (le
-      // grand logo de l'accueil, ≈70 Ko), le fond de comics des fenêtres (webp, ≈70 Ko) et la bande des decks de
+      // la page unique de l'artefact embarque ses polices (src/styles/fonts.css, ≈450 Ko de woff2 et le ttf de
+      // Komika Text, 45 Ko), ses SVG (le grand logo de l'accueil, ≈70 Ko), le fond de comics des fenêtres (webp,
+      // ≈70 Ko), l'illustration de la fenêtre du challenge (webp, ≈220 Ko) et la bande des decks de
       // « Préparation de la partie » (png, 12 Ko) : elle n'a pas de dossier assets/ à côté d'elle. Une seule page
       // par principe (scripts/inline-artifact.mjs) : son script dépasse les 500 Ko de l'avertissement de Vite
       // sans qu'un découpage y serve à rien
-      ...(artifact ? { assetsInlineLimit: filePath => (/\.(woff2|svg|webp|png)$/.test(filePath) ? true : undefined), chunkSizeWarningLimit: 1024 } : {})
+      ...(artifact ? { assetsInlineLimit: filePath => (/\.(woff2|ttf|svg|webp|png)$/.test(filePath) ? true : undefined), chunkSizeWarningLimit: 1024 } : {})
     },
     plugins: [
       vue(),
+      mc4dbDevRelay(),
       seo({ sitemap: !artifact && !staging, noindex: staging }),
       staging && testAccess(),
       !artifact && !staging && VitePWA({
@@ -126,15 +130,18 @@ export default defineConfig(({ mode, command }) => {
         },
         workbox: {
           // les cartes des boîtes proposées (AVAILABLE_PACKS dans data.js) sont téléchargées dès l'installation :
-          // la boîte de base (cards/base, 209 images, ≈16 Mo), le paquet Le Bouffon Vert (57 images, ≈4 Mo), la boîte
+          // la boîte de base (cards/base, 209 images, ≈16 Mo), le paquet Le Bouffon Vert (57 images, ≈4 Mo), le paquet
+          // Les Démolisseurs (60 images, ≈4,7 Mo), la boîte
           // de campagne L'Avènement de Crâne Rouge (168 images, ≈14 Mo), le paquet Kang le Conquérant (58 images, ≈4 Mo),
-          // les paquets héros Captain America, Hulk et Thor (84 images, ≈6 Mo) et le scénario fan-made Kraven le Chasseur
-          // (33 images, ≈2,5 Mo). Toute partie proposée se joue hors ligne, quels que soient le héros, le méchant et
-          // le set modulaire. Une autre boîte proposée un jour : l'ajouter ici.
-          // Les polices (woff2, src/styles/fonts.css) aussi : le texte garde sa police hors ligne ; et les SVG (le
-          // grand logo de l'accueil)
-          globPatterns: ['**/*.{js,css,html,png,webp,woff2,svg}', 'backs/*.jpg', 'cards/base/*.jpg', 'cards/bouffon vert/*.jpg',
-            'cards/crane rouge/*.jpg', 'cards/kang/*.jpg', 'cards/captain america/*.jpg', 'cards/hulk/*.jpg', 'cards/thor/*.jpg', 'cards/kraven/*.jpg'],
+          // les paquets héros Captain America, Hulk et Thor (84 images, ≈6 Mo) et les scénarios fan-made Kraven le Chasseur
+          // (33 images, ≈2,5 Mo), Vermine (21 images, ≈1,6 Mo) et Scorpion (21 images, ≈1,6 Mo). Toute partie proposée se
+          // joue hors ligne, quels que soient le héros, le méchant et le set modulaire. Une autre boîte proposée un jour :
+          // l'ajouter ici.
+          // Les polices (woff2, et le ttf de Komika Text : src/styles/fonts.css) aussi : le texte garde sa police hors
+          // ligne ; et les SVG (le grand logo de l'accueil)
+          globPatterns: ['**/*.{js,css,html,png,webp,woff2,ttf,svg}', 'backs/*.jpg', 'cards/base/*.jpg', 'cards/bouffon vert/*.jpg', 'cards/demolisseurs/*.jpg',
+            'cards/crane rouge/*.jpg', 'cards/kang/*.jpg', 'cards/captain america/*.jpg', 'cards/hulk/*.jpg', 'cards/thor/*.jpg', 'cards/kraven/*.jpg',
+            'cards/vermine/*.jpg', 'cards/scorpion/*.jpg', 'cards/the hood/*.jpg', 'cards/apocalypse/*.jpg'],
           // les pages du script d'inscription (api/unsubscribe.php, ouverte depuis le lien d'un e-mail) ne sont pas
           // l'appli : le service worker ne les remplace pas par index.html
           navigateFallbackDenylist: [/\/api\//],
@@ -158,7 +165,8 @@ export default defineConfig(({ mode, command }) => {
               options: { cacheName: 'mc-cgbuilder', expiration: { maxEntries: 600 }, cacheableResponse: { statuses: [0, 200] } }
             },
             {
-              // les images des cartes de fans lues sur MC4DB (src/game/mc4db.js), par le relais du site
+              // les images des cartes de fans lues sur MC4DB (src/game/mc4db.js) et les scans français des boîtes
+              // que MarvelCDB n'a qu'en anglais (src/game/mc4dbRelay.js : Elektra, Iron Fist), par le relais du site
               // (/api/mc4db.php?image=…), ou directement depuis MC4DB sans relais : gardées de même
               urlPattern: /\/api\/mc4db\.php\?image=|^https:\/\/mc4db\.merlindumesnil\.net\/bundles\/cards\//,
               handler: 'CacheFirst',

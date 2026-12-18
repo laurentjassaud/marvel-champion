@@ -1,35 +1,25 @@
 // Import de decks depuis MC4DB (https://mc4db.merlindumesnil.net), un dérivé de MarvelCDB qui ajoute des héros et
 // des cartes créés par des fans : mêmes decklists et mêmes fiches de cartes que MarvelCDB (readOnlineDeck,
 // marvelcdb.js). Son API ne se lit pas depuis le navigateur (MC4DB n'envoie pas d'en-tête CORS) : l'appli passe
-// par le relais du site, /api/mc4db.php (server/public/api/mc4db.php ; VITE_MC4DB_URL pour une autre adresse),
-// absent de la version artefact.
-// Chaque carte absente de la table est d'abord demandée à MarvelCDB : une carte officielle y est, avec son nom
-// français, et prend les scans français de cgbuilder comme toute carte lue sur MarvelCDB. MarvelCDB ne connaît pas
-// une carte de fans (il répond une erreur) : elle est alors lue sur MC4DB, par le relais, avec l'identifiant
-// "mc4db-<code>", la source 'mc4db' (cgbuilder n'en a pas d'image : useAssets.js) et l'image anglaise de MC4DB,
-// qui n'a plus d'images françaises (son dossier FR ne renvoie que l'image « plus disponibles ») ; cette image
-// s'affiche par le relais (mc4dbDisplayUrl), qui la garde pour tous les joueurs.
+// par le relais du site (mc4dbRelay.js), absent de la version artefact.
+// Chaque carte absente de la table est d'abord demandée à MarvelCDB (marvelCdbCards) : une carte officielle y est,
+// avec son nom français, et prend les scans français de cgbuilder comme toute carte lue sur MarvelCDB ; celles des
+// boîtes que MarvelCDB n'a qu'en anglais sont lues en français sur MC4DB (mc4dbRelay.js MC4DB_FRENCH_PACKS :
+// Elektra, Iron Fist). MarvelCDB ne connaît pas une carte de fans (il répond une erreur) : elle est alors lue sur MC4DB, par le
+// relais, avec l'identifiant "mc4db-<code>", la source 'mc4db' (cgbuilder n'en a pas d'image : useAssets.js) et
+// l'image anglaise de MC4DB ; cette image s'affiche par le relais (mc4dbDisplayUrl), qui la garde pour tous les joueurs.
 // Un deck se charge par le lien d'une decklist publiée, ou d'un deck privé : MC4DB ne donne ce dernier que si son
 // auteur partage ses decks (comme MarvelCDB), et répond sinon un refus, qu'il oppose aussi à un deck qui n'existe pas.
 
-import { MARVELCDB_ORIGIN, marvelCdbCards, readOnlineDeck } from './marvelcdb.js'
+import { MARVELCDB_ORIGIN, MC4DB_FRENCH_ORIGIN, marvelCdbCards, readOnlineDeck } from './marvelcdb.js'
+import { MC4DB_SITE_URL, askRelay } from './mc4dbRelay.js'
 
-export const MC4DB_SITE_URL = 'https://mc4db.merlindumesnil.net'
-const RELAY_URL = import.meta.env?.VITE_MC4DB_URL || '/api/mc4db.php'
-/** Le relais est un script du site (server/) : la version artefact, sans serveur, ne l'a pas. */
-export const HAS_MC4DB_RELAY = import.meta.env?.MODE !== 'artifact'
+export { MC4DB_SITE_URL, HAS_MC4DB_RELAY, mc4dbDisplayUrl } from './mc4dbRelay.js'
 
 /**
- * L'adresse d'affichage d'une image de MC4DB (gardée telle quelle dans la fiche) : par le relais du site
- * (?image=<boîte>/<code>), qui la garde un mois et la sert à tous les joueurs ; MC4DB refuse les rafales de
- * demandes (« 429 »), qu'un deck de fans, préchargé d'un coup, provoquerait. Sans relais, l'adresse de MC4DB.
+ * Une image de MC4DB, prise dans son dossier anglais : son dossier FR a un temps renvoyé l'image « plus disponibles »
+ * (il a de nouveau les scans français des cartes officielles : mc4dbRelay.js MC4DB_FRENCH_PACKS).
  */
-export function mc4dbDisplayUrl(url) {
-  const match = /^https:\/\/mc4db\.merlindumesnil\.net\/bundles\/cards\/EN\/([a-z0-9_]{1,60})\/(\d{5,8}[a-z]?)\.webp$/.exec(url ?? '')
-  return match && HAS_MC4DB_RELAY ? `${RELAY_URL}?image=${match[1]}/${match[2]}` : url
-}
-
-/** Une image de MC4DB, toujours dans son dossier anglais (le dossier FR ne renvoie que l'image « plus disponibles »). */
 const mc4dbImageUrl = path => MC4DB_SITE_URL + path.replace('/bundles/cards/FR/', '/bundles/cards/EN/')
 /** Une carte créée par des fans, lue sur MC4DB (marvelCdbDefinition). */
 export const MC4DB_ORIGIN = { idPrefix: 'mc4db-', imageUrl: mc4dbImageUrl, source: 'mc4db' }
@@ -49,22 +39,11 @@ export function parseMc4dbLink(input) {
   return deck ? { kind: 'deck', id: deck[1] } : null
 }
 
-/** Une demande au relais : {status, data} (data : le JSON, ou null ; status 0 si le relais ne répond pas). */
-async function askRelay(query, fetchFunction) {
-  try {
-    const response = await fetchFunction(`${RELAY_URL}?${query}`)
-    if (!response.ok) return { status: response.status, data: null }
-    const text = await response.text()
-    return { status: response.status, data: text ? JSON.parse(text) : null }
-  } catch {
-    return { status: 0, data: null }
-  }
-}
-
 /**
  * Les cartes d'un deck MC4DB, pour readOnlineDeck : une carte officielle sur MarvelCDB, sinon sur MC4DB (une carte
  * de fans, ou une carte officielle que MarvelCDB n'a pas pu donner : son créateur, `creator`, est alors « FFG ») ;
- * les cartes d'une boîte, sur le site d'où vient le héros.
+ * les cartes d'une boîte, sur le site d'où vient le héros (une boîte que MarvelCDB n'a qu'en anglais, lue en
+ * français sur MC4DB par marvelCdbCards, avec les sets de MarvelCDB : MC4DB_FRENCH_ORIGIN).
  */
 function mc4dbCards(fetchFunction) {
   const marvelCdb = marvelCdbCards(fetchFunction)
@@ -77,7 +56,7 @@ function mc4dbCards(fetchFunction) {
       return { apiCard, origin: apiCard.creator === 'FFG' ? MC4DB_OFFICIAL_ORIGIN : MC4DB_ORIGIN }
     },
     packCardsOf: async (packCode, origin) => {
-      if (origin === MARVELCDB_ORIGIN) return marvelCdb.packCardsOf(packCode)
+      if (origin === MARVELCDB_ORIGIN || origin === MC4DB_FRENCH_ORIGIN) return marvelCdb.packCardsOf(packCode, origin)
       const { data } = await askRelay(`pack=${encodeURIComponent(packCode)}`, fetchFunction)
       return Array.isArray(data) ? data : []
     }

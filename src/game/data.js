@@ -1,10 +1,11 @@
 // Données fixes du jeu Marvel Champions (version française) : les boîtes et leurs cartes, les decks
 // préconstruits, la liste des héros, des scénarios et des sets modulaires, et quelques libellés.
 //
-// Boîtes présentes : la boîte de base, les paquets scénario Le Bouffon Vert, Les Démolisseurs et Kang le
-// Conquérant, la grosse boîte L'Avènement de Crâne Rouge, et les paquets héros Black Widow, Docteur Strange,
-// Captain America, Hulk, Miss Marvel, Thor, Ant-Man, La Guêpe, Vif-Argent et La Sorcière Rouge ; et un scénario
-// fan-made, Kraven le Chasseur (ses sets Kraven le Chasseur et Piège, et le set modulaire Savage Six).
+// Boîtes présentes : la boîte de base, les paquets scénario Le Bouffon Vert, Les Démolisseurs, Kang le
+// Conquérant et The Hood (ses 9 sets modulaires, et les sets Standard II et Expert II), la grosse boîte L'Avènement de Crâne Rouge, et les paquets héros Black Widow, Docteur Strange,
+// Captain America, Hulk, Miss Marvel, Thor, Ant-Man, La Guêpe, Vif-Argent et La Sorcière Rouge ; et trois scénarios
+// fan-made, Kraven le Chasseur (ses sets Kraven le Chasseur et Piège, et le set modulaire Savage Six), Vermine
+// (son set, et le set modulaire Instincts Sauvages) et Scorpion (son set).
 //
 // Les cartes sont rangées dans src/data/*.json : cards.json et precons.json sont produits par le script
 // scripts/build-data.py (boîte de base) ; les autres fichiers sont écrits à la main d'après les cartes
@@ -30,6 +31,10 @@ import SCARLET_WITCH_CARDS from '../data/sorciere-rouge.json'
 import ANT_MAN_CARDS from '../data/ant-man.json'
 import WASP_CARDS from '../data/guepe.json'
 import KRAVEN_CARDS from '../data/kraven.json'
+import VERMIN_CARDS from '../data/vermine.json'
+import SCORPION_CARDS from '../data/scorpion.json'
+import THE_HOOD_CARDS from '../data/the-hood.json'
+import AGE_OF_APOCALYPSE_CARDS from '../data/apocalypse.json'
 import CORE_SET_PRECON_DECKS from '../data/precons.json'
 import ATTACHMENT_RULES from '../data/attachments.json'
 
@@ -57,6 +62,7 @@ const SHORT_KEYS = {
   th: 'threshold', // seuil de menace d'une manigance principale
   esc: 'acceleration', // menace d'accélération imprimée sur une manigance principale (nombre ou "X")
   bth: 'startingThreat', // menace de départ (pour un joueur)
+  bbth: 'backStartingThreat', // menace de départ de la face B d'une manigance annexe, quand elle se retourne (La Majestueuse Citadelle)
   xth: 'extraThreatPerHero', // « Une fois révélée : placez N menace(s) supplémentaire(s) par héros » (Réseau de Défense)
   bn: 'backName', // nom de la face B (alter ego, Accès de Folie, Le Bouffon Vert…)
   bt: 'backType', // type de la face B
@@ -78,7 +84,13 @@ const SHORT_KEYS = {
   // Les autres clés gardent le même nom : id, code, toughness (mot-clé Ténacité : entre en jeu avec une
   // carte d'état Tenace), cost (coût des alliés propres au héros), captive (allié Captif de Taskmaster),
   // forms (noms des formes héros des faces A et C : ["Minuscule", "Géant"]), carriesTokens (allié ou sbire lu
-  // sur MarvelCDB qui reçoit des jetons pendant la partie : Bishop et ses jetons Énergie, marvelcdb.js).
+  // sur MarvelCDB qui reçoit des jetons pendant la partie : Bishop et ses jetons Énergie, marvelcdb.js),
+  // carriesThreat (sbire qui reçoit de la menace pendant la partie : les sbires RAT de Vermine), setupInPlay (carte
+  // Rencontre « Mise en place » mise en jeu au lieu d'être mélangée : Ennemi Redoutable, Réserve de Gènes, La Terre
+  // Sauvage, setup.js), permanent (mot-clé Permanent : la carte ne quitte pas le jeu ; un environnement permanent
+  // n'est pas défaussé par un autre, moves.js discardOtherEnvironments) et expertSide (sa face en mode expert, 1 pour la
+  // face B ; la face A sinon). Les formes d'un méchant à trois faces (En Sabah Nur : Biomorphe, Cyberpathe, Géant) sont
+  // aussi dans `forms`.
 }
 
 /**
@@ -112,6 +124,10 @@ export const PACKS = [
   { id: 'wrecking_crew', name: 'Les Démolisseurs', marvelCdbName: 'The Wrecking Crew', codePrefix: '07', imageFolder: 'demolisseurs', cards: WRECKING_CREW_CARDS },
   { id: 'rise_of_red_skull', name: "L'Avènement de Crâne Rouge", marvelCdbName: 'The Rise of Red Skull', codePrefix: '04', imageFolder: 'crane rouge', cards: RED_SKULL_CARDS },
   { id: 'kang', name: 'Kang le Conquérant', marvelCdbName: 'The Once and Future Kang', codePrefix: '11', imageFolder: 'kang', cards: KANG_CARDS },
+  { id: 'the_hood', name: 'The Hood', marvelCdbName: 'The Hood', codePrefix: '24', imageFolder: 'the hood', cards: THE_HOOD_CARDS },
+  // les cartes Rencontre seulement (pas les héros Bishop et Magik, lus sur MarvelCDB, ni la campagne) : identifiants
+  // aoa- et numéro imprimé ; les méchants recto verso (Cavaliers A/B, Apocalypse I à IV) ont une fiche par face
+  { id: 'age_of_apocalypse', name: "L'Ère d'Apocalypse", marvelCdbName: 'Age of Apocalypse', codePrefix: '45', imageFolder: 'apocalypse', cards: AGE_OF_APOCALYPSE_CARDS },
   { id: 'black_widow', name: 'Black Widow', marvelCdbName: 'Black Widow', codePrefix: '08', imageFolder: 'black widow', cards: BLACK_WIDOW_CARDS },
   { id: 'doctor_strange', name: 'Docteur Strange', marvelCdbName: 'Doctor Strange', codePrefix: '09', imageFolder: 'docteur strange', cards: DOCTOR_STRANGE_CARDS },
   { id: 'captain_america', name: 'Captain America', marvelCdbName: 'Captain America', codePrefix: '03', imageFolder: 'captain america', cards: CAPTAIN_AMERICA_CARDS },
@@ -124,7 +140,11 @@ export const PACKS = [
   { id: 'scarlet_witch', name: 'La Sorcière Rouge', marvelCdbName: 'Scarlet Witch', codePrefix: '15', imageFolder: 'sorciere rouge', cards: SCARLET_WITCH_CARDS },
   // fan-made : identifiants krv- (set Kraven le Chasseur), pge- (set Piège) et sav- (set modulaire Savage Six),
   // suivis du numéro imprimé dans leur set
-  { id: 'kraven', name: 'Kraven le Chasseur', fanMade: true, imageFolder: 'kraven', cards: KRAVEN_CARDS }
+  { id: 'kraven', name: 'Kraven le Chasseur', fanMade: true, imageFolder: 'kraven', cards: KRAVEN_CARDS },
+  // fan-made : identifiants vrm- (set Vermine) et ins- (set modulaire Instincts Sauvages), de même
+  { id: 'vermine', name: 'Vermine', fanMade: true, imageFolder: 'vermine', cards: VERMIN_CARDS },
+  // fan-made : identifiants scp- (set Scorpion), de même
+  { id: 'scorpion', name: 'Scorpion', fanMade: true, imageFolder: 'scorpion', cards: SCORPION_CARDS }
 ]
 
 /** Identifiant (GUID OCTGN) de la carte de la boîte de base qui porte ce code MarvelCDB ("01064"). */
@@ -341,6 +361,8 @@ export const isFeminineHero = heroId => !!HEROES.find(hero => hero.id === heroId
  *   villainName      nom du méchant affiché
  *   title            titre du scénario, quand il diffère du nom du méchant
  *   advisedModulars  sets modulaires conseillés (un, plusieurs, ou aucun pour Les Démolisseurs)
+ *   modularCount     nombre de sets modulaires à choisir, quand il diffère du nombre de sets conseillés (The Hood : 7
+ *                    parmi les 9 de son paquet, ou d'autres ; modularCountOf)
  *   level            difficulté indiquée sur l'écran de choix (boîte de base)
  *   fanMade          scénario fait par des fans : l'écran de choix le marque d'un badge « Fan-made »
  * Leurs règles spéciales (mise en place, decks à part, rappels…) sont dans rules.js.
@@ -359,9 +381,32 @@ export const SCENARIOS = [
   { id: 'zola', villainName: 'Zola', title: "L'Île du Dr Zola", advisedModulars: ['under_attack'] },
   { id: 'red_skull', villainName: 'Crâne Rouge', title: "L'Avènement de Crâne Rouge", advisedModulars: ['hydra_assault', 'hydra_patrol'] },
   { id: 'kang', villainName: 'Kang', title: 'Kang le Conquérant', advisedModulars: ['temporal'] },
+  // The Hood : 7 sets mis de côté, dont un seul mélangé dans le paquet Rencontre au départ (rules.js asideModulars) ;
+  // conseillés, les 9 de son paquet (FFG : n'importe lesquels conviennent)
+  {
+    id: 'the_hood', villainName: 'The Hood', title: 'Se Faire des Relations', modularCount: 7,
+    advisedModulars: [
+      'beasty_boys', 'brothers_grimm', 'crossfire_crew', 'mister_hyde', 'ransacked_armory', 'sinister_syndicate', 'state_of_emergency',
+      'streets_of_mayhem', 'wrecking_crew_modular'
+    ]
+  },
+  // L'Ère d'Apocalypse : Les Quatre Cavaliers, quatre méchants à la fois sur un seul paquet Rencontre (rules.js horsemen)
+  { id: 'unus', villainName: 'Unus', title: 'Traquer les Traîtres Génétiques', advisedModulars: ['dystopian_nightmare'] },
+  { id: 'four_horsemen', villainName: 'Les Quatre Cavaliers', title: "Les Cavaliers d'Apocalypse", advisedModulars: ['dystopian_nightmare', 'hounds'] },
+  { id: 'apocalypse', villainName: 'Apocalypse', title: "L'Ère d'Apocalypse", advisedModulars: ['dark_riders', 'infinites'] },
+  { id: 'dark_beast', villainName: 'Le Fauve Noir', title: 'Les Folles Aventures du Fauve Noir', advisedModulars: ['dystopian_nightmare'] },
+  { id: 'en_sabah_nur', villainName: 'En Sabah Nur', title: "Pyramide d'En Sabah Nur", advisedModulars: ['celestial_tech', 'clan_akkaba'] },
   // fan-made
-  { id: 'kraven', villainName: 'Kraven le Chasseur', advisedModulars: ['savage_six'], fanMade: true }
+  { id: 'kraven', villainName: 'Kraven le Chasseur', advisedModulars: ['savage_six'], fanMade: true },
+  { id: 'vermine', villainName: 'Vermine', advisedModulars: ['feral_instincts'], fanMade: true },
+  { id: 'scorpion', villainName: 'Scorpion', advisedModulars: ['feral_instincts'], fanMade: true }
 ]
+
+/**
+ * Nombre de sets modulaires que prend le scénario : modularCount (The Hood : 7), sinon autant qu'il en conseille, un au
+ * moins (un méchant tiré au hasard en prend un).
+ */
+export const modularCountOf = scenario => scenario?.modularCount ?? Math.max(1, scenario?.advisedModulars.length ?? 0)
 
 /** Sets modulaires de la table : identifiant (le `set` de leurs cartes), nom français, et `fanMade` comme pour un scénario. */
 export const MODULAR_SETS = [
@@ -380,21 +425,47 @@ export const MODULAR_SETS = [
   { id: 'temporal', name: 'Temporel' },
   { id: 'anachronauts', name: 'Les Anachronautes' },
   { id: 'master_of_time', name: 'Le Maître du Temps' },
-  { id: 'savage_six', name: 'Savage Six', fanMade: true }
+  { id: 'beasty_boys', name: 'Hommes-Bêtes' },
+  { id: 'brothers_grimm', name: 'Les Frères Grimm' },
+  { id: 'crossfire_crew', name: 'Gang de Crossfire' },
+  { id: 'mister_hyde', name: 'Mister Hyde' },
+  { id: 'ransacked_armory', name: 'Armurerie Pillée' },
+  { id: 'sinister_syndicate', name: 'Sinistre Syndicat' },
+  { id: 'state_of_emergency', name: "État d'Urgence" },
+  { id: 'streets_of_mayhem', name: 'Rues Malfamées' },
+  { id: 'wrecking_crew_modular', name: 'Les Démolisseurs' },
+  { id: 'infinites', name: 'Infinis' },
+  { id: 'dystopian_nightmare', name: 'Cauchemar Dystopique' },
+  { id: 'hounds', name: 'Chiens de Chasse' },
+  { id: 'dark_riders', name: 'Dark Riders' },
+  { id: 'savage_land', name: 'Terre Sauvage' },
+  { id: 'genosha', name: 'Génosha' },
+  { id: 'blue_moon', name: 'Lune Bleue' },
+  { id: 'celestial_tech', name: 'Technologie Céleste' },
+  { id: 'clan_akkaba', name: 'Clan Akkaba' },
+  { id: 'savage_six', name: 'Savage Six', fanMade: true },
+  { id: 'feral_instincts', name: 'Instincts Sauvages', fanMade: true }
 ]
 
 /**
  * Boîtes proposées à la mise en place (écran Nouvelle partie, scénarios et sets modulaires tirés au hasard) : la
  * boîte de base (3 scénarios, 5 sets modulaires), le paquet de scénarios Le Bouffon Vert (2 scénarios, Entreprise à
- * Risques et Formule Mutagène, et leurs 4 sets modulaires), la boîte de campagne L'Avènement de Crâne Rouge (ses 5
+ * Risques et Formule Mutagène, et leurs 4 sets modulaires), le paquet de scénario Les Démolisseurs (quatre méchants à
+ * la fois, sans set modulaire), la boîte de campagne L'Avènement de Crâne Rouge (ses 5
  * scénarios, joués chacun seul : Crossbones, L'Homme Absorbant, Taskmaster, Zola, Crâne Rouge ; et ses 3 sets
  * modulaires), le paquet de scénario Kang le Conquérant (et ses 3 sets modulaires : Temporel, Les Anachronautes, Le
- * Maître du Temps), les paquets héros Captain America, Hulk et Thor, et le scénario fan-made Kraven le Chasseur (et
- * son set modulaire Savage Six). Les cartes des autres boîtes restent connues de la table (leurs héros, parties
- * sauvegardées, decks importés). Une boîte ajoutée ici l'est aussi aux globPatterns de vite.config.js (ses images,
- * hors ligne).
+ * Maître du Temps), le paquet de scénario The Hood (ses 9 sets modulaires, et les sets Standard II et Expert II), la
+ * boîte L'Ère d'Apocalypse (ses 5 scénarios : Unus, Les Quatre Cavaliers, Apocalypse, Le Fauve Noir, En Sabah Nur ; ses 9
+ * sets modulaires, et le set Standard III ; ni sa campagne ni ses héros, lus sur MarvelCDB), les
+ * paquets héros Captain America, Hulk et Thor, et les scénarios fan-made Kraven le Chasseur (et
+ * son set modulaire Savage Six), Vermine (et son set modulaire Instincts Sauvages) et Scorpion (qui conseille aussi
+ * Instincts Sauvages). Les cartes des autres boîtes restent connues de la table (leurs héros, parties sauvegardées,
+ * decks importés). Une boîte ajoutée ici l'est aussi aux globPatterns de vite.config.js (ses images, hors ligne).
  */
-export const AVAILABLE_PACKS = ['core', 'green_goblin', 'rise_of_red_skull', 'kang', 'captain_america', 'hulk', 'thor', 'kraven']
+export const AVAILABLE_PACKS = [
+  'core', 'green_goblin', 'wrecking_crew', 'rise_of_red_skull', 'kang', 'the_hood', 'age_of_apocalypse', 'captain_america', 'hulk', 'thor', 'kraven', 'vermine',
+  'scorpion'
+]
 /** Le set (scénario, set modulaire) a des cartes dans une des boîtes proposées. */
 const isAvailableSet = setId => CARD_DEFINITIONS.some(definition => definition.set === setId && AVAILABLE_PACKS.includes(definition.pack))
 /**
@@ -406,6 +477,21 @@ const isAvailableSet = setId => CARD_DEFINITIONS.some(definition => definition.s
 export const AVAILABLE_HEROES = HEROES.filter(hero => PRECON_DECKS[hero.id])
 export const AVAILABLE_SCENARIOS = SCENARIOS.filter(scenario => isAvailableSet(scenario.id))
 export const AVAILABLE_MODULAR_SETS = MODULAR_SETS.filter(modular => isAvailableSet(modular.id))
+
+/**
+ * Les sets de difficulté : le set Standard de la partie (setup.standardSet), et le set Expert ajouté en expert
+ * (setup.expertSet). Standard II et Expert II (paquet The Hood) remplacent Standard et Expert, au choix (écran
+ * Nouvelle partie) ; Ennemi Redoutable, du set Standard II, entre en jeu à la mise en place (data : setupInPlay). Standard
+ * III (boîte L'Ère d'Apocalypse) remplace lui aussi Standard : Poursuivi par le Passé entre en jeu de même.
+ * Seuls ceux des boîtes proposées sont offerts.
+ */
+export const STANDARD_SETS = [{ id: 'standard', name: 'Standard' }, { id: 'standard_ii', name: 'Standard II' }, { id: 'standard_iii', name: 'Standard III' }]
+export const EXPERT_SETS = [{ id: 'expert', name: 'Expert' }, { id: 'expert_ii', name: 'Expert II' }]
+export const AVAILABLE_STANDARD_SETS = STANDARD_SETS.filter(set => isAvailableSet(set.id))
+export const AVAILABLE_EXPERT_SETS = EXPERT_SETS.filter(set => isAvailableSet(set.id))
+/** Les sets de difficulté d'une partie, avec leurs valeurs par défaut (une partie d'avant Standard II n'a ni l'un ni l'autre). */
+export const standardSetOf = setup => setup?.standardSet ?? 'standard'
+export const expertSetOf = setup => setup?.expertSet ?? 'expert'
 
 /**
  * Les campagnes (fenêtre « Campagnes », stores/campaigns.js, gardées dans le navigateur, sans compte) : leurs
@@ -463,7 +549,20 @@ export const VICTORY_TEXTS = {
   'kng-12': 'La guerre du présent et du futur est gagnée : le Centurion Écarlate est renvoyé dans son siècle.', // La Guerre Présent-Futur
   'kng-13': 'La colère de Kang retombe : la Terre ne sera pas une province de son empire.', // La Colère de Kang
   'krv-04': 'Le chasseur devient la proie : Kraven n\'ajoutera pas votre tête à ses trophées.', // Cibles en Acquisition
-  'krv-05': 'La grande chasse est finie : c\'est Kraven qui est tombé dans le dernier piège.' // La Grande Chasse
+  'krv-05': 'La grande chasse est finie : c\'est Kraven qui est tombé dans le dernier piège.', // La Grande Chasse
+  'vrm-04': 'Vermine retourne dans les égouts : sa nuée de rats ne submergera pas la ville.', // Des Rats et Encore des Rats
+  'vrm-05': 'Les rats refluent des immeubles : la ville est sauvée de la peste que Vermine voulait y répandre.', // Des Rats, des Rats et Encore des Rats
+  'scp-04': 'Scorpion repart bredouille : J. Jonah Jameson échappe à sa vengeance.', // Soif de Vengeance
+  'scp-05': 'La traque s\'arrête là : Scorpion ne touchera pas à J. Jonah Jameson, qui en fera sa une dès demain.', // Traque Vengeresse
+  'hod-04': 'Les relations de The Hood restent lettre morte : aucun gang de la ville ne se rangera derrière lui.', // Se Faire des Relations
+  'hod-05': 'La prospérité promise s\'évapore : les criminels de The Hood se dispersent avant de s\'enrichir.', // Promesse de Prospérité
+  'hod-06': 'L\'État criminel de The Hood ne verra jamais le jour : la ville reste aux mains de ses habitants.', // État Criminel
+  'aoa-062': 'Unus est neutralisé : les mutants en fuite échappent aux Infinis, la traque des traîtres génétiques s\'arrête là.', // Traquer les Traîtres Génétiques
+  'aoa-085': 'Les quatre Cavaliers sont à terre : Apocalypse perd ses plus fidèles serviteurs.', // Les Cavaliers d'Apocalypse
+  'aoa-103': 'Apocalypse est vaincu dans sa propre citadelle : son ère touche à sa fin.', // L'Ère d'Apocalypse
+  'aoa-121': 'Le Fauve Noir est arrêté : ses expériences ne bouleverseront plus le cours du temps.', // Les Folles Aventures du Fauve Noir
+  'aoa-147': 'En Sabah Nur ne s\'éveillera pas : la pyramide reste un tombeau.', // Pyramide d'En Sabah Nur
+  'aoa-148': 'L\'avènement d\'Apocalypse n\'aura pas lieu : En Sabah Nur retombe dans l\'oubli.' // L'Avènement d'Apocalypse
 }
 
 /**
@@ -501,7 +600,9 @@ export const PAWN_KINDS = [
   { id: 'bleu', label: 'Pion bleu', file: 'bleu.png', size: [0.42, 0.42] },
   { id: 'plus-un', label: 'Jeton +1', file: 'plus-un.png', size: [0.5, 0.6] },
   { id: 'ready', label: 'Bulle « Ready !! »', file: 'ready.png', size: [0.9, 0.493] },
-  { id: 'shoot', label: 'Bulle « Shoot at me !! »', file: 'shoot-at-me.png', size: [1.25, 0.473] }
+  { id: 'shoot', label: 'Bulle « Shoot at me !! »', file: 'shoot-at-me.png', size: [1.25, 0.473] },
+  // la bulle que porte aussi le méchant actif des scénarios à plusieurs méchants (GameCard, .active-mark) ; un SVG
+  { id: 'actif', label: 'Bulle « YEAH! » (méchant actif)', file: 'actif.svg', size: [0.7, 0.608] }
 ]
 export const PAWN_KIND_BY_ID = Object.fromEntries(PAWN_KINDS.map(kind => [kind.id, kind]))
 /** Taille d'un pion sur la table, en largeurs de carte : celle de sa sorte, ou le rond des anciennes parties. */

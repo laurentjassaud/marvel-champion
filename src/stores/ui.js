@@ -45,11 +45,14 @@ const defaultCardWidth = () => Math.round(Math.min(130, Math.max(56, 110 * scree
 /**
  * Largeur occupée en haut de la table par l'illustration du méchant de ce scénario (VillainBackdrop :
  * 694 px sur la maquette, posée 13 px à gauche du bord, dont le poing de Rhino atteint 97 %) ; 0 s'il n'en
- * a pas, ou sur téléphone, où le décor est caché (main.css).
+ * a pas, ou sur téléphone, où le décor est caché (main.css). De 1024 à 1365 px de large (tablette en
+ * paysage), l'illustration est aux trois quarts de sa taille (VillainBackdrop, même seuil).
  */
 function villainArtInset(scenarioId) {
-  if (!villainArtUrl(scenarioId) || (globalThis.innerWidth ?? 1920) <= 700) return 0
-  return (694 * 0.97 - 13) * screenScale()
+  const screenWidth = globalThis.innerWidth ?? 1920
+  if (!villainArtUrl(scenarioId) || screenWidth <= 700) return 0
+  const artScale = screenWidth >= 1024 && screenWidth <= 1365 ? 0.75 : 1
+  return (694 * 0.97 - 13) * artScale * screenScale()
 }
 
 export const useUiStore = defineStore('ui', () => {

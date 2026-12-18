@@ -1,7 +1,11 @@
 // Les cartes attachées. Une carte qui s'attache (sa fiche a une règle `attachTo`, game/attachRules.js) se lâche sur
 // une carte de la table qui peut la recevoir : elle glisse dessous (layout.js placeAttachments), décalée vers la
-// gauche et vers le bas pour qu'on voie son nom et son bas, et la porte (`attachedToId`). Rien ne s'attache tout
-// seul : c'est toujours le joueur qui la lâche sur sa cible.
+// gauche et vers le bas pour qu'on voie son nom et son bas, et la porte (`attachedToId`). C'est le joueur qui la
+// lâche sur sa cible.
+//
+// Le moteur n'attache lui-même que ce que les règles nomment : la carte d'une mise en place (rules.js setupSteps
+// attachToVillain : la Queue du Scorpion), celle que révèle une étape du méchant (revealCardId), et la Queue du
+// Scorpion qui revient à la fin de la phase du méchant (returnCardToVillain).
 //
 // Ensuite (moves.js, villains.js) : elle suit sa cible quand celle-ci bouge ; elle est défaussée quand sa cible
 // quitte le jeu ; elle passe à l'étape suivante du méchant ou au stade suivant de la manigance principale, qui
@@ -15,7 +19,7 @@
 //              effectiveThreatThreshold) ; repris, la manigance peut être achevée aussitôt.
 // L'écran montre toujours ces chiffres sous la forme (+x) (HudCounter).
 
-import { definitionOf, cardName, attachmentsOf, hostOf, characterHitPoints, logMessage, zoneLabel } from './state.js'
+import { definitionOf, cardName, cardsInZone, attachmentsOf, hostOf, characterHitPoints, logMessage, zoneLabel, scenarioRulesOf } from './state.js'
 import { DEFAULT_LAYOUT, cardSize, keepCardOnTable, placeAttachments } from './layout.js'
 import { moveCard, entryTokensNote } from './moves.js'
 import { defeatVillain, syncVillainCounterWithActive, checkMainSchemeCompleted, threatCounterScheme } from './villains.js'
@@ -91,8 +95,9 @@ function changeThreshold(game, card, host, sign) {
  * la table (elle quitte alors la carte qui la portait). Elle entre en jeu si elle n'y était pas (jetons d'entrée,
  * fin du mulligan : moveCard), glisse sous sa cible, après les cartes déjà attachées, et lui donne ce qu'elle
  * donne (PV, seuil). Rend ce qu'a donné le départ de son ancienne cible, à présenter ; sinon undefined.
+ *   quiet  ne pas l'écrire au journal : le moteur l'attache et l'écrit à sa façon (mise en place, étape du méchant)
  */
-export function attachCard(game, card, host, layout = DEFAULT_LAYOUT) {
+export function attachCard(game, card, host, layout = DEFAULT_LAYOUT, { quiet = false } = {}) {
   if (!canAttach(game, card, host)) return undefined
   const fromZone = card.zone
   const previous = card.attachedToId ? unlinkAttachment(game, card, layout) : null
@@ -103,8 +108,32 @@ export function attachCard(game, card, host, layout = DEFAULT_LAYOUT) {
   const hitPoints = changeHitPoints(game, card, host, 1, layout)
   const threshold = changeThreshold(game, card, host, 1)
   const origin = fromZone === 'table' ? (previous?.host ? ` (${previous.text})` : '') : ` (${zoneLabel(game, fromZone)})`
-  logMessage(game, `« ${cardName(card)} »${origin} : attachée à « ${cardName(host)} »${entryTokensNote(card)}${hitPoints.text}${threshold.text}.`)
+  if (!quiet) logMessage(game, `« ${cardName(card)} »${origin} : attachée à « ${cardName(host)} »${entryTokensNote(card)}${hitPoints.text}${threshold.text}.`)
   return previous?.result
+}
+
+/**
+ * Fin de la phase du méchant : la carte qui revient au méchant (rules.js returnsToVillain : « si la Queue du Scorpion
+ * n'est pas attachée à Scorpion, mettez-la en jeu et attachez-la à Scorpion »), si elle ne lui est pas attachée, est
+ * prise où qu'elle soit (de côté, défausse, paquet Rencontre, ailleurs sur la table ; jamais hors jeu), retournée
+ * face visible et attachée au méchant. Rend la phrase du journal, ou '' si rien n'a changé.
+ */
+export function returnCardToVillain(game, layout = DEFAULT_LAYOUT) {
+  const cardId = scenarioRulesOf(game).returnsToVillain
+  const villain = cardId && !game.crew ? cardsInZone(game, 'table').find(card => definitionOf(card).type === 'villain') : null
+  const card = villain && game.cards.find(candidate => candidate.definitionId === cardId && candidate.zone !== 'outOfGame')
+  if (!card || card.attachedToId === villain.id) return ''
+  const fromZone = card.zone
+  if (card.zone !== 'table') moveCard(game, card, 'table', { x: villain.x, y: villain.y }, true)
+  // sur la table, face cachée (un boost, une carte reçue) : elle se retourne
+  card.faceUp = true
+  delete card.isBoost
+  delete card.dealtToPlayer
+  attachCard(game, card, villain, layout, { quiet: true })
+  if (card.attachedToId !== villain.id) return ''
+  const text = `Fin de la phase du méchant, interruption forcée de « ${cardName(villain)} » : « ${cardName(card)} » (${zoneLabel(game, fromZone)}) en jeu, attachée à « ${cardName(villain)} ».`
+  logMessage(game, text, true)
+  return text
 }
 
 /**

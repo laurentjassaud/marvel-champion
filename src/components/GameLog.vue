@@ -67,6 +67,11 @@ const positionLabel = computed(() => {
 p { margin: 0 0 3px; }
 p.sys { color: var(--brass); }
 time { color: var(--muted); font-size: 14px; margin-right: 6px; }
+/* tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) : les textes à 85 % */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .replay-title, .position, .log, time { font-size: 12px; }
+  .tag { font-size: 11px; }
+}
 @media (max-width: 700px) {
   .log { max-height: 220px; }
 }

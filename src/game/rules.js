@@ -29,7 +29,7 @@
 //                          (Tornade : sa pile heroSetAside, « du deck Climat ») ; le paquet n'est mélangé que s'il
 //                          a été fouillé
 //                          intoPlay : elle entre en jeu au lieu de rejoindre la main ; une manigance annexe avec
-//                          sa menace de départ, dans la zone Rencontre (Cable : une manigance annexe de joueur),
+//                          sa menace de départ, sur la rangée du méchant (Cable : une manigance annexe de joueur),
 //                          une autre carte à côté de l'identité (Tornade : un soutien Climat)
 //   discardsHandAtTurnEnd  sous forme de héros, la main est défaussée à la fin du tour (Hulk, « Enragé »)
 //   handSizeBonus          sous forme de héros, la taille de main augmente de 1 par amélioration contrôlée
@@ -60,6 +60,11 @@
 //                                           une amélioration Sens)
 //                            deck           false : une pile et non un deck, dans le journal et sa fenêtre
 //                                           (les « Versions » d'Ironheart)
+//                            encounter      ses cartes sont des cartes Rencontre : défaussées dans la défausse
+//                                           Rencontre, mélangées dans le paquet Rencontre (le deck Ninja d'Elektra)
+//                            shufflesIn     une carte qu'on y range (« Mettre de côté », X) y est mélangée (Ninja)
+//                            toEncounter    un clic mélange sa carte du dessus dans le paquet Rencontre (Ninja :
+//                                           « mélangez la carte du dessus du deck Ninja dans le paquet Rencontre »)
 //                          « Mettre de côté » (X) range une de ses cartes dans sa pile. Elles s'allument un instant
 //                          une fois les cartes distribuées.
 //   identity               l'identité d'un héros lu sur MarvelCDB, assemblée à l'import avec d'autres cartes de sa
@@ -83,6 +88,16 @@
 //                          attendent dans sa pile « Versions ») : « Level Up! », au menu de l'identité, la remplace
 //                          par la suivante, à sa place, sur sa face héros, redressée, avec ses jetons et ses cartes
 //                          d'état
+//   villainous             Vilenie (Elektra, héros) : « Carte de boost (Vilenie) », au menu de l'identité, lui donne la
+//                          carte du dessus du paquet Rencontre face cachée, comme boost (piles.js dealVillainousBoost)
+//   chi                    {tokenName, keep, redirectTo} : jetons de l'identité sous forme de héros (Iron Fist, « Maître
+//                          des Arts Martiaux ») ; une carte jouée de la main sur la table, face visible, en pose 1 sur
+//                          l'identité, ou sur la carte `redirectTo` si elle est en jeu (Manque de Chi, défaussée à
+//                          `keep` jetons) ; à la fin de la phase du joueur, au-delà de `keep`, les jetons en trop sont
+//                          retirés et l'identité soignée d'autant (engine/heroAbilities.js)
+//   keepsTemporary         {trait} : sous forme d'alter ego, ses cartes de ce trait ne sont pas Temporaires (Danny Rand :
+//                          ses Technique). Les autres cartes Temporaires (« Temporary » de MarvelCDB, fiche `temporary`)
+//                          sont défaussées à la fin du round, quel que soit le héros (heroAbilities.js)
 // Le deck Invocation (Docteur Strange) vient du set "<héros>_invocation" de ses cartes ; la troisième face
 // (Ant-Man, La Guêpe) des champs thirdName / thirdHandSize / forms de sa carte d'identité.
 
@@ -128,15 +143,12 @@ export const HERO_RULES = {
 }
 
 /**
- * Héros lus sur MarvelCDB que la table refuse pour l'instant, leurs règles n'y étant pas encore gérées (Elektra : son
- * deck Ninja, mélangé dans le paquet Rencontre ; Iron Fist : ses compteurs chi et ses cartes Technique) : un deck de
+ * Héros lus sur MarvelCDB que la table refuse pour l'instant, leurs règles n'y étant pas encore gérées : un deck de
  * l'un d'eux ne se charge pas (« héros non disponible sur cette plateforme »), et un deck déjà gardé n'est plus
- * proposé. Par le set de leur identité sur MarvelCDB et son code (sans la lettre de la face).
+ * proposé. Par le set de leur identité sur MarvelCDB et son code (sans la lettre de la face) : {set, code, name}.
+ * Aucun pour l'instant (Elektra et Iron Fist, refusés un temps, sont jouables : IMPORTED_HERO_RULES).
  */
-export const UNAVAILABLE_HEROES = [
-  { set: 'elektra', code: '63001', name: 'Elektra' },
-  { set: 'iron_fist', code: '64001', name: 'Iron Fist' }
-]
+export const UNAVAILABLE_HEROES = []
 /** Le héros refusé pour ce set ou ce code d'identité MarvelCDB (« 63001a »), ou null. */
 export const unavailableHeroOf = ({ set, code } = {}) => UNAVAILABLE_HEROES
   .find(hero => hero.set === set || (code && String(code).startsWith(hero.code))) ?? null
@@ -262,6 +274,36 @@ export const IMPORTED_HERO_RULES = {
   cable: {
     automated: ['Mise en place de Nathan Summers : après le mulligan, vous choisissez une manigance annexe de joueur de votre paquet ou de votre défausse, qui entre en jeu avec sa menace de départ ; le paquet est mélangé.'],
     setupCard: { type: 'side_scheme', label: 'une manigance annexe de joueur', fromDiscard: true, intoPlay: true }
+  },
+  // Elektra : son deck Ninja (6 traîtrises NINJA, 2 exemplaires de 3 cartes, hors de la liste du deck sur MarvelCDB),
+  // des cartes Rencontre mélangées une à une dans le paquet Rencontre
+  elektra: {
+    automated: [
+      'Mise en place d\'Elektra Natchios : son deck Ninja (6 cartes NINJA), mélangé et face cachée, est la pile « Ninja » du bandeau du joueur. Clic sur la pile : sa carte du dessus est mélangée dans le paquet Rencontre (Entraînement Ninja, en passant en héros ; Coup Fatal, Déplacement Invisible, Frappe au Saï, Tigre Blanc).',
+      'Vilenie (Elektra) : clic droit sur l\'identité → Carte de boost (Vilenie) : la carte du dessus du paquet Rencontre lui est donnée face cachée, comme boost.',
+      'Une carte NINJA mise de côté (X) est mélangée dans le deck Ninja ; défaussée, elle va dans la défausse Rencontre.'
+    ],
+    byHand: [
+      'Une carte NINJA révélée (Afflux) : donnez-la à Elektra face cachée, comme boost (« Retourner face cachée », F), puis révélez une autre carte.',
+      'Instinct de Tueur : le « Boost » d\'une carte de boost d\'Elektra retournée est annulé, la carte gagne une icône de boost.'
+    ],
+    villainous: true,
+    heroPiles: [
+      { label: 'Ninja', cards: [{ code: '63002', copies: 2 }, { code: '63003', copies: 2 }, { code: '63004', copies: 2 }], faceDown: true, shuffled: true, encounter: true, shufflesIn: true, toEncounter: true }
+    ]
+  },
+  // Iron Fist : ses jetons Chi, sur l'identité, et ses cartes Technique, Temporaires sauf sous forme d'alter ego
+  iron_fist: {
+    automated: [
+      'Maître des Arts Martiaux (Iron Fist, héros) : chaque carte jouée de la main sur la table, face visible, pose 1 jeton Chi sur l\'identité (sur Manque de Chi à la place, si elle est en jeu : à 4 jetons, elle est défaussée). À la fin de la phase du joueur, au-delà de 4 jetons Chi, les autres sont retirés et Iron Fist est soigné d\'autant.',
+      'Temporaire : à la fin du round, les cartes Technique en jeu sont défaussées, sauf si l\'identité est Danny Rand (alter ego).'
+    ],
+    byHand: [
+      'Les jetons Chi dépensés : Jeton −1 sur l\'identité (⇧J). Un événement joué sans passer par la table ne compte pas : ajoutez son jeton (J).',
+      'Manque de Chi révélée : déplacez les jetons Chi de l\'identité sur la carte.'
+    ],
+    chi: { tokenName: 'Chi', keep: 4, redirectTo: '64026' },
+    keepsTemporary: { trait: 'technique' }
   }
 }
 
@@ -290,18 +332,57 @@ export const heroPileCodes = (heroId, { outsideDeck = false } = {}) => (heroRule
 //                                           (L'Homme Absorbant : un environnement)
 //                        {cardId, allyUnder: true}  en plus, l'allié propre au héros passe dessous, face
 //                                           cachée (Prison d'Hydra)
+//                        {cardId, attachToVillain: true}  attachée au méchant, et non posée dans la zone
+//                                           Rencontre (la Queue du Scorpion)
+//                        {type, set}        une carte de ce type et de ce set, au hasard (Les Quatre Cavaliers :
+//                                           une de leurs manigances annexes)
+//                        expertOnly: true   seulement en mode expert (Le Fauve Noir : Lunettes High-Tech)
+//                      un soutien Rencontre se pose dans la rangée du héros, sous votre contrôle (J. Jonah Jameson ;
+//                      state.js inHeroRow)
 //   setAside           cartes du set du méchant mises de côté, hors jeu (Le Dormeur, les Empire de Kang)
+//   asideSets          sets entiers mis de côté avant la mise en jeu des cartes « Mise en place » (Le Fauve Noir : ses
+//                      sets d'environnements, révélés un à un par revealAsideEnvironment)
+//   setupEffects       effets faits par la table à la fin de la mise en place (engine/ageOfApocalypse.js :
+//                      'revealRandomPrelate')
+//   dealAtSetup        {standard?, expert?} : cartes Rencontre attribuées face cachée à la mise en place, une fois le
+//                      paquet mélangé (En Sabah Nur ; Unus, en expert)
+//   stagesUsed         {standard, expert} : les étapes du méchant utilisées, la première en jeu, les autres de côté,
+//                      quand ce ne sont pas I et II (II et III en expert) : Apocalypse II, III et IV
 //   scenarioDeck       deck propre au scénario, à côté du paquet Rencontre, fait d'un set (ou de ses cartes
 //                      d'un type) : {set, type?, name, shortName, dealsToPlayer?, discard?} ; dealsToPlayer : son
 //                      menu attribue aussi sa carte du dessus au joueur, face cachée ; discard : ses cartes défaussées
 //                      vont dans sa propre défausse, à côté de lui, et non dans la défausse Rencontre (Kraven : deck
 //                      Piège)
-//   oneEnvironment     un environnement qui entre en jeu défausse les autres (Personne ne Passe)
+//   oneEnvironment     un environnement qui entre en jeu défausse les autres (Personne ne Passe) ; sans cette règle,
+//                      un environnement SITUATION défausse les autres environnements SITUATION (Rues Malfamées), dans
+//                      tous les scénarios (moves.js discardOtherEnvironments)
+//   asideModulars      les sets modulaires choisis sont mis de côté à la mise en place, et un seul, tiré au hasard, est
+//                      mélangé dans le paquet Rencontre (The Hood) ; les effets shuffleAsideModular en mélangent un autre
+//   foulPlay           la « Tricherie » du méchant (The Hood, engine/theHood.js) : {exceptSet, stages: {I: {discard,
+//                      deal}, …}} ; à chaque étape, les `discard` cartes du dessus du paquet Rencontre sont défaussées, et
+//                      celles qui ne sont pas du set `exceptSet` vous sont attribuées face cachée : la première (deal :
+//                      'first') ou chacune ('each')
+//   schemeEffects      ce que la table fait elle-même pour une carte du scénario, par identifiant : {onRevealA, onRevealB,
+//                      eachVillainPhase} (une manigance principale qui arrive sur sa face A, retournée sur sa face B, ou
+//                      en jeu au début de chaque phase du méchant ; une manigance annexe en jeu, de même), chacun une liste
+//                      d'effets : 'shuffleAsideModular' (un set modulaire de côté mélangé dans le paquet Rencontre),
+//                      'accelerationToken' (1 pion Accélération), 'foulPlay' (la Tricherie), 'foulPlayOrThreat' (la
+//                      Tricherie, puis 2 menaces sur la manigance principale si aucune carte ne vous a été attribuée),
+//                      et ceux de L'Ère d'Apocalypse (engine/ageOfApocalypse.js) ; une manigance annexe déjouée (plus de
+//                      menace) a aussi les siens : onDefeatA, onDefeatB (Cœur de l'Empire, Le Trône du Tyran)
 //   expertSet          en expert, les cartes du méchant forment un set à part (Kang Expert), toutes ses étapes servent
 //   removesObligation  l'obligation du héros est retirée de la partie (Kang)
 //   kang               les stades de Kang le Conquérant (moteur, villains.js) ; empireCardId : Empire de Kang
 //   crew               plusieurs méchants à la fois (Les Démolisseurs), un set Rencontre chacun, le premier
 //                      actif ; ni set modulaire, ni Standard ou Expert, ni obligation, ni Némésis
+//   horsemen           Les Quatre Cavaliers : quatre méchants à la fois (leurs sets), dans un ordre tiré au hasard,
+//                      sur un seul paquet Rencontre ; un méchant à 0 PV reste en jeu tant qu'un autre a des PV, le
+//                      jeton Actif passe au suivant (engine/ageOfApocalypse.js) ; crewName : leur nom, à la victoire
+//   apocalypse         Apocalypse (villains.js, engine/ageOfApocalypse.js) : {worthyCardId, throneCardId,
+//                      lockedSchemes} ; la manigance achevée le fait passer à l'étape suivante, il se relève tant qu'il
+//                      n'a pas Devenu Digne (worthyCardId), les manigances lockedSchemes ne perdent pas de menace tant
+//                      qu'un sbire PRÉLAT est en jeu
+//   thresholdFromVillain  le seuil de la manigance principale est la valeur imprimée des PV du méchant (Apocalypse : X)
 //   mainSchemes        manigances principales, rappels au journal : ce que demande leur « Une fois révélée »
 //                      sur la face A (onRevealA, quand le stade entre en jeu) ou B (onRevealB, quand on la
 //                      retourne), et leur réponse forcée après l'étape 1 de la phase du méchant (eachVillainPhase)
@@ -320,8 +401,25 @@ export const heroPileCodes = (heroId, { outsideDeck = false } = {}) => (heroRule
 //                                               (Kraven III : une carte Piège)
 //                        revealScenarioDeckTop  la carte du dessus du deck du scénario est révélée
 //                        stunHero               votre identité est sonnée, si elle est sous forme de héros
+//                        shuffleAsideModular    un set modulaire de côté est mélangé dans le paquet Rencontre (The Hood)
+//                        revealAsideEnvironment un environnement mis de côté (asideSets) révélé au hasard, le reste de
+//                                               son set mélangé dans le paquet Rencontre (Le Fauve Noir)
 //                      À jouer à la main, rappelé au journal : onRevealA, ou onRevealB quand la carte est
 //                      retournée (Norman Osborn devenant Le Bouffon Vert)
+//   damageCards        cartes qui reçoivent des dégâts sans être des personnages (boutons + et −, G), par identifiant :
+//                      {limit, setAside?, discards?, villainDamage?} ; à `limit` dégâts, la carte quitte le jeu : mise
+//                      de côté, hors jeu (setAside), sinon défaussée ; les cartes `discards` en jeu sont défaussées,
+//                      puis le méchant subit `villainDamage` dégâts (villains.js damageCardFull). La Queue du Scorpion :
+//                      10, de côté, 8 dégâts à Scorpion ; l'Armure Caudale : défaussée à 8
+//   returnsToVillain   cette carte, si elle n'est pas attachée au méchant quand la phase du méchant se termine (bouton
+//                      Phase du héros), est remise en jeu et attachée à lui (attachments.js returnCardToVillain : la
+//                      Queue du Scorpion, d'où qu'elle vienne, sauf hors jeu)
+//   woundCard          {cardId, limit, tokenName, defeat, stamp} : les jetons de cette carte sont des jetons tokenName ;
+//                      au `limit`-ième, les joueurs perdent la partie (fenêtre de défaite : defeat, la phrase ; stamp,
+//                      le tampon sur la carte). J. Jonah Jameson : 4 jetons Blessure en solo (3 + 1 par joueur)
+//   schemeWounds       manigances principales qui, achevées, placent des jetons sur la carte woundCard, par
+//                      identifiant : {wounds, instead?} ; instead : le stade n'est pas achevé, sa menace et celle des
+//                      cartes qui y sont attachées reviennent à 0 (Traque Vengeresse)
 
 // Ce que plusieurs cartes demandent, rappelé au journal
 const DEAL_YOURSELF = 'attribuez-vous une carte Rencontre (clic droit sur le paquet Rencontre → Carte face cachée pour vous)'
@@ -330,6 +428,8 @@ const PUT_DRONE_INTO_PLAY = 'mettez en jeu la carte du dessus de votre paquet, f
 const PLACE_TEST_COUNTER = 'placez 1 jeton Test sur la manigance (J) ; à 3 jetons, défaussez des cartes Rencontre jusqu\'à un sbire, mettez-le en jeu engagé avec vous et retirez 3 jetons'
 const REVEAL_SIDE_SCHEME = 'révélez la carte du dessus du deck Manigance Annexe (clic sur la pile Annexes)'
 const REVEAL_WEAPON = 'révélez la carte du dessus du deck Armes Expérimentales (clic sur la pile Armes) et attachez-la au méchant'
+const RATS_SPECIAL = 'si la menace sur les sbires RAT et sur la manigance principale atteint son seuil, le stade est achevé (complétez la menace de la manigance principale jusqu\'au seuil)'
+const RATS_THREAT = `placez 1 menace sur chaque sbire RAT (clic droit → Menace +1), puis résolvez le « Spécial » d'Encore Plus de Rats : ${RATS_SPECIAL}`
 
 export const SCENARIO_RULES = {
   rhino: {
@@ -561,11 +661,187 @@ export const SCENARIO_RULES = {
       'krv-02': { revealCardId: 'krv-11' }, // Kraven le Chasseur (II) : Collier de Dents
       'krv-03': { dealScenarioDeckCards: 1 } // Kraven le Chasseur (III)
     }
+  },
+  // fan-made : les sbires RAT reçoivent de la menace (carriesThreat, data.js) ; l'effet « Spécial » d'Encore Plus de
+  // Rats, qui additionne leur menace et celle de la manigance principale, se joue à la main
+  vermine: {
+    automated: [
+      'Mise en place : l\'environnement Encore Plus de Rats en jeu, et un sbire Rats Ordinaires engagé avec vous.',
+      'Les sbires RAT (Rats Ordinaires, Rats Sauvages, Clone de Vermine) reçoivent de la menace : clic droit → Menace +1, ou la touche M.'
+    ],
+    byHand: [
+      'Rats Ordinaires et Rats Sauvages : leurs PV valent le nombre de sbires RAT engagés avec vous (3 au plus) ; défaussez-les quand ils sont vaincus.',
+      'Après que Vermine s\'est activé contre vous : la carte du dessus du paquet Rencontre défaussée (les 2 du dessus pour Vermine II et III), et le sbire RAT défaussé mis en jeu, engagé avec vous (le premier pour Vermine II, chacun pour Vermine III, qui résout aussi le « Spécial » d\'Encore Plus de Rats).',
+      `Encore Plus de Rats : la menace sur les sbires RAT ne peut pas être contrée ; « Spécial » : ${RATS_SPECIAL}.`,
+      'Stades 1B et 2B : après l\'étape 1 de la phase du méchant, 1 menace sur chaque sbire RAT, puis le « Spécial » ; stade 2A révélé : Porteur de Peste (le journal les rappelle).',
+      'Porteur de Peste révélée : autant de menaces en plus que sur les sbires RAT en jeu ; Clonage de Vermine révélée : un Clone de Vermine engagé avec vous.'
+    ],
+    setupSteps: [{ cardId: 'vrm-06' }, { cardId: 'vrm-07' }], // Encore Plus de Rats, Rats Ordinaires
+    mainSchemes: {
+      'vrm-04': { eachVillainPhase: RATS_THREAT }, // Des Rats et Encore des Rats
+      'vrm-05': { // Des Rats, des Rats et Encore des Rats
+        onRevealA: 'cherchez la manigance annexe Porteur de Peste dans le paquet Rencontre ou sa défausse, révélez-la (avec autant de menaces en plus que sur les sbires RAT en jeu) et mélangez le paquet Rencontre',
+        eachVillainPhase: RATS_THREAT
+      }
+    }
+  },
+  // fan-made : J. Jonah Jameson à protéger (ses jetons Blessure), la Queue du Scorpion qui prend des dégâts à la place
+  // de Scorpion ; les attachements QUEUE, qui s'attachent à la Queue sur les cartes, s'attachent ici à Scorpion
+  scorpion: {
+    automated: [
+      'Mise en place : le soutien J. Jonah Jameson en jeu sous votre contrôle, dans votre rangée, et la Queue du Scorpion attachée à Scorpion.',
+      'La Queue du Scorpion reçoit des dégâts (boutons + et −, clic droit → Dégât +1, ou la touche G) : à 10, elle est mise de côté, hors jeu, les attachements QUEUE et Enserré en jeu sont défaussés, et Scorpion subit 8 dégâts.',
+      'L\'Armure Caudale reçoit aussi des dégâts : à 8, elle est défaussée.',
+      'Fin de la phase du méchant (bouton Phase du héros) : si la Queue du Scorpion n\'est pas attachée à Scorpion, elle est remise en jeu et attachée à lui.',
+      'J. Jonah Jameson reçoit des jetons Blessure (boutons + et −, clic droit → Jeton +1, ou la touche J) : au 4e, les joueurs perdent la partie.',
+      'Stade 1B achevé : 1 jeton Blessure sur J. Jonah Jameson, puis le stade 2 ; stade 2B censé être achevé : 1 jeton Blessure à la place, et sa menace revient à 0.',
+      'Scorpion (III) révélé : le Laser Caudal est cherché dans le paquet Rencontre et sa défausse, et attaché à Scorpion.'
+    ],
+    byHand: [
+      'Quand Scorpion est censé subir des dégâts, vous pouvez les placer sur la Queue du Scorpion à la place (sur l\'Armure Caudale, si elle est en jeu).',
+      'J. Jonah Jameson : quand un personnage ami est censé subir des dégâts, placez 1 jeton Blessure sur lui pour les prévenir.',
+      'Armure Caudale, Dard Affûté, Laser Caudal et Enserré révélés : déplacez 5 dégâts de la Queue du Scorpion vers Scorpion ; ils ne s\'attachent que si la Queue est attachée à Scorpion (sinon Renfort). Les attachements QUEUE se posent sur Scorpion.',
+      'Queue du Scorpion : après que Scorpion a attaqué et blessé un personnage, sonnez-le (s\'il est déjà sonné, 1 dégât).'
+    ],
+    setupSteps: [{ cardId: 'scp-06' }, { cardId: 'scp-07', attachToVillain: true }], // J. Jonah Jameson, Queue du Scorpion
+    damageCards: {
+      'scp-07': { limit: 10, setAside: true, discards: ['scp-08', 'scp-09', 'scp-10', 'scp-11'], villainDamage: 8 }, // Queue du Scorpion
+      'scp-08': { limit: 8 } // Armure Caudale
+    },
+    returnsToVillain: 'scp-07',
+    woundCard: { cardId: 'scp-06', limit: 4, tokenName: 'Blessure', defeat: 'Scorpion a eu sa vengeance : J. Jonah Jameson ne s\'en relèvera pas.', stamp: 'Blessé' },
+    schemeWounds: {
+      'scp-04': { wounds: 1 }, // Soif de Vengeance
+      'scp-05': { wounds: 1, instead: true } // Traque Vengeresse
+    },
+    villainStages: {
+      'scp-03': { revealCardId: 'scp-10' } // Scorpion (III) : Laser Caudal
+    }
+  },
+  // The Hood : 7 sets modulaires de côté, mélangés un à un dans le paquet Rencontre au fil de la partie ; sa « Tricherie »
+  // vous attribue les cartes Rencontre qui ne sont pas de son set (engine/theHood.js)
+  the_hood: {
+    automated: [
+      'Mise en place : les 7 sets modulaires choisis sont mis de côté (pile De côté) ; un, tiré au hasard, est mélangé dans le paquet Rencontre.',
+      'Tricherie (clic droit sur The Hood → Tricherie) : la carte du dessus du paquet Rencontre est défaussée (les 2 du dessus pour The Hood II et III) ; si elle n\'est pas du set The Hood, elle vous est attribuée face cachée (II : la première qui n\'en est pas ; III : chacune).',
+      'Faits par la table : stade 1B retourné, Tricherie ; stade 2A révélé, un set de côté mélangé et 1 pion Accélération ; stade 2B retourné, Tricherie puis 2 menaces si aucune carte ne vous a été attribuée ; stade 3A révélé, un set, 1 pion Accélération et Tricherie ; stade 3B et Ambition Démesurée en jeu, Tricherie au début de chaque phase du méchant ; The Hood II et III révélés, un set de côté mélangé.',
+      'Un environnement SITUATION (Rues Malfamées) qui entre en jeu défausse les autres environnements SITUATION.'
+    ],
+    byHand: [
+      'Établir sa Supériorité : après que The Hood s\'est activé contre vous, Tricherie (clic droit sur The Hood).',
+      'Opération de Recrutement révélée : un set de côté mélangé (clic droit sur The Hood → Mélanger un set de côté), puis Tricherie, et la carte est retirée de la partie (le journal le rappelle). Les boosts ★ et les autres cartes qui demandent la Tricherie, de même.'
+    ],
+    asideModulars: true,
+    foulPlay: { exceptSet: 'the_hood', stages: { I: { discard: 1, deal: 'each' }, II: { discard: 2, deal: 'first' }, III: { discard: 2, deal: 'each' } } },
+    schemeEffects: {
+      'hod-04': { onRevealB: ['foulPlay'] }, // Se Faire des Relations
+      'hod-05': { onRevealA: ['shuffleAsideModular', 'accelerationToken'], onRevealB: ['foulPlayOrThreat'] }, // Promesse de Prospérité
+      'hod-06': { onRevealA: ['shuffleAsideModular', 'accelerationToken', 'foulPlay'], eachVillainPhase: ['foulPlay'] }, // État Criminel
+      'hod-11': { eachVillainPhase: ['foulPlay'] } // Ambition Démesurée
+    },
+    villainStages: {
+      'hod-02': { shuffleAsideModular: true }, // The Hood (II)
+      'hod-03': { shuffleAsideModular: true } // The Hood (III)
+    }
+  },
+  // L'Ère d'Apocalypse (engine/ageOfApocalypse.js)
+  unus: {
+    automated: [
+      'Mise en place : la Réserve de Gènes (set Infinis, « Mise en place ») est révélée avec ses 4 menaces ; en expert, une carte Rencontre vous est attribuée face cachée.',
+      'Stade 1B : 1 menace sur la Réserve de Gènes au début de chaque phase du méchant.'
+    ],
+    byHand: [
+      'Unus gagne des mots-clés selon la menace sur la Réserve de Gènes (3, 6 et 9 menaces : voir sa carte).',
+      'Réserve de Gènes : 3 menaces quand un allié est vaincu autrement que par des dégâts consécutifs.'
+    ],
+    extraSets: ['infinites'],
+    dealAtSetup: { expert: 1 },
+    schemeEffects: {
+      'aoa-062': { eachVillainPhase: ['genePoolThreat'] } // Traquer les Traîtres Génétiques
+    }
+  },
+  four_horsemen: {
+    automated: [
+      'Mise en place : les quatre Cavaliers (version A, B en expert) révélés dans un ordre tiré au hasard, de gauche à droite, jeton Actif sur celui de gauche ; une de leurs manigances annexes révélée au hasard. Un seul paquet Rencontre, avec obligation et Némésis.',
+      'Le compteur du méchant suit le méchant actif (ses dégâts restent sur sa carte). Un Cavalier à 0 PV reste en jeu tant qu\'un autre a des PV ; le dernier à tomber à 0 PV donne la victoire.'
+    ],
+    byHand: [
+      'Seul le méchant actif s\'active ; « le méchant » des cartes Rencontre est le méchant actif. Après chacune de ses activations (stade 1B), passez le jeton Actif au suivant : clic droit sur lui → Jeton Actif au suivant (le journal le rappelle).',
+      'Les réponses forcées des Cavaliers ne s\'appliquent que s\'ils ont au moins 1 PV.'
+    ],
+    horsemen: ['war', 'famine', 'pestilence', 'death'],
+    crewName: 'Les Quatre Cavaliers',
+    setupSteps: [{ type: 'side_scheme', set: 'four_horsemen' }],
+    mainSchemes: {
+      'aoa-085': { eachVillainPhase: 'après chaque activation du méchant actif, passez le jeton Actif au méchant suivant, à sa droite (clic droit sur le méchant actif → Jeton Actif au suivant)' } // Les Cavaliers d'Apocalypse
+    }
+  },
+  apocalypse: {
+    automated: [
+      'Mise en place : Apocalypse II en jeu, III et IV de côté (III, puis IV en expert) ; les sbires PRÉLAT, Le Trône du Tyran et Devenu Digne de côté ; Cœur de l\'Empire révélé ; un sbire PRÉLAT révélé au hasard, engagé avec vous.',
+      'Seuil de la manigance : X, les PV imprimés de l\'étape d\'Apocalypse en jeu. Achevée, toute sa menace est retirée et Apocalypse passe à l\'étape suivante ; achevée avec Apocalypse IV, défaite.',
+      'Apocalypse à 0 PV sans Devenu Digne : ses attachements sont défaussés, il est soigné de tous ses dégâts et X menaces sont retirées de la manigance. Avec Devenu Digne : victoire.',
+      'Cœur de l\'Empire déjouée : un sbire PRÉLAT révélé, elle se retourne (La Majestueuse Citadelle, 3 menaces) ; la Citadelle déjouée : un PRÉLAT, Le Trône du Tyran révélé ; le Trône déjoué : un PRÉLAT, Devenu Digne attaché à Apocalypse, soigné de 5 PV. Tant qu\'un PRÉLAT est en jeu, aucune menace n\'est retirée de ces manigances et Apocalypse Devenu Digne ne subit pas de dégâts.'
+    ],
+    byHand: ['Ce que les cartes Rencontre font à Apocalypse et aux sbires PRÉLAT (Victoire 3 : ils restent dans la pile de victoire).'],
+    extraSets: ['prelates'],
+    stagesUsed: { standard: ['II', 'III', 'IV'], expert: ['III', 'IV'] },
+    setupSteps: [{ cardId: 'aoa-104' }], // Cœur de l'Empire
+    // Le Trône du Tyran, Devenu Digne (sa face B), les sbires PRÉLAT
+    setAside: ['aoa-105', 'aoa-105b', 'aoa-179', 'aoa-180', 'aoa-181', 'aoa-182', 'aoa-183'],
+    setupEffects: ['revealRandomPrelate'],
+    thresholdFromVillain: true,
+    apocalypse: { worthyCardId: 'aoa-105b', throneCardId: 'aoa-105', lockedSchemes: ['aoa-104', 'aoa-105'] },
+    schemeEffects: {
+      'aoa-104': { onDefeatA: ['revealRandomPrelate', 'flipSideScheme'], onDefeatB: ['revealRandomPrelate', 'revealTyrantThrone', 'removeFromGame'] }, // Cœur de l'Empire / La Majestueuse Citadelle
+      'aoa-105': { onDefeatA: ['revealRandomPrelate', 'becomeWorthy'] } // Le Trône du Tyran
+    }
+  },
+  dark_beast: {
+    automated: [
+      'Mise en place : les sets Lune Bleue, Génosha et Terre Sauvage de côté ; en expert, Lunettes High-Tech attachées au Fauve Noir.',
+      'Chaque étape du Fauve Noir révélée : un environnement de côté révélé au hasard, le reste de son set mélangé dans le paquet Rencontre (II et III : une carte Rencontre vous est aussi attribuée). Un environnement SITUATION défausse les autres.'
+    ],
+    byHand: ['Le « Spécial » de l\'environnement SITUATION, quand le Fauve Noir vous attaque ou qu\'une carte le demande.'],
+    extraSets: ['blue_moon', 'genosha', 'savage_land'],
+    asideSets: ['blue_moon', 'genosha', 'savage_land'],
+    setupSteps: [{ cardId: 'aoa-122', attachToVillain: true, expertOnly: true }], // Lunettes High-Tech
+    villainStages: {
+      'aoa-118': { revealAsideEnvironment: true }, // Le Fauve Noir (I)
+      'aoa-119': { revealAsideEnvironment: true, dealEncounterCards: 1 }, // Le Fauve Noir (II)
+      'aoa-120': { revealAsideEnvironment: true, dealEncounterCards: 1 } // Le Fauve Noir (III)
+    }
+  },
+  en_sabah_nur: {
+    automated: [
+      'Mise en place : Apocalypse sous sa forme Biomorphe (face A) ; une carte Rencontre vous est attribuée face cachée.',
+      'Formes d\'Apocalypse : clic droit sur lui → Passer sous forme Biomorphe, Cyberpathe ou Géant (faces A, B et C) ; Géant, il est soigné ; Cyberpathe, de la menace sur chaque manigance.',
+      'Stades 1B et 2B, à chaque phase du méchant : 1 jeton Pouvoir sur la manigance ; à 4, ils sont retirés et des cartes Rencontre défaussées jusqu\'à une carte SUPER-POUVOIR, révélée. Stade 2A révélé : de même.'
+    ],
+    byHand: [
+      'Biomorphe : les dégâts indirects. Les cartes qui font changer Apocalypse de forme (le menu), et les jetons Pouvoir qu\'elles posent (Jeton +1 sur la manigance).'
+    ],
+    dealAtSetup: { standard: 1, expert: 1 },
+    schemeEffects: {
+      'aoa-147': { eachVillainPhase: ['powerToken'] }, // Pyramide d'En Sabah Nur
+      'aoa-148': { onRevealA: ['discardUntilSuperPower'], eachVillainPhase: ['powerToken'] } // L'Avènement d'Apocalypse
+    }
   }
 }
 
 /** Règles spéciales d'un scénario ; {} pour un identifiant inconnu. */
 export const scenarioRules = scenarioId => SCENARIO_RULES[scenarioId] ?? {}
+
+/**
+ * Effets faits par la table pour les cartes de tous les scénarios, par identifiant de carte (voir schemeEffects), et
+ * pour Poursuivi par le Passé (set Standard III, de n'importe quel scénario) : arrivé sur sa face B, retourné à la main
+ * ou par son 4e jeton Poursuite (villains.js addTokens), il amène votre Némésis (engine/ageOfApocalypse.js) ; il reste
+ * sur sa face B, à retourner sur sa face A à la main, ce qui ne fait rien.
+ */
+export const SCHEME_EFFECTS = Object.assign(
+  { 'aoa-075': { onRevealB: ['pursuedByThePast'] } },
+  ...Object.values(SCENARIO_RULES).map(rules => rules.schemeEffects ?? {})
+)
 
 /** Rappels des manigances principales de tous les scénarios, par identifiant de carte : {onRevealA, onRevealB, eachVillainPhase}. */
 export const MAIN_SCHEME_NOTES = Object.assign({}, ...Object.values(SCENARIO_RULES).map(rules => rules.mainSchemes ?? {}))
@@ -576,12 +852,17 @@ export const VILLAIN_STAGE_RULES = Object.assign({}, ...Object.values(SCENARIO_R
 /** PV que donnent au méchant les manigances annexes de tous les scénarios, par identifiant de carte (voir villainHitPointsFromSchemes). */
 export const VILLAIN_HIT_POINTS_FROM_SCHEMES = Object.assign({}, ...Object.values(SCENARIO_RULES).map(rules => rules.villainHitPointsFromSchemes ?? {}))
 
+/** Les cartes qui reçoivent des dégâts sans être des personnages, de tous les scénarios, par identifiant de carte (voir damageCards). */
+export const DAMAGE_CARD_RULES = Object.assign({}, ...Object.values(SCENARIO_RULES).map(rules => rules.damageCards ?? {}))
+
 /* ---------------------------------------------------------------------------------------------------- */
 /* Cartes Rencontre communes                                                                             */
 /* ---------------------------------------------------------------------------------------------------- */
 
 /**
- * L'Ombre du Passé (set Standard) : son menu propose « Mettre en jeu la Némésis » (moteur, piles.js :
- * putNemesisIntoPlay) ; révélée, le journal le rappelle.
+ * L'Ombre du Passé (set Standard, et celle du set Standard II) : son menu propose « Mettre en jeu la Némésis » (moteur,
+ * piles.js : putNemesisIntoPlay) ; révélée, le journal le rappelle.
  */
 export const SHADOW_OF_THE_PAST_ID = '6d4aa932-4d9b-40d3-bf02-283bdfff9abf'
+export const SHADOW_OF_THE_PAST_IDS = [SHADOW_OF_THE_PAST_ID, 'hod-53']
+export const isShadowOfThePast = definitionId => SHADOW_OF_THE_PAST_IDS.includes(definitionId)

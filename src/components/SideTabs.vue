@@ -1,7 +1,9 @@
 <script setup>
 // La colonne de droite, sous les piles Rencontre : la carte agrandie ou le journal, un onglet à la fois.
-// L'onglet Journal compte les messages arrivés pendant qu'on regardait la carte.
-import { ref, computed, watch } from 'vue'
+// L'onglet Journal compte les messages arrivés pendant qu'on regardait la carte. Sur tablette en paysage (1024 à
+// 1365 px de large), pas d'onglets : la carte agrandie, plus grande, remonte sous les piles ; le journal ne s'y
+// montre que pendant la lecture d'une partie chargée, à sa place.
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import CardPreview from './CardPreview.vue'
 import GameLog from './GameLog.vue'
 import { useGameStore } from '../stores/game.js'
@@ -10,6 +12,16 @@ import { useUiStore } from '../stores/ui.js'
 const gameStore = useGameStore()
 const ui = useUiStore()
 const TABS = [{ id: 'card', label: 'Carte' }, { id: 'log', label: 'Journal' }]
+
+// Tablette en paysage : le même seuil que les feuilles de style (main.css, « tablette en paysage »). Suivi en
+// direct : la fenêtre peut changer de largeur (ou l'écran tourner) en pleine partie.
+const TABLET_QUERY = globalThis.matchMedia?.('(min-width: 1024px) and (max-width: 1365px)')
+const isTablet = ref(!!TABLET_QUERY?.matches)
+const followTablet = event => { isTablet.value = event.matches }
+onMounted(() => TABLET_QUERY?.addEventListener('change', followTablet))
+onBeforeUnmount(() => TABLET_QUERY?.removeEventListener('change', followTablet))
+/** Ce que montre le panneau : l'onglet choisi ; sur tablette, la carte, ou le journal pendant une lecture. */
+const shownTab = computed(() => (isTablet.value ? (gameStore.isReplaying ? 'log' : 'card') : ui.sideTab))
 
 // Les messages écrits pendant que le journal est caché sont comptés sur son onglet. Le journal ne garde que
 // ses 300 derniers messages : le dernier message lu est suivi par son identité, pas par sa position ; une
@@ -38,8 +50,8 @@ function moveToNextTab(event) {
 </script>
 
 <template>
-  <section class="side-tabs">
-    <div ref="tabBar" class="tabbar" role="tablist" aria-label="Panneau latéral">
+  <section class="side-tabs" :class="{ solo: isTablet }">
+    <div v-if="!isTablet" ref="tabBar" class="tabbar" role="tablist" aria-label="Panneau latéral">
       <button v-for="tab in TABS" :id="`tab-${tab.id}`" :key="tab.id" type="button" role="tab" class="slant tab"
         :class="{ dim: ui.sideTab !== tab.id }" :aria-selected="ui.sideTab === tab.id" :aria-controls="`pane-${tab.id}`"
         :tabindex="ui.sideTab === tab.id ? 0 : -1" @click="ui.sideTab = tab.id" @keydown.left.prevent="moveToNextTab"
@@ -51,9 +63,11 @@ function moveToNextTab(event) {
       </button>
     </div>
     <!-- data-zoom-anchor : une fenêtre ouverte montre la carte agrandie à cette place, par-dessus son fond (BaseModal) -->
+    <!-- sans onglets (tablette), le panneau n'est plus un panneau d'onglet -->
     <div class="pane" data-zoom-anchor>
-      <CardPreview v-if="ui.sideTab === 'card'" id="pane-card" role="tabpanel" aria-labelledby="tab-card" />
-      <GameLog v-else id="pane-log" role="tabpanel" aria-labelledby="tab-log" />
+      <CardPreview v-if="shownTab === 'card'" id="pane-card" :role="isTablet ? undefined : 'tabpanel'"
+        :aria-labelledby="isTablet ? undefined : 'tab-card'" />
+      <GameLog v-else id="pane-log" :role="isTablet ? undefined : 'tabpanel'" :aria-labelledby="isTablet ? undefined : 'tab-log'" />
     </div>
   </section>
 </template>
@@ -65,6 +79,11 @@ function moveToNextTab(event) {
   grid-template-rows: auto minmax(0, 1fr);
   gap: 6px;
   min-height: 0;
+}
+
+/* sans onglets (tablette en paysage) : le panneau seul, sur toute la hauteur */
+.side-tabs.solo {
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .tabbar {
@@ -134,6 +153,14 @@ function moveToNextTab(event) {
 @media (pointer: coarse) {
   .tab {
     --h: 44px;
+  }
+}
+
+/* tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) : les textes à 85 % (celui des
+   onglets vient de .slant, main.css) */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .badge {
+    font-size: 12px;
   }
 }
 </style>

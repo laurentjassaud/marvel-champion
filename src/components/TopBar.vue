@@ -1,12 +1,14 @@
 <script setup>
 // La barre du haut (maquette) : le titre dans son bandeau rouge, l'affiche de la partie (le héros sur un
 // bandeau rouge, le logo VS, le méchant en cours sur un bandeau bleu acier, le badge Expert), puis les
-// onglets en biais : les pions (leur liste, PawnTray), recommencer, nouvelle partie (pas en campagne), puis signaler un bug (sa
-// fenêtre, BugReportModal), plein écran et aide
+// onglets en biais : annuler la dernière action (stores/game.js undoLastAction, aussi Ctrl+Z), les pions (leur liste,
+// PawnTray), recommencer, nouvelle partie (pas en campagne), puis signaler un bug (sa fenêtre, BugReportModal), plein
+// écran et aide
 // (la taille des cartes se règle à la tirette du bas de l'écran, CardSizeSlider). Le titre ramène à
 // l'accueil. Sur l'accueil (intro), la barre n'a que ses liens : à propos, buy me a coffee, rester informé, mon
 // compte (l'espace connecté, AccountModal : « Se connecter » tant que le joueur ne l'est pas, puis son nom), contact
-// (en rouge). Quand la barre manque de place, le titre devient « MC Table » (fitTitle).
+// (en rouge). Quand la barre manque de place, le titre devient « MC Table » (fitTitle) ; pendant la partie, sous
+// 1366 px de large (tablette), il l'est toujours.
 import { watch, ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import SoonHint from './SoonHint.vue'
 import FullscreenButton from './FullscreenButton.vue'
@@ -121,6 +123,15 @@ watch(() => gameStore.matchup, fitTitle, { deep: true, flush: 'post' })
         <a class="slant tab wide red" :href="CONTACT_HREF">Contact</a>
       </nav>
       <nav v-else class="tabs" aria-label="Partie">
+        <!-- annule la dernière action (Ctrl+Z) : la partie revient à l'état d'avant ; rien à annuler, une fenêtre ouverte ou
+             la lecture d'une partie chargée : grisé. Une flèche de retour pleine, quelle que soit la largeur de l'écran :
+             son nom est dans l'infobulle et pour les lecteurs d'écran (aria-label) -->
+        <button type="button" class="slant tab undo" aria-label="Annuler la dernière action" title="Annuler la dernière action (Ctrl+Z)"
+          :disabled="!gameStore.canUndo || gameStore.isReplaying || !!ui.modal" @click="gameStore.undoLastAction()">
+          <svg class="tab-icon" viewBox="0 0 160.37 140.11" width="25" height="25" aria-hidden="true">
+            <path d="M73.39,59.08l-.13,19.79c0,1.07-1.18,3.14-2.07,3.55s-3.47.32-4.69-.37L2.37,45.01c-3.29-1.94-2.98-5.71-.16-7.3C3.26,37.12,66.85.45,66.85.45c2.61-1.32,6.35.41,6.38,3.21l.21,19.91c31.04,2.23,67.15,15.84,81.73,43.16,9.71,18.21,5.46,38.87-9.6,52.5-22.92,20.75-59.08,24.43-88.64,18.03,28.76-.7,62.59-7.23,79.08-30.53,7.45-10.53,6.11-23.67-3.54-32.23C117.43,61.16,95.01,57.47,73.39,59.08Z" />
+          </svg>
+        </button>
         <!-- ouvre la liste des pions à glisser sur la table (PawnTray, posée sous l'onglet : data-pawn-anchor) -->
         <!-- pendant la lecture d'une partie chargée (onglet Journal), elle ne se joue pas : ni pions, ni « Recommencer » -->
         <button type="button" class="slant tab" title="Des pions à glisser sur la table" data-pawn-anchor :disabled="gameStore.isReplaying"
@@ -133,11 +144,11 @@ watch(() => gameStore.matchup, fitTitle, { deep: true, flush: 'post' })
              la partie), plein écran et aide -->
         <button type="button" class="slant tab bug" aria-label="Signaler un bug" title="Signaler un bug : le rapport part avec la partie en cours"
           @click="ui.openModal('bug')">
-          <!-- un insecte, au trait du bouton plein écran : la barre étroite n'a pas la place du mot -->
-          <svg class="bug-icon" viewBox="0 0 24 24" width="25" height="25" aria-hidden="true">
+          <!-- un insecte, au trait du bouton plein écran, quelle que soit la largeur de l'écran : son nom est dans
+               l'infobulle et pour les lecteurs d'écran (aria-label) -->
+          <svg class="tab-icon" viewBox="0 0 24 24" width="25" height="25" aria-hidden="true">
             <path d="M8 10h8v5a4 4 0 0 1-8 0zM10 10V8a2 2 0 0 1 4 0v2M3.5 12.5H8M16 12.5h4.5M4.5 19l3.5-2.5M19.5 19 16 16.5" />
           </svg>
-          <span class="bug-label" aria-hidden="true">Signaler un bug</span>
         </button>
         <FullscreenButton class="slant tab" />
         <button type="button" class="slant tab" title="Raccourcis clavier (?)" aria-label="Raccourcis clavier" @click="ui.openModal('help')">?</button>
@@ -191,6 +202,15 @@ button.brand:active { transform: translateY(2px); }
 .bar[data-compact] .brand-full {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
+/* sur tablette (moins de 1366 px de large), la barre de la partie porte toujours « MC Table », même quand le
+   titre entier tiendrait ; l'accueil garde son titre entier tant qu'il a la place */
+@media (max-width: 1365px) {
+  .bar:not(.intro) { --title-w: 180px; }
+  .bar:not(.intro) .brand-short { display: inline; }
+  .bar:not(.intro) .brand-full {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
 /* l'affiche : elle commence sous le bout du bandeau du titre (son début est transparent) ; mesures de la maquette.
    Quand la place manque (noms longs, écran moins large), le titre passe d'abord à « MC Table » (fitTitle) ; s'il
    en manque encore, elle se resserre au lieu de passer sous les onglets : les noms finissent par « … » (le
@@ -234,10 +254,9 @@ button.brand:active { transform: translateY(2px); }
 .tab { --h: 55px; --lip-h: 7px; --cut: 24.25px; padding-inline: 37px; font-size: 24px; }
 .tabs > * + * { margin-left: -23px; }
 /* les onglets de l'accueil prennent la largeur de leur nom, avec deux fois plus d'espace de part et d'autre que
-   ceux de la partie (--wide-pad : 74 px au lieu de 37, moins quand l'écran rétrécit) ; « Signaler un bug »,
-   pendant la partie, fait 194 px, comme sur la maquette. « Contact » est un lien : pas de soulignement */
+   ceux de la partie (--wide-pad : 74 px au lieu de 37, moins quand l'écran rétrécit). « Contact » est un lien : pas
+   de soulignement */
 .tab.wide { width: auto; padding-inline: var(--wide-pad, 74px); }
-.tab.bug { width: 194px; padding-inline: 0; }
 a.slant { text-decoration: none; }
 /* le nom du joueur connecté : un nom long (jusqu'à 40 caractères) s'arrête sur « … » plutôt que d'élargir la barre */
 .account-name { display: block; max-width: 13ch; overflow: hidden; text-overflow: ellipsis; padding-right: .08em; }
@@ -248,29 +267,28 @@ a.slant { text-decoration: none; }
 @media (max-width: 1399px) { .bar.intro { --wide-pad: 56px; } }
 @media (max-width: 1279px) { .bar.intro { --wide-pad: 37px; } }
 @media (max-width: 1100px) { .bar.intro { --wide-pad: 22px; } }
-/* « Signaler un bug » : son mot quand la barre a la place, sinon une icône (barre plus étroite, plus bas) */
-.bug-icon { display: none; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: square; transform: skewX(-10deg); }
+/* « Annuler » et « Signaler un bug » : leur icône, quelle que soit la largeur de l'écran, penchée comme le texte
+   des onglets. L'insecte est au trait ; la flèche de retour d'« Annuler » est pleine */
+.tab-icon { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: square; transform: skewX(-10deg); }
+.tab.undo .tab-icon { fill: currentColor; stroke: none; }
 /* écran moins large, pendant la partie : le titre passe à 79 % (à pleine taille, il laisserait trop peu de
-   place à l'affiche), « Signaler un bug » passe en icône, les onglets se resserrent ; enfin, sur l'accueil
-   aussi, le titre et les onglets rapetissent. L'affiche et son badge Expert restent : c'est le titre qui se
-   raccourcit pour leur faire de la place (fitTitle) */
+   place à l'affiche), les onglets se resserrent ; enfin, sur l'accueil aussi, le titre et les onglets
+   rapetissent. L'affiche et son badge Expert restent : c'est le titre qui se raccourcit pour leur faire de la
+   place (fitTitle) */
 @media (min-width: 1001px) and (max-width: 1736px) {
   .bar:not(.intro) { --brand-scale: .79; }
 }
 @media (max-width: 1643px) {
-  .tab, .tab.bug { padding-inline: 28px; }
-  .tab.bug { width: auto; }
-  .bug-icon { display: block; }
-  .bug-label { display: none; }
+  .tab { padding-inline: 28px; }
 }
 @media (max-width: 1100px) {
-  .tab, .tab.bug { padding-inline: 22px; }
+  .tab { padding-inline: 22px; }
 }
 @media (max-width: 1000px) {
   .bar { --brand-scale: .79; }
 }
 @media (max-width: 900px) {
-  .tab, .tab.bug { --h: 50px; --lip-h: 6px; --cut: 22px; padding-inline: 18px; font-size: 20px; }
+  .tab { --h: 50px; --lip-h: 6px; --cut: 22px; padding-inline: 18px; font-size: 20px; }
   .tab.wide { width: auto; padding-inline: 18px; }
   .tabs { margin-right: 8px; }
   .tabs > * + * { margin-left: -21px; }
@@ -286,6 +304,56 @@ a.slant { text-decoration: none; }
 @media (pointer: coarse) and (min-width: 701px) {
   .bar { height: 36px; }
   .bar-inner { width: calc(100% / .75); scale: .75; transform-origin: 0 0; }
+}
+/* tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) : les textes de la barre à 85 %. Sur
+   écran tactile, la barre aux trois quarts n'est plus réduite d'un bloc (scale, juste au-dessus) : Safari la
+   dessinait comme une image avant de la réduire, et ses textes en sortaient flous. Chaque mesure est ici
+   multipliée par --k (0,75 au doigt, 1 sinon) : même mise en page, des textes dessinés nets à leur taille. La
+   forme du titre, sans texte, garde sa réduction (transform) */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .bar { --k: 1; }
+  .bar-inner { height: calc(48px * var(--k)); }
+  .brand { --brand-w: calc(((var(--title-w) + 49.041px) * var(--brand-scale) - 27.38px) * var(--k)); height: calc(68px * var(--k)); }
+  .brand-shape { left: calc(-27.38px * var(--k)); transform: scale(calc(var(--brand-scale) * var(--k))); }
+  .brand-title {
+    width: calc(var(--title-w) * var(--brand-scale) * var(--k)); height: calc(68px * var(--brand-scale) * var(--k));
+    font-size: calc(36px * .85 * var(--brand-scale) * var(--k));
+  }
+  .matchup { height: calc(48px * var(--k)); margin: 0 calc(-70px * var(--k)) 0 calc(-32px * var(--k)); }
+  .plate { height: calc(40px * var(--k)); font-size: calc(28px * .85 * var(--k)); line-height: calc(40px * var(--k)); }
+  .plate.hero {
+    padding: 0 calc(28px * var(--k)) 0 calc(50px * var(--k));
+    clip-path: polygon(0 0, calc(100% - 24.25px * var(--k)) 0, 100% 100%, calc(24.25px * var(--k)) 100%);
+  }
+  .plate.villain {
+    margin-left: calc(6px * var(--k)); padding: 0 calc(85px * var(--k)) 0 calc(30px * var(--k));
+    clip-path: polygon(calc(24.25px * var(--k)) 0, 100% 0, calc(100% - 24.25px * var(--k)) 100%, 0 100%);
+  }
+  .vs { width: calc(31.0062px * var(--k)); height: calc(25.987px * var(--k)); margin-left: calc(-1px * var(--k)); }
+  .expert { top: calc(2px * var(--k)); width: calc(95.5px * var(--k)); height: calc(26px * var(--k)); margin-left: calc(-63px * var(--k)); }
+  .expert-frame { left: calc(3.686px * var(--k)); width: calc(88.1245px * var(--k)); height: calc(26px * var(--k)); }
+  .expert-dot { left: calc(20px * var(--k)); top: calc(8px * var(--k)); width: calc(6px * var(--k)); height: calc(6px * var(--k)); }
+  .expert-bar { left: calc(4.5px * var(--k)); top: calc(23px * var(--k)); width: calc(56px * var(--k)); height: calc(3px * var(--k)); }
+  .expert-hook { left: calc(3.773px * var(--k)); top: calc(17px * var(--k)); width: calc(7.72742px * var(--k)); height: calc(7px * var(--k)); }
+  .expert-label {
+    left: calc(13px * var(--k)); top: calc(-9px * var(--k)); width: calc(79px * var(--k)); height: calc(40px * var(--k));
+    font-size: calc(16px * .85 * var(--k));
+  }
+  .tabs { margin-right: calc(20px * var(--k)); }
+  .tabs > * + * { margin-left: calc(-23px * var(--k)); }
+  .tab {
+    --h: calc(55px * var(--k)); --lip-h: calc(7px * var(--k)); --cut: calc(24.25px * var(--k)); gap: calc(8px * var(--k));
+    padding-inline: calc(28px * var(--k)); font-size: calc(24px * .85 * var(--k));
+  }
+  .tab.wide { padding-inline: calc(var(--wide-pad, 74px) * var(--k)); }
+  .tab :deep(svg) { width: calc(25px * var(--k)); height: calc(25px * var(--k)); }
+}
+@media (min-width: 1024px) and (max-width: 1100px) {
+  .tab { padding-inline: calc(22px * var(--k)); }
+}
+@media (pointer: coarse) and (min-width: 1024px) and (max-width: 1365px) {
+  .bar { --k: .75; }
+  .bar-inner { width: auto; scale: none; }
 }
 /* téléphones : les onglets passent sous le titre, sur deux rangées s'il le faut */
 @media (max-width: 700px) {

@@ -6,19 +6,22 @@
 
 import {
   CARD_DEFINITIONS, DEFINITION_BY_ID, DEFINITION_BY_CODE, addImportedDefinitions, SCENARIOS, MODULAR_SETS, PRECON_DECKS,
-  AVAILABLE_HEROES, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS
+  AVAILABLE_HEROES, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, STANDARD_SETS, EXPERT_SETS, modularCountOf, standardSetOf, expertSetOf
 } from '../data.js'
 import { heroRules, scenarioRules } from '../rules.js'
 import { SAVED_GAME_VERSION } from '../savedGame.js'
 import {
   definitionOf, cardName, cardsInZone, isInScenarioDeck, plural, listInFrench, logMessage, random, randomIndex,
-  uniqueId, shuffleZone, activeVillainCard, startingThreatOf, identityCard, heroPilesOf, ofName, CAPTIVES_ZONE
+  uniqueId, shuffleZone, activeVillainCard, startingThreatOf, identityCard, heroPilesOf, ofName, inHeroRow, CAPTIVES_ZONE
 } from './state.js'
 import { SPOTS, nextEncounterSpot, nextHeroSpot } from './layout.js'
 import { moveCard, entryTokensText } from './moves.js'
+import { attachCard, canAttach } from './attachments.js'
 import { dealEncounterCardsToPlayer, drawCard, putOwnAllyUnder } from './piles.js'
 import { handSize } from './turns.js'
 import { byStage, revealVillainStage } from './villains.js'
+import { setModularsAside } from './theHood.js'
+import { setSetsAside, syncThresholdWithVillain, runAgeOfApocalypseEffect } from './ageOfApocalypse.js'
 import { BASIC_UPGRADES, drawCampaignObligation, upgradeHitPoints } from '../campaignLog.js'
 
 /* ---------------------------------------------------------------------------------------------------- */
@@ -39,16 +42,29 @@ export function setupSummary(setup) {
   else if (modularNames.length) modularText = `, module${several ? 's' : ''} ${listInFrench(modularNames)}`
   let difficulty = setup.expert ? 'expert' : 'standard'
   if (randomChoices.includes('expert')) difficulty = 'difficulté tirée au hasard'
-  return `${modularText}, ${difficulty}`
+  return `${modularText}, ${difficulty}${difficultySetsNote(setup)}`
+}
+
+/**
+ * Les sets de difficulté qui ne sont pas ceux par défaut (data.js STANDARD_SETS, EXPERT_SETS) : « (Standard II) »,
+ * « (Standard II et Expert II) » ; Expert II n'est nommé qu'en expert, ou si la difficulté a été tirée au hasard. '' sinon.
+ */
+function difficultySetsNote(setup) {
+  const mayBeExpert = setup.expert || (setup.randomChoices ?? []).includes('expert')
+  const names = [
+    standardSetOf(setup) !== 'standard' ? STANDARD_SETS.find(set => set.id === standardSetOf(setup))?.name : '',
+    mayBeExpert && expertSetOf(setup) !== 'expert' ? EXPERT_SETS.find(set => set.id === expertSetOf(setup))?.name : ''
+  ].filter(Boolean)
+  return names.length ? ` (${listInFrench(names)})` : ''
 }
 
 /**
  * Sets modulaires tirés au hasard, parmi ceux des boîtes proposées (AVAILABLE_PACKS) : autant que le scénario
- * en prend (un, ou plusieurs pour Crossbones et Crâne Rouge), tous différents, jamais un set que le scénario
- * utilise déjà (Patrouille d'Hydra de Taskmaster).
+ * en prend (un, ou plusieurs pour Crossbones et Crâne Rouge, 7 pour The Hood : modularCountOf), tous différents,
+ * jamais un set que le scénario utilise déjà (Patrouille d'Hydra de Taskmaster).
  */
 function drawRandomModulars(scenario) {
-  const wanted = Math.max(1, scenario.advisedModulars.length)
+  const wanted = modularCountOf(scenario)
   const alreadyUsed = scenarioRules(scenario.id).extraSets ?? []
   const pool = AVAILABLE_MODULAR_SETS.filter(modular => !alreadyUsed.includes(modular.id))
   const picked = []
@@ -86,6 +102,8 @@ export function drawRandomHeroAndScenario(options) {
  *                        sont gardés tels quels)
  *   modulars             identifiants des sets modulaires, ou 'random' (tirés ici)
  *   expert               difficulté expert, ou 'random' (tirée ici)
+ *   standardSet?         'standard' (par défaut) ou 'standard_ii' : le set Standard du paquet Rencontre
+ *   expertSet?           'expert' (par défaut) ou 'expert_ii' : le set ajouté en expert (data.js EXPERT_SETS)
  *   deckLabel            nom du deck pour le journal ("précon Justice")
  *   randomChoices?       ce qui a déjà été tiré au hasard (« Recommencer » rejoue le même tirage)
  *   importedDefinitions? fiches lues sur MarvelCDB avec un deck importé
@@ -135,6 +153,9 @@ export function newGame(options, layout) {
     cards: [], log: [], counters: [], turn: 1, phase: 'hero', accelerationTokens: 0, mulliganTaken: false, topZIndex: 10,
     setup: {
       hero: options.hero, deckList: options.deckList, scenario: scenario.id, modulars, expert: !!expert,
+      // les sets de difficulté, gardés seulement quand ce ne sont pas ceux par défaut (Standard II, Expert II)
+      ...(options.standardSet && options.standardSet !== 'standard' ? { standardSet: options.standardSet } : {}),
+      ...(options.expertSet && options.expertSet !== 'expert' ? { expertSet: options.expertSet } : {}),
       deckLabel: options.deckLabel, randomChoices: [...(options.randomChoices ?? []), ...newRandomChoices],
       // pour les campagnes et l'espace connecté (game/playerStats.js) : le deck joué, la campagne, l'identifiant de la partie
       ...(options.deckKey ? { deckKey: options.deckKey } : {}),
@@ -179,9 +200,9 @@ export function newGame(options, layout) {
     firstVillain = setUpCrew(game, layout, rules, expert, addCard)
     addCard(mainSchemeStages[0].id, 'encounter', 'table', { zIndex: 3, ...SPOTS.crewMainScheme(layout) })
   } else {
-    firstVillain = setUpVillainStages(game, layout, rules, expert, addCard)
-    // la manigance principale : son premier stade sur la table (face A), les autres de côté
-    addCard(mainSchemeStages[0].id, 'encounter', 'table', { zIndex: 3, ...SPOTS.mainScheme(layout) })
+    firstVillain = rules.horsemen ? setUpHorsemen(game, layout, rules, expert, addCard) : setUpVillainStages(game, layout, rules, expert, addCard)
+    // la manigance principale : son premier stade sur la table (face A, à droite des Cavaliers), les autres de côté
+    addCard(mainSchemeStages[0].id, 'encounter', 'table', { zIndex: 3, ...(rules.horsemen ? SPOTS.crewMainScheme(layout) : SPOTS.mainScheme(layout)) })
     for (const stage of mainSchemeStages.slice(1)) addCard(stage.id, 'encounter', 'setAside')
     buildEncounterDeck(game, rules, addCard, setupReport)
     // campagne : les Armes Expérimentales entrées en jeu dans Crossbones rejoignent le paquet Rencontre
@@ -192,6 +213,10 @@ export function newGame(options, layout) {
       if (definition.set !== `${options.hero}_nemesis`) continue
       for (let copy = 0; copy < definition.quantity; copy++) addCard(definition.id, 'encounter', 'setAside')
     }
+    if (rules.horsemen) {
+      const order = listInFrench(game.crew.map(set => `« ${cardName(cardsInZone(game, 'table').find(card => definitionOf(card).set === set))} »`))
+      setupReport.unshift(`les quatre Cavaliers révélés dans un ordre tiré au hasard, de gauche à droite (${order}), jeton Actif sur « ${firstVillain.name} »`)
+    }
   }
 
   game.counters = [
@@ -199,6 +224,8 @@ export function newGame(options, layout) {
     { label: `${firstVillain.name} ${firstVillain.stage}`, value: firstVillain.hitPoints, color: 'var(--enc)' },
     { label: `Menace /${mainSchemeStages[0].threshold ?? '?'}`, value: mainSchemeStages[0].startingThreat ?? 0, color: 'var(--threat)' }
   ]
+  // Apocalypse : le seuil X, la valeur imprimée de ses PV
+  syncThresholdWithVillain(game)
 
   // Docteur Strange : le deck Invocation à part, face visible (sa carte du dessus est toujours visible)
   for (const definition of CARD_DEFINITIONS) {
@@ -219,8 +246,11 @@ export function newGame(options, layout) {
   const { texts: cardsAsideAtStart, missing: cardsAsideMissing } = putStartingCardsAside(game, addCard)
   // l'« Une fois révélé » de la première étape du méchant, une fois le paquet Rencontre prêt : en expert,
   // Rhino (II) commence la partie et révèle Casser et Emporter (rules.js villainStages)
-  const firstVillainCard = !rules.crew && cardsInZone(game, 'table').find(card => definitionOf(card).type === 'villain')
+  const firstVillainCard = !game.crew && cardsInZone(game, 'table').find(card => definitionOf(card).type === 'villain')
   const villainRevealNote = firstVillainCard ? revealVillainStage(game, firstVillainCard, layout, { quiet: true }) : ''
+  // « Attribuez à chaque joueur une carte Rencontre face cachée » (rules.js dealAtSetup : En Sabah Nur ; Unus en expert)
+  const dealCount = rules.dealAtSetup?.[expert ? 'expert' : 'standard'] ?? 0
+  const dealNote = dealCount ? `Mise en place de la manigance : ${dealEncounterCardsToPlayer(game, layout, dealCount)}.` : ''
   // les cartes lues sur MarvelCDB restent avec la partie : un rechargement ou « Recommencer » les rajoute
   const importedDefinitions = [...new Set(game.cards.map(card => card.definitionId))]
     .map(definitionId => DEFINITION_BY_ID[definitionId]).filter(definition => definition?.pack === 'marvelcdb')
@@ -236,7 +266,7 @@ export function newGame(options, layout) {
 
   logStartOfGame(game, {
     heroDefinition, scenario, firstVillain, startingHandSize, cardsInPlayAtStart, cardsAsideAtStart, cardsAsideMissing, setupReport,
-    villainRevealNote, deckLabel: options.deckLabel
+    villainRevealNote, dealNote, deckLabel: options.deckLabel
   })
   if (campaignNote) logMessage(game, campaignNote, true)
   return game
@@ -332,7 +362,7 @@ function putStartingCardsInPlay(game, layout, entries) {
       const definition = DEFINITION_BY_CODE[code]
       const copies = definition ? cardsInZone(game, 'playerDeck').filter(candidate => candidate.definitionId === definition.id) : []
       for (const card of copies) {
-        moveCard(game, card, 'table', { ...nextHeroSpot(game, layout), layout, faceDown }, true)
+        moveCard(game, card, 'table', { ...nextHeroSpot(game, layout, card, { faceDown }), layout, faceDown }, true)
         card.side = 0
         if (tokens) card.tokens = tokens
       }
@@ -366,7 +396,8 @@ function putStartingCardsAside(game, addCard) {
       }
       const inDeck = cardsInZone(game, 'playerDeck').filter(card => card.definitionId === definition.id)
       for (const card of inDeck) moveCard(game, card, pile.zone, {}, true)
-      for (let copy = inDeck.length; copy < copies; copy++) addCard(definition.id, 'player', pile.zone)
+      // les cartes d'un deck Rencontre de l'identité (le deck Ninja d'Elektra) sont des cartes Rencontre
+      for (let copy = inDeck.length; copy < copies; copy++) addCard(definition.id, pile.encounter ? 'encounter' : 'player', pile.zone)
       const count = Math.max(inDeck.length, copies)
       if (count) names.push(`${count > 1 ? `${count} ` : ''}« ${definition.name} »`)
     }
@@ -413,15 +444,37 @@ function setUpCrew(game, layout, rules, expert, addCard) {
 }
 
 /**
+ * Les Quatre Cavaliers (rules.js horsemen) : les quatre méchants révélés dans un ordre tiré au hasard, de gauche à
+ * droite (version A, B en expert), le jeton Actif sur celui de gauche ; contrairement aux Démolisseurs, un seul
+ * paquet Rencontre, avec sets modulaires, Standard (et Expert), obligation et Némésis. Rend la fiche du méchant actif.
+ */
+function setUpHorsemen(game, layout, rules, expert, addCard) {
+  const sets = [...rules.horsemen]
+  for (let index = sets.length - 1; index > 0; index--) {
+    const other = randomIndex(index + 1)
+    ;[sets[index], sets[other]] = [sets[other], sets[index]]
+  }
+  game.crew = sets
+  game.activeVillainSet = sets[0]
+  sets.forEach((set, column) => {
+    const [versionA, versionB] = CARD_DEFINITIONS.filter(definition => definition.type === 'villain' && definition.set === set).sort(byStage)
+    addCard((expert ? versionB : versionA).id, 'encounter', 'table', { zIndex: 2, ...SPOTS.crewVillain(layout, column) })
+  })
+  return definitionOf(activeVillainCard(game))
+}
+
+/**
  * Un seul méchant : ses étapes I et II en standard, II et III en expert (un scénario dont les cartes
- * expert forment un set à part, Kang Expert, joue toutes les étapes de ce set) — la première sur la
- * table, les autres de côté. Rend la fiche de la première étape du méchant.
+ * expert forment un set à part, Kang Expert, joue toutes les étapes de ce set ; un autre peut les nommer,
+ * rules.js stagesUsed : Apocalypse II, III et IV) — la première sur la table, les autres de côté. Rend la
+ * fiche de la première étape du méchant.
  */
 function setUpVillainStages(game, layout, rules, expert, addCard) {
   const villainSet = expert && rules.expertSet ? rules.expertSet : game.setup.scenario
   const allStages = CARD_DEFINITIONS.filter(definition => definition.type === 'villain' && definition.set === villainSet).sort(byStage)
   let usedStages = allStages.slice(0, 2)
   if (rules.expertSet) usedStages = allStages
+  else if (rules.stagesUsed) usedStages = allStages.filter(definition => rules.stagesUsed[expert ? 'expert' : 'standard'].includes(definition.stage))
   else if (expert) usedStages = allStages.slice(1, 3)
   const firstVillain = usedStages[0]
   // mot-clé Ténacité (Kang) : le méchant commence avec une carte d'état Tenace
@@ -430,9 +483,12 @@ function setUpVillainStages(game, layout, rules, expert, addCard) {
   return firstVillain
 }
 
-/** Les sets Rencontre d'une partie à un seul méchant : le scénario, ses autres sets, les modulaires, Standard (et Expert). */
+/**
+ * Les sets Rencontre d'une partie à un seul méchant : le scénario, ses autres sets, les modulaires, Standard (ou
+ * Standard II), et en expert Expert (ou Expert II).
+ */
 const encounterSetsOf = (setup, rules) =>
-  [setup.scenario, ...(rules.extraSets ?? []), ...setup.modulars, 'standard', ...(setup.expert ? ['expert'] : [])]
+  [setup.scenario, ...(rules.extraSets ?? []), ...setup.modulars, standardSetOf(setup), ...(setup.expert ? [expertSetOf(setup)] : [])]
 
 /**
  * Le paquet Rencontre d'un seul méchant : set du méchant, autres sets du scénario, set(s) modulaire(s),
@@ -458,27 +514,45 @@ function buildEncounterDeck(game, rules, addCard, setupReport) {
 /**
  * La mise en place imprimée sur la face 1A de la manigance principale (rules.js) : les cartes qu'elle met
  * en jeu (une carte nommée, ou la première d'un type depuis le dessus du paquet mélangé, les cartes
- * au-dessus retournant dans le paquet : l'environnement de L'Homme Absorbant), les cartes mises de côté
+ * au-dessus retournant dans le paquet : l'environnement de L'Homme Absorbant ; un soutien dans la rangée du
+ * héros, sous son contrôle, et une carte attachée au méchant : J. Jonah Jameson et la Queue du Scorpion), les cartes mises de côté
  * (Le Dormeur, les Empire de Kang), et le deck propre au scénario (Armes Expérimentales, Manigance Annexe), mélangé
  * avec les autres paquets avant la main de départ (newGame).
  * Chaque étape est ajoutée à `setupReport` pour le message de début de partie.
  */
 function applyScenarioSetup(game, layout, rules, addCard, setupReport) {
+  // Le Fauve Noir : des sets entiers de côté, avant que leurs environnements « Mise en place » n'entrent en jeu
+  if (rules.asideSets) setupReport.push(setSetsAside(game, rules.asideSets))
+  // les cartes « Mise en place » des sets de la partie (Ennemi Redoutable, de Standard II ; Réserve de Gènes…), avant
+  // tout le reste : une carte cherchée par son type (un environnement) ne peut pas être elles
+  putSetupCardsInPlay(game, layout, setupReport)
+  // The Hood : les sets modulaires de côté, un seul mélangé dans le paquet Rencontre
+  if (rules.asideModulars) setupReport.push(setModularsAside(game))
   if (rules.setupSteps?.some(step => step.type)) shuffleZone(game, 'encounterDeck')
   for (const step of rules.setupSteps ?? []) {
+    if (step.expertOnly && !game.setup.expert) continue
     const encounterDeck = cardsInZone(game, 'encounterDeck')
+    // une carte de ce type, du set `set` s'il est donné : la dernière du paquet, qui vient d'être mélangé (au hasard)
     const card = step.cardId
       ? encounterDeck.find(candidate => candidate.definitionId === step.cardId)
-      : encounterDeck.findLast(candidate => definitionOf(candidate).type === step.type)
+      : encounterDeck.findLast(candidate => definitionOf(candidate).type === step.type && (!step.set || definitionOf(candidate).set === step.set))
     if (!card) continue
-    moveCard(game, card, 'table', nextEncounterSpot(game, layout), true) // avec ses jetons (enterPlay)
+    // le méchant est déjà sur la table : la carte qui s'y attache se pose sur lui, puis glisse dessous
+    const villain = step.attachToVillain ? cardsInZone(game, 'table').find(candidate => definitionOf(candidate).type === 'villain') : null
+    // un soutien Rencontre passe sous votre contrôle, dans votre rangée (inHeroRow)
+    const isControlled = inHeroRow({ ...card, faceUp: true })
+    const spot = (villain && { x: villain.x, y: villain.y }) || (isControlled ? nextHeroSpot(game, layout, card) : nextEncounterSpot(game, layout, card))
+    moveCard(game, card, 'table', spot, true) // avec ses jetons (enterPlay)
+    if (villain && canAttach(game, card, villain)) attachCard(game, card, villain, layout, { quiet: true })
     if (definitionOf(card).type === 'side_scheme') card.threat = startingThreatOf(card)
     const ally = step.allyUnder ? putOwnAllyUnder(game, card, layout) : null
     const counts = [card.tokens ? entryTokensText(card) || plural(card.tokens, 'jeton') : '', card.threat ? plural(card.threat, 'menace') : ''].filter(Boolean)
     const withCounts = counts.length ? ` avec ${counts.join(' et ')}` : ''
     const allyNote = ally ? ` (« ${cardName(ally)} » dessous, face cachée)` : ''
-    const engaged = definitionOf(card).type === 'minion' ? ', engagé avec vous' : ''
-    setupReport.push(`« ${cardName(card)} »${withCounts}${allyNote} en jeu${engaged}`)
+    let where = definitionOf(card).type === 'minion' ? ', engagé avec vous' : ''
+    if (isControlled) where = ', sous votre contrôle'
+    if (card.attachedToId) where = `, attachée à « ${cardName(villain)} »`
+    setupReport.push(`« ${cardName(card)} »${withCounts}${allyNote} en jeu${where}`)
   }
   // chaque exemplaire mis de côté (Le Dormeur, les 4 Empire de Kang)
   for (const definitionId of rules.setAside ?? []) {
@@ -486,6 +560,8 @@ function applyScenarioSetup(game, layout, rules, addCard, setupReport) {
     for (const card of copies) moveCard(game, card, 'setAside', {}, true)
     if (copies.length) setupReport.push(`${copies.length > 1 ? `${copies.length} ` : ''}« ${DEFINITION_BY_ID[definitionId].name} » de côté`)
   }
+  // ce que la table fait ensuite (rules.js setupEffects : Apocalypse, un sbire PRÉLAT mis de côté révélé au hasard)
+  for (const effect of rules.setupEffects ?? []) setupReport.push(runAgeOfApocalypseEffect(game, effect, null, layout))
   // Kang : les étapes II et III attendent de côté
   if (rules.kang) {
     const kangStagesAside = cardsInZone(game, 'setAside').filter(card => definitionOf(card).type === 'villain').length
@@ -511,12 +587,27 @@ function applyScenarioSetup(game, layout, rules, addCard, setupReport) {
 }
 
 /**
+ * Les cartes Rencontre « Mise en place. Permanent. » (data : setupInPlay) entrent en jeu au lieu d'être mélangées
+ * dans le paquet : Ennemi Redoutable (set Standard II), sur sa face A en standard, sur sa face B en expert
+ * (expertSide). Chacune est ajoutée au rapport de mise en place.
+ */
+function putSetupCardsInPlay(game, layout, setupReport) {
+  for (const card of cardsInZone(game, 'encounterDeck').filter(candidate => definitionOf(candidate).setupInPlay)) {
+    const definition = definitionOf(card)
+    card.side = game.setup.expert && definition.expertSide ? definition.expertSide : 0
+    moveCard(game, card, 'table', nextEncounterSpot(game, layout, card), true)
+    const side = definition.expertSide ? `, face ${card.side ? 'Expert' : 'Standard'}` : ''
+    setupReport.push(`« ${cardName(card)} » en jeu${side}`)
+  }
+}
+
+/**
  * Les messages du début de partie : le résumé, les paquets, l'« Une fois révélé » du méchant, la main de
  * départ, ce qui reste à faire. La mise en place de l'identité vient après le mulligan (applyIdentitySetup).
  */
 function logStartOfGame(game, {
   heroDefinition, scenario, firstVillain, startingHandSize, cardsInPlayAtStart = [], cardsAsideAtStart = [], cardsAsideMissing = 0, setupReport,
-  villainRevealNote, deckLabel
+  villainRevealNote, dealNote, deckLabel
 }) {
   const title = scenario.title ? ` (${scenario.title})` : ''
   logMessage(game, `Partie : ${heroDefinition.name} (${deckLabel}) contre ${scenario.villainName}${title}${setupSummary(game.setup)}.`, true)
@@ -528,12 +619,13 @@ function logStartOfGame(game, {
   const placed = [cardsInPlayAtStart.length ? `${listInFrench(cardsInPlayAtStart)} en jeu` : '', ...cardsAsideAtStart].filter(Boolean)
   const placedNote = placed.length ? `, et ${placed.join(', ')} (mise en place ${ofName(heroDefinition.name)})` : ''
   const start = `Vous commencez en alter ego (${heroDefinition.backName}) avec ${startingHandSize} cartes${placedNote}.`
-  if (game.crew) {
+  if (game.crew && !scenarioRules(scenario.id).horsemen) {
     logMessage(game, `Paquet : ${deckSize} cartes · un paquet Rencontre de 15 cartes par méchant, ni obligation ni Némésis.`)
     logMessage(game, `${start} Les quatre méchants et leurs manigances annexes sont en jeu, jeton Actif sur « ${firstVillain.name} » : les piles Rencontre affichées sont les siennes. Retournez la manigance (F) pour passer au stade 1B.`, true)
   } else {
     logMessage(game, `Paquet : ${deckSize} cartes · Rencontre : ${cardsInZone(game, 'encounterDeck').length} cartes · Némésis mis de côté.`)
     if (villainRevealNote) logMessage(game, villainRevealNote, true)
+    if (dealNote) logMessage(game, dealNote, true)
     if (setupReport.length) logMessage(game, `${start} Mise en place de la manigance faite (${setupReport.join(', ')}) : retournez-la (F) pour passer au stade 1B.`, true)
     else logMessage(game, `${start} Lisez la face A de la manigance, appliquez sa mise en place puis retournez-la (F).`, true)
   }
@@ -583,14 +675,14 @@ export function identitySetupOf(game) {
 
 /**
  * La carte de la mise en place de l'identité rejoint la main, ou entre en jeu (setup.intoPlay) : une manigance
- * annexe de joueur (Cable) dans la zone Rencontre, avec sa menace de départ, une autre carte (le soutien Climat
+ * annexe de joueur (Cable) sur la rangée du méchant, à droite de la manigance, avec sa menace de départ, une autre carte (le soutien Climat
  * de Tornade) à côté de l'identité ; le paquet est mélangé s'il a été fouillé (setup.shufflesDeck). Rend la carte.
  */
 function takeIdentitySetupCard(game, layout, card, setup) {
   let outcome = 'rejoint votre main'
   if (setup.intoPlay) {
     const isSideScheme = definitionOf(card).type === 'side_scheme'
-    moveCard(game, card, 'table', isSideScheme ? nextEncounterSpot(game, layout) : { ...nextHeroSpot(game, layout), layout }, true)
+    moveCard(game, card, 'table', isSideScheme ? nextEncounterSpot(game, layout, card) : { ...nextHeroSpot(game, layout, card), layout }, true)
     card.side = 0
     if (isSideScheme) card.threat = startingThreatOf(card)
     outcome = `entre en jeu${card.threat ? ` avec ${plural(card.threat, 'menace')}` : ''}`

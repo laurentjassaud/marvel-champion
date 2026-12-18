@@ -11,8 +11,10 @@
 //   counters: [{label, value, color}, …]  les trois compteurs du haut de l'écran :
 //                                 0 PV du héros, 1 PV du méchant, 2 menace de la manigance principale
 //                                 (libellé "Menace /7" : le seuil est après la barre)
-//   setup: {hero, deckList, scenario, modulars, expert, deckLabel, randomChoices, importedDefinitions?, deckKey?,
-//           campaignId?, uid?}  (les trois derniers pour les campagnes et l'espace connecté : game/playerStats.js)
+//   setup: {hero, deckList, scenario, modulars, expert, standardSet?, expertSet?, deckLabel, randomChoices,
+//           importedDefinitions?, deckKey?, campaignId?, uid?}  (les trois derniers pour les campagnes et l'espace
+//                                 connecté : game/playerStats.js) ; standardSet : 'standard' (sans lui) ou 'standard_ii',
+//                                 expertSet : 'expert' (sans lui) ou 'expert_ii', ajouté en expert (data.js STANDARD_SETS)
 //                                 la mise en place jouée (choix au hasard résolus) : « Recommencer » la rejoue.
 //                                 deckList : [identifiant de carte, exemplaires][] ; modulars : identifiants
 //                                 des sets modulaires ; randomChoices : ce qui a été tiré au hasard
@@ -29,9 +31,11 @@
 //                                 (Bouclier de Captain America)
 //   identitySetupChoice?: true    cette mise en place attend le choix du joueur, après le mulligan (T'Challa :
 //                                 laquelle de ses améliorations Black Panther ; setup.js)
-//   crew?: string[]               plusieurs méchants à la fois (Les Démolisseurs) : leurs sets Rencontre
-//   activeVillainSet?: string     set du méchant qui a le jeton Actif ; les zones encounterDeck et
-//                                 encounterDiscard sont partagées, les piles en service sont ses cartes
+//   crew?: string[]               plusieurs méchants à la fois (Les Démolisseurs, Les Quatre Cavaliers) : leurs sets,
+//                                 de gauche à droite
+//   activeVillainSet?: string     set du méchant qui a le jeton Actif ; Démolisseurs : les zones encounterDeck et
+//                                 encounterDiscard sont partagées, les piles en service sont ses cartes (les
+//                                 Cavaliers n'ont qu'un paquet Rencontre : villainsHaveOwnDecks)
 //   pendingStageChange?: {…}      Kang : changement de stade qui attend la fin de la phase (villains.js)
 //   discardedUpgrades?: string[]  améliorations du registre de campagne passées par une défausse pendant la
 //                                 partie, même ressorties depuis (moves.js) : une Tech utilisée quitte le registre
@@ -64,7 +68,7 @@
 // et, mesurés à l'écran, la place du décor du méchant : villainInset, heroInset, villainHud (layout.js).
 
 import { CARD_DEFINITIONS, DEFINITION_BY_ID, DEFINITION_BY_CODE, ZONE_LABELS, CHARACTER_TYPES, SCHEME_TYPES, PAWN_KIND_BY_ID } from '../data.js'
-import { heroRules, scenarioRules, SHADOW_OF_THE_PAST_ID } from '../rules.js'
+import { heroRules, scenarioRules, isShadowOfThePast, DAMAGE_CARD_RULES } from '../rules.js'
 
 /* ---------------------------------------------------------------------------------------------------- */
 /* Hasard et identifiants                                                                                */
@@ -126,6 +130,12 @@ export const definitionOf = card => DEFINITION_BY_ID[card.definitionId] ?? {}
 
 /** Carte Rencontre (et non carte du joueur). */
 export const isEncounterCard = card => card.owner === 'encounter'
+
+/**
+ * La carte est de votre côté de la table (layout.js : à côté de l'identité ou au-dessus) : une carte du joueur, ou un soutien Rencontre face visible,
+ * qui passe sous votre contrôle (J. Jonah Jameson, Scorpion).
+ */
+export const inHeroRow = card => !isEncounterCard(card) || (card.faceUp && definitionOf(card).type === 'support')
 
 /** Nom de la face en jeu : face C (deuxième face héros), face B (alter ego, verso), sinon face A ; pour un pion, celui de sa sorte. */
 export function cardName(card) {
@@ -201,15 +211,16 @@ export function companionCards(game) {
 export const HERO_PILE_ZONES = ['heroSetAside', 'heroSetAside2']
 /**
  * Les piles de l'identité (rules.js heroPiles : cartes mises de côté, decks à part), sous une seule forme :
- * {zone, label, entries: [{code, copies}], faceDown, shuffled, playsTop, returnsUnder, isDeck} ; copies vaut 0 quand
- * le deck fournit ses exemplaires ; isDeck : un deck (« deck Sens »), ou une pile (« pile Versions »). [] pour un
- * héros sans pile.
+ * {zone, label, entries: [{code, copies}], faceDown, shuffled, playsTop, returnsUnder, encounter, shufflesIn, toEncounter,
+ * isDeck} ; copies vaut 0 quand le deck fournit ses exemplaires ; isDeck : un deck (« deck Sens »), ou une pile (« pile
+ * Versions »). [] pour un héros sans pile.
  */
 export const heroPilesOf = game => (heroRules(game.setup?.hero).heroPiles ?? []).slice(0, HERO_PILE_ZONES.length).map((pile, index) => ({
   zone: HERO_PILE_ZONES[index],
   label: pile.label ?? 'De côté',
   entries: (pile.cards ?? []).map(entry => (typeof entry === 'string' ? { code: entry, copies: 0 } : { code: entry.code, copies: entry.copies ?? 0 })),
   faceDown: !!pile.faceDown, shuffled: !!pile.shuffled, playsTop: !!pile.playsTop, returnsUnder: !!pile.returnsUnder,
+  encounter: !!pile.encounter, shufflesIn: !!pile.shufflesIn, toEncounter: !!pile.toEncounter,
   isDeck: pile.deck !== false
 }))
 /** La pile de l'identité de cette zone, ou null. */
@@ -222,14 +233,20 @@ export const heroPileOfCard = (game, card) => heroPilesOf(game)
 export const isInvocationCard = card => !!definitionOf(card).set?.endsWith('_invocation')
 
 /**
- * Le seul compteur que prend une carte sur la table : 'damage' sur un personnage, 'threat' sur une
- * manigance, 'tokens' (jetons génériques) sur toute autre carte ou sur une carte face cachée ;
- * null hors de la table ou pour un pion.
+ * La règle d'une carte qui reçoit des dégâts sans être un personnage (rules.js damageCards : la Queue du Scorpion),
+ * face visible sur la table ; sinon null.
+ */
+export const damageCardRuleOf = card => (card.zone === 'table' && card.faceUp && !card.isPawn ? DAMAGE_CARD_RULES[card.definitionId] ?? null : null)
+
+/**
+ * Le seul compteur que prend une carte sur la table : 'damage' sur un personnage (et sur une carte qui reçoit des
+ * dégâts : damageCardRuleOf), 'threat' sur une manigance, 'tokens' (jetons génériques) sur toute autre carte ou sur
+ * une carte face cachée ; null hors de la table ou pour un pion.
  */
 export function counterKindOf(card) {
   if (card.zone !== 'table' || card.isPawn) return null
   if (!card.faceUp) return 'tokens'
-  if (isCharacter(card)) return 'damage'
+  if (isCharacter(card) || damageCardRuleOf(card)) return 'damage'
   return SCHEME_TYPES.includes(definitionOf(card).type) ? 'threat' : 'tokens'
 }
 
@@ -241,7 +258,14 @@ export function counterKindOf(card) {
 export const startingThreatOf = card => (definitionOf(card).startingThreat ?? 0) + (definitionOf(card).extraThreatPerHero ?? 0)
 
 /** Ce que le journal ajoute quand une carte est révélée et que son action est dans son menu (L'Ombre du Passé) ; '' sinon. */
-export const revealHint = card => (card.definitionId === SHADOW_OF_THE_PAST_ID ? ' Clic droit sur la carte → Mettre en jeu la Némésis.' : '')
+export const revealHint = card => {
+  if (isShadowOfThePast(card.definitionId)) return ' Clic droit sur la carte → Mettre en jeu la Némésis.'
+  return REVEAL_HINTS[card.definitionId] ?? ''
+}
+/** Rappels d'autres cartes révélées, par identifiant : ce que leur « Une fois révélée » demande (The Hood). */
+const REVEAL_HINTS = {
+  'hod-12': ' Une fois révélée : clic droit sur The Hood → Mélanger un set de côté, puis → Tricherie ; retirez ensuite cette carte de la partie.' // Opération de Recrutement
+}
 
 /* ---------------------------------------------------------------------------------------------------- */
 /* Zones et piles                                                                                        */
@@ -255,6 +279,15 @@ export const DISCARD_ZONES = ['playerDiscard', 'encounterDiscard', 'invocationDi
 
 /** Règles spéciales (rules.js) du scénario de la partie. */
 export const scenarioRulesOf = game => scenarioRules(game.setup?.scenario)
+
+/**
+ * La règle de la carte du scénario qui reçoit des jetons Blessure (rules.js woundCard : J. Jonah Jameson), si c'est
+ * cette carte, face visible sur la table ; sinon null.
+ */
+export function woundCardRuleOf(game, card) {
+  const rule = scenarioRulesOf(game).woundCard
+  return rule && card.zone === 'table' && card.faceUp && card.definitionId === rule.cardId ? rule : null
+}
 
 /**
  * Le deck propre au scénario, à côté du paquet Rencontre ({set, type?, name, shortName, dealsToPlayer?,
@@ -335,11 +368,17 @@ export function shuffleZone(game, zone) {
 /* ---------------------------------------------------------------------------------------------------- */
 
 /**
- * Le paquet ou la défausse Rencontre en service : avec plusieurs méchants (Les Démolisseurs), seulement
- * les cartes du méchant actif ; sinon toute la zone.
+ * Plusieurs méchants ont chacun leur paquet Rencontre (Les Démolisseurs) ; Les Quatre Cavaliers (rules.js horsemen) en
+ * partagent un seul.
+ */
+export const villainsHaveOwnDecks = game => !!game.activeVillainSet && !scenarioRulesOf(game).horsemen
+
+/**
+ * Le paquet ou la défausse Rencontre en service : avec plusieurs méchants qui ont chacun leur paquet (Les
+ * Démolisseurs), seulement les cartes du méchant actif ; sinon toute la zone.
  */
 export const encounterPile = (game, zone) =>
-  cardsInZone(game, zone).filter(card => !game.activeVillainSet || definitionOf(card).set === game.activeVillainSet)
+  cardsInZone(game, zone).filter(card => !villainsHaveOwnDecks(game) || definitionOf(card).set === game.activeVillainSet)
 
 /** Le méchant qui a le jeton Actif (Les Démolisseurs). */
 export const activeVillainCard = game =>

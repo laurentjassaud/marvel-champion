@@ -8,11 +8,14 @@ import {
   definitionOf, cardName, cardLabel, cardsInZone, cardById, isEncounterCard, isCharacter, isAlterEgo, plural,
   logMessage, uniqueId, moveToTop, moveToBottom, DECK_ZONES, DISCARD_ZONES, deckZoneOf, discardZoneOf, zoneLabel,
   scenarioRulesOf, startingThreatOf, revealHint, HERO_PILE_ZONES, heroPileOfZone, heroPileOfCard, companionCards, identityCard,
-  attachmentsOf, CAPTIVES_ZONE
+  attachmentsOf, CAPTIVES_ZONE, shuffleZone
 } from './state.js'
-import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot, nextHeroSpot, keepCardOnTable, placeAttachments } from './layout.js'
+import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot, nextHeroSpot, revealedDealtSpot, keepCardOnTable, placeAttachments } from './layout.js'
 import { unlinkAttachment } from './attachments.js'
 import { refillInvocationDeck } from './piles.js'
+import { runScenarioEffects } from './theHood.js'
+import { syncThresholdWithVillain } from './ageOfApocalypse.js'
+import { chiAfterCardPlayed } from './heroAbilities.js'
 import {
   crewVillainLeftTable, revealVillainStage, defeatVillain, villainHitPointsChanged, villainHitPointsBonus, villainHitPointsBonusNote
 } from './villains.js'
@@ -30,7 +33,9 @@ const MULLIGAN_ENDING_ZONES = ['hand', 'playerDeck']
  *               'discard' ou n'importe quelle défausse sa défausse propre (joueur, Rencontre, Invocation…)
  *   options     {x, y} position sur la table ; faceDown : posée face cachée ; bottom : sous la pioche ;
  *               layout : la disposition de la table, pour garder la carte entière sur la table
- *               (keepCardOnTable) et placer ce qu'amène la défaite du méchant
+ *               (keepCardOnTable) et placer ce qu'amène la défaite du méchant ; effectsLayout : la même, seulement
+ *               pour ce que fait la carte en arrivant (les cartes que vous attribue un stade de The Hood), sans
+ *               ramener la carte sur la table
  *   quiet       ne rien écrire au journal (l'appelant écrit son propre message)
  * Un pion qui quitte la table disparaît. Ce que fait la carte en arrivant :
  *   - en quittant la table, elle est remise à zéro (jetons, dégâts, menace, cartes d'état, inclinaison,
@@ -39,11 +44,12 @@ const MULLIGAN_ENDING_ZONES = ['hand', 'playerDeck']
  *     une défausse, face visible ; ailleurs elle garde sa face, sauf si elle arrive d'une autre zone ;
  *   - en entrant en jeu face visible : ses jetons d'entrée et sa carte Tenace (enterPlay), la menace de départ
  *     d'une manigance annexe (glissée depuis « De côté », où attend celle du set Némésis), et un
- *     environnement défausse les autres si le scénario le veut (discardOtherEnvironments) ;
+ *     environnement défausse les autres si le scénario le veut, ou les autres SITUATION (discardOtherEnvironments) ;
  *   - une étape du méchant ou une manigance principale qui arrive de « De côté » met à jour son compteur ;
  *   - une manigance qui donne des PV au méchant (Klaw « l'Immortel ») les lui donne en entrant en jeu, et
  *     les lui reprend en sortant (villainHitPointsChanged) ;
- *   - un des Démolisseurs qui quitte la table emmène sa manigance (crewVillainLeftTable) ;
+ *   - un des Démolisseurs qui quitte la table emmène sa manigance, et les colonnes de sa droite se resserrent
+ *     (crewVillainLeftTable) ;
  *   - le deck Invocation vidé se remélange (refillInvocationDeck), sans pénalité ; le paquet du joueur et le
  *     paquet Rencontre vidés, eux, ne se reconstituent qu'à la main (shuffleDiscardIntoDeck) ;
  *   - une carte de la main ou du paquet du joueur qui arrive sur la table ou dans une défausse met fin au
@@ -86,11 +92,13 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
     if (options.bottom) moveToBottom(game, card)
     else moveToTop(game, card)
   } else if (HERO_PILE_ZONES.includes(zone)) {
-    // une pile de l'identité : face cachée ou visible selon la pile ; dessous si elle y retourne (Sens)
+    // une pile de l'identité : face cachée ou visible selon la pile ; dessous si elle y retourne (Sens), mélangée si
+    // elle y est mélangée (Ninja)
     const pile = heroPileOfZone(game, zone)
     card.faceUp = !pile?.faceDown
     if (options.bottom || pile?.returnsUnder) moveToBottom(game, card)
     else moveToTop(game, card)
+    if (pile?.shufflesIn && fromZone !== zone) shuffleZone(game, zone)
   } else {
     if (fromZone !== 'table' || zone === 'hand' || DISCARD_ZONES.includes(zone)) card.faceUp = !options.faceDown
     moveToTop(game, card)
@@ -114,7 +122,7 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
     : ''
   const enteringText = [entryTokensText, startingThreatText].filter(Boolean).join(', ')
   if (entersPlayFaceUp) discardOtherEnvironments(game, card)
-  if (zone === 'table' && fromZone === 'setAside') updateCountersForNewStage(game, card)
+  if (zone === 'table' && fromZone === 'setAside') updateCountersForNewStage(game, card, options.layout ?? options.effectsLayout ?? DEFAULT_LAYOUT)
   const isInPlay = zone === 'table' && card.faceUp && !card.isBoost
   const hitPointsChange = wasInPlay !== isInPlay ? villainHitPointsChanged(game, card, isInPlay) : null
 
@@ -136,7 +144,9 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
     logMessage(game, `« ${cardName(card)} » ${detached.text}.`)
   }
   if (leavesPlay) discardAttachmentsOf(game, card)
-  if (game.crew && fromZone === 'table' && zone !== 'table' && definitionOf(card).type === 'villain') crewVillainLeftTable(game, card)
+  // Maître des Arts Martiaux (Iron Fist) : une carte jouée de la main sur la table pose un jeton Chi (heroAbilities.js)
+  if (fromZone === 'hand' && zone === 'table' && card.faceUp) chiAfterCardPlayed(game, card)
+  if (game.crew && fromZone === 'table' && zone !== 'table' && definitionOf(card).type === 'villain') crewVillainLeftTable(game, card, options.layout ?? DEFAULT_LAYOUT)
   if (fromZone === 'invocationDeck' && zone !== 'invocationDeck' && !cardsInZone(game, 'invocationDeck').length) refillInvocationDeck(game)
   if (detached?.result) return detached.result
   return hitPointsChange?.villainDefeated ? defeatVillain(game, hitPointsChange.villain, options.layout ?? DEFAULT_LAYOUT) : undefined
@@ -193,10 +203,11 @@ function resetCard(card) {
 
 /**
  * Une nouvelle étape du méchant ou une nouvelle manigance principale arrive de « De côté » : son compteur
- * prend ses valeurs, et le journal rappelle son « Une fois révélée » quand il se joue à la main (rules.js).
+ * prend ses valeurs, et le journal rappelle son « Une fois révélée » quand il se joue à la main (rules.js), ou
+ * dit ce que la table en a fait (rules.js schemeEffects, onRevealA : les stades 2A et 3A de The Hood).
  * Avec les Démolisseurs, le compteur du méchant suit le méchant actif : il n'est pas touché ici.
  */
-function updateCountersForNewStage(game, card) {
+function updateCountersForNewStage(game, card, layout) {
   const definition = definitionOf(card)
   if (definition.type === 'villain' && !game.crew) {
     // avec les PV que lui donne une manigance en jeu (Klaw « l'Immortel »)
@@ -210,9 +221,13 @@ function updateCountersForNewStage(game, card) {
   if (definition.type === 'main_scheme') {
     Object.assign(game.counters[2], { value: definition.startingThreat ?? 0, label: `Menace /${definition.threshold ?? '?'}` })
     const note = MAIN_SCHEME_NOTES[definition.id]?.onRevealA
-    const advice = note ? `Une fois révélée : ${note}. Puis retournez-la.` : 'Lisez la face A puis retournez-la.'
+    let advice = note ? `Une fois révélée : ${note}. Puis retournez-la.` : 'Lisez la face A puis retournez-la.'
+    const done = card.side ? '' : runScenarioEffects(game, card, 'onRevealA', layout)
+    if (done) advice = `Une fois révélée, fait par la table : ${done}. Retournez-la (F).`
     logMessage(game, `Nouvelle manigance : « ${definition.name} » (${definition.stage}). ${advice}`, true)
   }
+  // Apocalypse : le seuil de la manigance est la valeur imprimée des PV de l'étape d'Apocalypse en jeu
+  syncThresholdWithVillain(game)
 }
 
 /* ---------------------------------------------------------------------------------------------------- */
@@ -250,15 +265,26 @@ export function enterPlay(card) {
 }
 
 /**
- * Personne ne Passe (L'Homme Absorbant) : quand un environnement entre en jeu, chaque autre environnement
- * en jeu est défaussé. Appelé quand une carte arrive face visible sur la table, ou y est retournée.
+ * Quand un environnement entre en jeu, d'autres environnements en jeu sont défaussés : tous avec Personne ne Passe
+ * (L'Homme Absorbant, rules.js oneEnvironment) ; sinon, s'il est SITUATION, les autres environnements SITUATION (Rues
+ * Malfamées : « Une fois révélée : défaussez chaque autre environnement SITUATION en jeu »). Les environnements
+ * permanents (Ennemi Redoutable, Poursuivi par le Passé, data : permanent) ne défaussent rien et ne le sont jamais ;
+ * La Terre Sauvage, en jeu dès la mise en place sans être permanente, l'est par un autre environnement SITUATION.
+ * Appelé quand une carte arrive face visible sur la table, ou y est retournée.
  */
 export function discardOtherEnvironments(game, card) {
-  if (definitionOf(card).type !== 'environment' || !scenarioRulesOf(game).oneEnvironment) return
-  const others = cardsInZone(game, 'table').filter(other => other !== card && other.faceUp && definitionOf(other).type === 'environment')
+  const definition = definitionOf(card)
+  if (definition.type !== 'environment' || definition.permanent) return
+  const oneEnvironment = !!scenarioRulesOf(game).oneEnvironment
+  const isSituation = !!definition.traits?.includes('situation')
+  if (!oneEnvironment && !isSituation) return
+  const others = cardsInZone(game, 'table').filter(other => other !== card && other.faceUp && !other.isBoost
+    && definitionOf(other).type === 'environment' && !definitionOf(other).permanent
+    && (oneEnvironment || !!definitionOf(other).traits?.includes('situation')))
+  const reason = oneEnvironment ? 'un seul environnement en jeu' : 'un seul environnement SITUATION en jeu'
   for (const other of others) {
     moveCard(game, other, 'discard', {}, true)
-    logMessage(game, `« ${cardName(other)} » défaussée : « ${cardName(card)} » la remplace (un seul environnement en jeu).`)
+    logMessage(game, `« ${cardName(other)} » défaussée : « ${cardName(card)} » la remplace (${reason}).`)
   }
 }
 
@@ -266,16 +292,16 @@ export function discardOtherEnvironments(game, card) {
 /* Jouer, prendre, ranger                                                                                */
 /* ---------------------------------------------------------------------------------------------------- */
 
-/** Joue une carte sur la table, à la prochaine place libre de sa rangée (Rencontre ou héros), face visible ou cachée. */
+/** Joue une carte sur la table, à la prochaine place libre de sa rangée (layout.js), face visible ou cachée. */
 export function playToTable(game, layout, card, faceDown = false) {
-  const spot = isEncounterCard(card) ? nextEncounterSpot(game, layout) : nextHeroSpot(game, layout)
+  const spot = isEncounterCard(card) ? nextEncounterSpot(game, layout, card, { faceDown }) : nextHeroSpot(game, layout, card, { faceDown })
   moveCard(game, card, 'table', { ...spot, faceDown })
 }
 
 /**
  * Clic sur une carte dans la fenêtre d'une pile : depuis le paquet ou la défausse du joueur, elle va dans
  * la main ; depuis une autre pile, elle est mise en jeu à sa place (étape du méchant, manigance principale,
- * zone Rencontre ou rangée du héros). Une manigance annexe prend sa menace de départ ; une étape du
+ * ou la rangée de la carte : layout.js). Une manigance annexe prend sa menace de départ ; une étape du
  * méchant posée depuis « De côté » fait son « Une fois révélée » (revealVillainStage).
  */
 export function takeFromPile(game, layout, card, zone) {
@@ -285,10 +311,10 @@ export function takeFromPile(game, layout, card, zone) {
   }
   const type = definitionOf(card).type
   let spot
-  if (!isEncounterCard(card)) spot = nextHeroSpot(game, layout)
+  if (!isEncounterCard(card)) spot = nextHeroSpot(game, layout, card)
   else if (type === 'villain') spot = SPOTS.villain(layout)
   else if (type === 'main_scheme') spot = SPOTS.mainScheme(layout)
-  else spot = nextEncounterSpot(game, layout)
+  else spot = nextEncounterSpot(game, layout, card)
   moveCard(game, card, 'table', spot)
   if (type === 'side_scheme') card.threat = startingThreatOf(card)
   if (type === 'villain' && zone === 'setAside') revealVillainStage(game, card, layout)
@@ -415,7 +441,9 @@ export function levelUpIdentity(game) {
  *   - sinon la carte passe de face cachée à face visible et inversement. Révélée sur la table, elle entre
  *     en jeu (jetons, Tenace, menace de départ) : une carte jouée face cachée, une carte Rencontre reçue
  *     ou glissée face cachée depuis le paquet ; pas un boost, qu'on ne fait que regarder, ni une carte qui
- *     porte déjà quelque chose (un double retournement par erreur ne recharge pas ses jetons). Une
+ *     porte déjà quelque chose (un double retournement par erreur ne recharge pas ses jetons). Une carte
+ *     Rencontre reçue devant l'identité qui entre en jeu rejoint sa rangée (layout.js revealedDealtSpot : un
+ *     sbire sous le méchant…) ; une traîtrise reste où elle est. Une
  *     manigance qui donne des PV au méchant les lui donne, retournée face visible, et les reprend, face
  *     cachée : le méchant peut en être vaincu.
  * Rend ce qu'a donné la défaite du méchant, pour que l'écran le présente ; sinon undefined.
@@ -428,14 +456,18 @@ export function flipCard(game, card, layout = DEFAULT_LAYOUT) {
     return undefined
   }
   if (card.faceUp && definition.backName) {
-    turnToOtherSide(game, card)
+    turnToOtherSide(game, card, layout)
     return undefined
   }
   return turnFaceUpOrDown(game, card, layout)
 }
 
-/** Une carte face visible passe sur son autre face (voir flipCard). */
-function turnToOtherSide(game, card) {
+/**
+ * Une carte face visible passe sur son autre face (voir flipCard). Une manigance principale retournée sur la table fait
+ * son « Une fois révélée » quand la table le peut (rules.js schemeEffects : la Tricherie des stades 1B et 2B de The
+ * Hood), sinon le journal le rappelle.
+ */
+function turnToOtherSide(game, card, layout) {
   const definition = definitionOf(card)
   card.side = card.side ? 0 : 1
   const onTable = card.zone === 'table'
@@ -446,12 +478,19 @@ function turnToOtherSide(game, card) {
   if (definition.type === 'villain') game.counters[1].label = `${cardName(card)} ${definition.stage}`
   const noteKey = card.side ? 'onRevealB' : 'onRevealA'
   if (definition.type === 'main_scheme') {
+    const stage = card.side ? definition.backStage : definition.stage
     const note = MAIN_SCHEME_NOTES[definition.id]?.[noteKey]
-    if (note) logMessage(game, `« ${cardName(card)} » (${card.side ? definition.backStage : definition.stage}), une fois révélée : ${note}.`, true)
+    if (note) logMessage(game, `« ${cardName(card)} » (${stage}), une fois révélée : ${note}.`, true)
+    const done = runScenarioEffects(game, card, noteKey, layout)
+    if (done) logMessage(game, `« ${cardName(card)} » (${stage}), une fois révélée : ${done}.`, true)
   }
   if (definition.type === 'villain') {
     const note = VILLAIN_STAGE_RULES[definition.id]?.[noteKey]
     if (note) logMessage(game, `« ${cardName(card)} » ${definition.stage}, une fois révélé : ${note}.`, true)
+  } else if (definition.type !== 'main_scheme') {
+    // une autre carte du scénario retournée, ce que la table fait pour elle (rules.js schemeEffects)
+    const done = runScenarioEffects(game, card, noteKey, layout)
+    if (done) logMessage(game, `« ${definition.name} », face ${noteKey === 'onRevealB' ? 'B' : 'A'} : ${done}.`, true)
   }
 }
 
@@ -474,6 +513,9 @@ function turnFaceUpOrDown(game, card, layout) {
     details.push(enterPlay(card))
     if (definition.type === 'side_scheme') card.threat = startingThreatOf(card)
     if (card.threat) details.push(plural(card.threat, 'menace'))
+    // reçue devant l'identité, elle rejoint sa rangée : un sbire sous le méchant, un allié au-dessus de l'identité…
+    const spot = card.dealtToPlayer ? revealedDealtSpot(game, layout, card) : null
+    if (spot) Object.assign(card, spot)
     delete card.dealtToPlayer
   }
   const detailsText = details.filter(Boolean).join(', ')

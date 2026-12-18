@@ -18,6 +18,7 @@ const ui = useUiStore()
 const ENCOUNTER_FOLLOW_UPS = {
   revealEncounterCard: { sentence: 'la carte du dessus est révélée', button: 'révéler' },
   dealBoostCard: { sentence: 'une carte est posée face cachée (boost)', button: 'poser le boost' },
+  dealVillainousBoost: { sentence: 'une carte de boost face cachée est donnée à votre identité', button: 'donner le boost' },
   dealEncounterCardToPlayer: { sentence: 'vous recevez une carte Rencontre face cachée', button: 'recevoir la carte' },
   revealScenarioDeckCard: { sentence: 'la carte du dessus est révélée', button: 'révéler' },
   dealScenarioDeckCardToPlayer: { sentence: 'vous recevez une carte face cachée', button: 'recevoir la carte' }

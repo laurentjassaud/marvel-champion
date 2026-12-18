@@ -1,0 +1,21 @@
+[
+  {"id": "vrm-01", "code": "1", "n": "Vermine", "t": "villain", "f": "encounter", "s": "vermine", "q": 1, "l": 0, "st": "I", "hp": 12, "tr": ["altéré", "rat"]},
+  {"id": "vrm-02", "code": "2", "n": "Vermine", "t": "villain", "f": "encounter", "s": "vermine", "q": 1, "l": 0, "st": "II", "hp": 14, "tr": ["altéré", "rat"]},
+  {"id": "vrm-03", "code": "3", "n": "Vermine", "t": "villain", "f": "encounter", "s": "vermine", "q": 1, "l": 0, "st": "III", "hp": 20, "tr": ["altéré", "rat"]},
+  {"id": "vrm-04", "code": "4A", "n": "Des Rats et Encore des Rats", "t": "main_scheme", "f": "encounter", "s": "vermine", "q": 1, "l": 1, "st": "1A", "bn": "Des Rats et Encore des Rats", "bt": "main_scheme", "th": 6, "esc": 1, "bth": 1, "bst": "1B"},
+  {"id": "vrm-05", "code": "5A", "n": "Des Rats, des Rats et Encore des Rats", "t": "main_scheme", "f": "encounter", "s": "vermine", "q": 1, "l": 1, "st": "2A", "bn": "Des Rats, des Rats et Encore des Rats", "bt": "main_scheme", "th": 8, "esc": 1, "bth": 1, "bst": "2B"},
+  {"id": "vrm-06", "code": "6", "n": "Encore Plus de Rats", "t": "environment", "f": "encounter", "s": "vermine", "q": 1, "l": 0},
+  {"id": "vrm-07", "code": "7", "n": "Rats Ordinaires", "t": "minion", "f": "encounter", "s": "vermine", "q": 4, "l": 0, "tr": ["rat"], "carriesThreat": true},
+  {"id": "vrm-11", "code": "11", "n": "Rats Sauvages", "t": "minion", "f": "encounter", "s": "vermine", "q": 4, "l": 0, "tr": ["rat"], "carriesThreat": true},
+  {"id": "vrm-15", "code": "15", "n": "Clone de Vermine", "t": "minion", "f": "encounter", "s": "vermine", "q": 3, "l": 0, "hp": 4, "tr": ["altéré", "rat"], "carriesThreat": true},
+  {"id": "vrm-18", "code": "18", "n": "Submergé par les Rats", "t": "attachment", "f": "encounter", "s": "vermine", "q": 2, "l": 0, "tr": ["condition"]},
+  {"id": "vrm-20", "code": "20", "n": "Clonage de Vermine", "t": "side_scheme", "f": "encounter", "s": "vermine", "q": 1, "l": 1, "bth": 2},
+  {"id": "vrm-21", "code": "21", "n": "Porteur de Peste", "t": "side_scheme", "f": "encounter", "s": "vermine", "q": 1, "l": 1, "bth": 3},
+  {"id": "vrm-22", "code": "22", "n": "Une Nuée de Rats", "t": "treachery", "f": "encounter", "s": "vermine", "q": 2, "l": 0},
+  {"id": "vrm-24", "code": "24", "n": "Assaut Enragé", "t": "treachery", "f": "encounter", "s": "vermine", "q": 2, "l": 0},
+  {"id": "vrm-26", "code": "26", "n": "Mille Morsures", "t": "treachery", "f": "encounter", "s": "vermine", "q": 4, "l": 0},
+  {"id": "ins-01", "code": "1", "n": "Instincts Sauvages", "t": "attachment", "f": "encounter", "s": "feral_instincts", "q": 1, "l": 0},
+  {"id": "ins-02", "code": "2", "n": "Force Primitive", "t": "attachment", "f": "encounter", "s": "feral_instincts", "q": 1, "l": 0, "tr": ["compétence"]},
+  {"id": "ins-03", "code": "3", "n": "Bête Déchaînée", "t": "treachery", "f": "encounter", "s": "feral_instincts", "q": 1, "l": 0},
+  {"id": "ins-04", "code": "4", "n": "Animal Acculé", "t": "treachery", "f": "encounter", "s": "feral_instincts", "q": 2, "l": 0}
+]

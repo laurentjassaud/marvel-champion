@@ -1,6 +1,6 @@
 <script setup>
-// La fenêtre du méchant : ce qu'a donné la défaite d'un méchant (moteur, defeatVillain) — l'étape suivante,
-// le nouveau méchant actif des Démolisseurs, un changement de stade de Kang en attente, ou la victoire.
+// La fenêtre du méchant : ce qu'a donné la défaite d'un méchant (moteur, defeatVillain) — l'étape suivante, un des
+// méchants vaincu (Démolisseurs, Cavaliers) et le méchant actif, un changement de stade de Kang en attente, ou la victoire.
 // Le changement est déjà fait quand elle s'ouvre : « Annuler » (à la victoire, « Continuer la partie ») remet la
 // partie dans l'état d'avant. À la victoire, « Enregistrer » la télécharge, pour la revoir ensuite (onglet Journal,
 // stores/gameReplay.js), et « Nouvelle partie » ramène à la page d'accueil (ui.openIntro). La victoire,
@@ -18,6 +18,7 @@ import CampaignCards from './CampaignCards.vue'
 import GameCard, { printedCard } from '../GameCard.vue'
 import { definitionOf, cardName } from '../../game/engine.js'
 import { STATUS_CARDS, VICTORY_TEXTS, DEFINITION_BY_ID, heroName } from '../../game/data.js'
+import { scenarioRules } from '../../game/rules.js'
 import { BASIC_UPGRADES, CAMPAIGN_SCENARIOS, TECH_UPGRADES } from '../../game/campaignLog.js'
 import { useCampaignsStore } from '../../stores/campaigns.js'
 import { useGameStore } from '../../stores/game.js'
@@ -34,10 +35,11 @@ const nameWithStage = card => `${cardName(card)} ${definitionOf(card).stage}`
 
 /** La carte d'où part le résultat : l'étape vaincue (ou le stade de Kang achevé). */
 const fromCard = computed(() => cardById(result.value.fromCardId ?? result.value.villainId))
-// la carte présentée : l'étape qui entre en jeu, le méchant maintenant actif, le dernier vaincu, ou (Kang,
-// changement de stade en attente de la fin de la phase) le méchant vaincu ou le stade achevé
+// la carte présentée : l'étape qui entre en jeu, le méchant vaincu (plusieurs méchants : celui qui quitte la partie,
+// le texte nomme le méchant actif), le dernier vaincu, ou (Kang, changement de stade en attente de la fin de la phase)
+// le méchant vaincu ou le stade achevé
 const shownCard = computed(() => {
-  const shownId = { stage: result.value.toCardId, crew: result.value.activeVillainId, pending: result.value.fromCardId }[result.value.kind]
+  const shownId = { stage: result.value.toCardId, crew: result.value.fromCardId, pending: result.value.fromCardId }[result.value.kind]
   return cardById(shownId ?? result.value.villainId)
 })
 const title = computed(() => ({
@@ -47,7 +49,7 @@ const title = computed(() => ({
   victory: 'Victoire !'
 })[result.value.kind])
 // un méchant vaincu est montré grisé, avec le tampon « Vaincu »
-const isDefeatedShown = computed(() => result.value.kind === 'victory' || (result.value.kind === 'pending' && definitionOf(shownCard.value).type === 'villain'))
+const isDefeatedShown = computed(() => ['victory', 'crew'].includes(result.value.kind) || (result.value.kind === 'pending' && definitionOf(shownCard.value).type === 'villain'))
 // les cartes d'état reportées de l'étape vaincue (une étape avec Ténacité apporte sa propre carte Tenace)
 const keptStatusLabels = computed(() => STATUS_CARDS
   .filter(status => (result.value.keptStatuses ? result.value.keptStatuses.includes(status.id) : shownCard.value[status.id]))
@@ -55,6 +57,8 @@ const keptStatusLabels = computed(() => STATUS_CARDS
 const mainScheme = computed(() => result.value.mainSchemeId && cardById(result.value.mainSchemeId))
 const victoryText = computed(() => (mainScheme.value && VICTORY_TEXTS[mainScheme.value.definitionId]) || `Vous avez déjoué les plans de ${cardName(fromCard.value)}.`)
 const sideScheme = computed(() => result.value.sideSchemeId && cardById(result.value.sideSchemeId))
+/** Plusieurs méchants vaincus ensemble : Les Démolisseurs, ou Les Quatre Cavaliers (rules.js crewName). */
+const crewName = computed(() => scenarioRules(gameStore.game?.setup?.scenario).crewName ?? 'Les Démolisseurs')
 
 function restart() {
   gameStore.restartGame()
@@ -173,10 +177,10 @@ const heroLabel = computed(() => heroName(gameStore.game?.setup?.hero) || 'Le h�
         </template>
         <template v-else-if="result.kind === 'crew'">
           <p>{{ cardName(fromCard) }} quitte la partie<template v-if="sideScheme"> avec sa manigance annexe « {{ cardName(sideScheme) }} »</template>.</p>
-          <p>Jeton Actif sur <strong>{{ cardName(shownCard) }}</strong> : les piles Rencontre affichées sont désormais les siennes.</p>
+          <p>Jeton Actif sur <strong>{{ cardName(cardById(result.activeVillainId)) }}</strong> : les piles Rencontre affichées sont désormais les siennes.</p>
         </template>
         <template v-else>
-          <p><strong>{{ gameStore.game.crew ? 'Les Démolisseurs sont vaincus' : `${cardName(shownCard)} est vaincu` }}</strong> en {{ gameStore.turn }} tour{{ gameStore.turn > 1 ? 's' : '' }}.</p>
+          <p><strong>{{ gameStore.game.crew ? `${crewName} sont vaincus` : `${cardName(shownCard)} est vaincu` }}</strong> en {{ gameStore.turn }} tour{{ gameStore.turn > 1 ? 's' : '' }}.</p>
           <blockquote>
             <span v-if="mainScheme" class="scheme">{{ cardName(mainScheme) }}</span>
             {{ victoryText }}

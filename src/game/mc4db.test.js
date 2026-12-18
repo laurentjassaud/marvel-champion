@@ -120,6 +120,46 @@ describe('MC4DB : import', () => {
     expect(DEFINITION_BY_ID['cdb-27015'].source).toBeUndefined()
   })
 
+  it('Elektra, que MarvelCDB n\'a qu\'en anglais : sa boîte lue en français sur MC4DB en une demande, avec les sets de MarvelCDB', async () => {
+    // la boîte comme MC4DB la donne (abrégée) : sous son code à elle, et ses sets aussi
+    const elektraCard = (code, type, faction, set, name, extra = {}) => ({
+      ...mc4dbCard(code, type, faction, set, name, extra), creator: 'FFG', pack_code: 'elektra_by_ffg',
+      imagesrc: `/bundles/cards/FR/elektra_by_ffg/${code}.webp`
+    })
+    const network = fakeNetwork({
+      'decklist=59': { id: 59, name: 'Ninja solo', hero_code: '63001a', slots: { 63007: 2, '01088': 1 } },
+      'pack=elektra_by_ffg': [
+        elektraCard('63001a', 'hero', 'hero', 'elektra_by_ffg', 'Elektra', { health: 10, hand_size: 5, linked_to_code: '63001b' }),
+        elektraCard('63001b', 'alter_ego', 'hero', 'elektra_by_ffg', 'Elektra Natchios', { health: 10, hand_size: 6 }),
+        ...['63002', '63003', '63004'].map(code => elektraCard(code, 'treachery', 'encounter', 'ninja_by_ffg', `Ninja ${code}`, { quantity: 2 })),
+        elektraCard('63007', 'event', 'hero', 'elektra_by_ffg', 'Coup Fatal', { quantity: 2 }),
+        elektraCard('63028', 'obligation', 'encounter', 'elektra_by_ffg', 'Endoctrinée par la Main'),
+        elektraCard('63029', 'minion', 'encounter', 'elektra_nemesis_by_ffg', 'Aka', { health: 6 })
+      ]
+    })
+    const deck = await fetchMc4dbDeck('https://mc4db.merlindumesnil.net/decklist/view/59', network.fetchFunction)
+    expect(deck).toMatchObject({ hero: 'elektra', title: 'Ninja solo', unknownCount: 0 })
+    expect(deck.deckList.map(([id, copies]) => `${copies}x ${id}`).sort())
+      .toEqual(['1x cdb-63001a', '2x cdb-63007', `1x ${DEFINITION_BY_CODE['01088'].id}`].sort())
+    // ni MarvelCDB ni une demande par carte : la boîte, une fois
+    expect(network.calls).toEqual(['relais decklist=59', 'relais pack=elektra_by_ffg'])
+
+    // des cartes officielles (cdb-), en français, rangées dans les sets de MarvelCDB, avec le scan français
+    expect(DEFINITION_BY_ID['cdb-63007']).toMatchObject({ name: 'Coup Fatal', set: 'elektra', imageUrl: `${MC4DB_SITE_URL}/bundles/cards/FR/elektra_by_ffg/63007.webp` })
+    expect(DEFINITION_BY_ID['cdb-63007'].source).toBeUndefined()
+    expect(cardImageUrl({ definitionId: 'cdb-63007', side: 0 })).toBe('/api/mc4db.php?image=fr/elektra_by_ffg/63007')
+    expect(DEFINITION_BY_ID['cdb-63029']?.set).toBe('elektra_nemesis')
+    expect(DEFINITION_BY_ID['cdb-63002']?.set).toBe('elektra_ninja_deck')
+
+    // la partie : l'alter ego, le deck Ninja, l'obligation dans le paquet Rencontre, le Némésis de côté
+    const game = E.newGame({ hero: deck.hero, deckList: deck.deckList, scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: deck.title }, { width: 1200, height: 700, cardWidth: 80 })
+    const ofZone = zone => E.cardsInZone(game, zone).map(card => card.definitionId).filter(id => id.startsWith('cdb-'))
+    expect(E.cardName(E.identityCard(game))).toBe('Elektra Natchios')
+    expect(ofZone(E.heroPilesOf(game)[0].zone)).toHaveLength(6)
+    expect(ofZone('encounterDeck')).toEqual(['cdb-63028'])
+    expect(ofZone('setAside')).toEqual(['cdb-63029'])
+  })
+
   it('un deck privé que son auteur partage : demandé au relais comme deck, pas comme decklist', async () => {
     const network = fakeNetwork({ 'deck=123': { id: 123, name: 'Mon deck', hero_code: '01001a', slots: { '01088': 1 }, user_id: 9 } })
     const deck = await fetchMc4dbDeck('https://mc4db.merlindumesnil.net/deck/view/123', network.fetchFunction)

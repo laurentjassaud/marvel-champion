@@ -90,9 +90,10 @@ onBeforeUnmount(() => {
 .tray-bar { position: absolute; left: 50%; top: -2px; width: 170px; height: 7px; translate: -50% 0; pointer-events: none; }
 .tray-title { margin: 0; font: italic 700 22px/1 var(--font-display); letter-spacing: -.01em; text-transform: uppercase; color: #c2c3fd; }
 .tray-hint { margin: 4px 0 12px; font-size: 13px; line-height: 1.3; color: var(--muted); }
-/* quatre colonnes : les trois ronds et le +1, puis les deux bulles, deux colonnes chacune */
+/* quatre colonnes : les trois ronds et le +1, puis les bulles, deux colonnes chacune (celle du méchant actif sur
+   une troisième rangée) */
 .tray-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 64px); gap: 8px; }
-.tray-list .ready, .tray-list .shoot { grid-column: span 2; }
+.tray-list .ready, .tray-list .shoot, .tray-list .actif { grid-column: span 2; }
 /* chaque pion sur sa case, comme un champ des fenêtres ; il se saisit (cursor grab), le doigt ne fait pas
    défiler la page en le tirant (touch-action), pas de loupe ni de menu iOS sur l'image */
 .pawn-source {
@@ -103,11 +104,16 @@ onBeforeUnmount(() => {
 }
 .pawn-source img { display: block; max-width: 100%; height: 44px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 2px 2px rgb(0 0 0 / .35)); }
 .plus-un .pawn-source img { height: 52px; }
-.ready .pawn-source img, .shoot .pawn-source img { height: 50px; }
+.ready .pawn-source img, .shoot .pawn-source img, .actif .pawn-source img { height: 50px; }
 .pawn-source:active { transform: scale(.97); }
 .pawn-source:focus-visible { outline: none; border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
 @media (hover: hover) and (pointer: fine) {
   .pawn-source:hover { border-color: rgb(194 195 253 / .8); }
+}
+/* tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) : les textes à 85 % */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .tray-title { font-size: 18.7px; }
+  .tray-hint { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pawn-tray, .pawn-source { transition: opacity 160ms ease; }

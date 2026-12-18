@@ -100,6 +100,24 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
   background: radial-gradient(ellipse 58.7% 58.7% at 50% 73.5%, var(--bg-center), var(--bg-mid) 50%, var(--bg));
 }
 .app > .bar { z-index: 3; }
+/* la bulle « YEAH! » du méchant actif (ActiveVillainMark) : au-dessus de la barre et de son bandeau rouge, sous les
+   menus et les fenêtres ; sa place, sa largeur et son opacité suivent sa carte (useFollowCard ; cachée avant la
+   première image). Elle se glisse sur un autre méchant (souris, doigt, stylet : rien ne défile sous elle) ; tenue,
+   elle grossit un peu et son ombre s'allonge ; lâchée, elle glisse jusqu'à sa place. Pas pendant un changement de
+   scène, où rien ne se touche */
+.app > .active-mark {
+  position: absolute; left: 0; top: 0; z-index: 4; max-width: none; height: auto; opacity: 0;
+  filter: drop-shadow(0 3px 3px rgb(0 0 0 / .4));
+  cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none;
+}
+.app > .active-mark.held { cursor: grabbing; scale: 1.08; filter: drop-shadow(0 8px 8px rgb(0 0 0 / .45)); }
+.app > .active-mark.settling { transition: transform 220ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  .app > .active-mark.settling { transition: none; }
+}
+.app:is(.scene-out, .scene-in) > .active-mark { pointer-events: none; }
+/* le méchant sur lequel la bulle « YEAH! » tenue sera lâchée : il prendra le jeton Actif */
+.card.active-target { outline: 3px solid rgb(var(--electric)); outline-offset: 2px; box-shadow: 0 0 0 5px rgb(var(--electric) / .3), 0 0 18px rgb(var(--electric) / .6); }
 /* la table et la colonne de droite ; la colonne se rétrécit sur tablette pour laisser sa place à la table ;
    son bord gauche se glisse (SideResizer règle --side), et la table garde toujours 420 px */
 .mid {
@@ -364,10 +382,6 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 @starting-style {
   .card .chip { opacity: 0; scale: .6; }
 }
-/* badge sur une carte (le jeton Actif des Démolisseurs) */
-.card .mk { position: absolute; min-width: 24px; padding: 0 8px; border-radius: 13px; display: grid; place-items: center; box-shadow: 0 1px 3px rgb(0 0 0 / .6); color: #fff; }
-/* jeton Actif des Démolisseurs, centré sous le méchant */
-.card .mk.act { background: var(--yellow); color: var(--brass-ink); top: auto; bottom: -9px; right: auto; left: 50%; transform: translateX(-50%); font: italic 900 20px/1 var(--font-display); height: 26px; letter-spacing: -.01em; text-transform: uppercase; }
 /* cartes d'état (sonné, désorienté, tenace) empilées sur l'illustration, elles peuvent se cumuler */
 .card .status { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--w) * .02); pointer-events: none; }
 .card .status img { width: calc(var(--w) * 1.04); height: auto; flex: none; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .6)); }
@@ -544,6 +558,7 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 }
 .modal :is(.box-body, .scroll-y)::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: rgb(101 103 198 / .8); }
 .modal :is(.box-body, .scroll-y)::-webkit-scrollbar-button { display: none; }
+.modal :is(.box-body, .scroll-y)::-webkit-scrollbar-corner { background: transparent; }
 /* Firefox, sans ces réglages : l'ascenseur fin du système, aux mêmes couleurs */
 @supports not selector(::-webkit-scrollbar) {
   .modal :is(.box-body, .scroll-y) { scrollbar-width: thin; scrollbar-color: rgb(101 103 198 / .55) transparent; }
@@ -566,8 +581,25 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
     calc(50% - var(--notch-out)) 100%, 0 100%);
 }
 .modal .box.more-below .box-actions::after { opacity: 1; }
+/* une partie d'une fenêtre qui défile seule (scroll-y : les grilles de « Préparation de la partie », la page
+   « Tableau de chasse ») : tant qu'il en reste à faire défiler (BaseModal, [data-more-below]), son bas s'efface de
+   même, avec la même courbe, mais en opacité (un masque : elle peut défiler sur une image, qu'une couleur ne
+   couvrirait pas), sur 92 px au plus, et 35 % de sa hauteur (une grille basse garde ses rangées lisibles) ; son
+   ascenseur (10 px à droite) reste net. --fade-below, déclaré pour s'animer, monte et descend en 200 ms */
+@property --fade-below { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
+.modal .scroll-y {
+  --fade-below: 0px;
+  --fade-mask: linear-gradient(to top, transparent, rgb(0 0 0 / .02) calc(var(--fade-below) * .1),
+    rgb(0 0 0 / .16) calc(var(--fade-below) * .25), rgb(0 0 0 / .34) calc(var(--fade-below) * .4),
+    rgb(0 0 0 / .54) calc(var(--fade-below) * .55), rgb(0 0 0 / .74) calc(var(--fade-below) * .7),
+    rgb(0 0 0 / .91) calc(var(--fade-below) * .85), #000 var(--fade-below));
+  -webkit-mask: linear-gradient(#000, #000) right / 10px 100% no-repeat, var(--fade-mask);
+  mask: linear-gradient(#000, #000) right / 10px 100% no-repeat, var(--fade-mask);
+  transition: --fade-below 200ms ease;
+}
+.modal .scroll-y[data-more-below] { --fade-below: min(92 * var(--su), 35%); }
 @media (prefers-reduced-motion: reduce) {
-  .modal .box-actions::after { transition: none; }
+  .modal .box-actions::after, .modal .scroll-y { transition: none; }
 }
 /* le pied : les boutons en bas à droite, à 20 px des bords et 10 px l'un de l'autre ; les autres choix à gauche
    (.sp entre les deux). Une ombre descend de son bord haut, dont le milieu remonte dans le contenu */
@@ -662,11 +694,13 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 .app:is(.scene-out, .scene-in) { pointer-events: none; }
 .app.scene-out .modal { animation: scene-fade-out 300ms var(--ease-out) forwards; }
 .app.scene-out .modal .box { animation: scene-box-out 300ms var(--ease-out) forwards; }
-.app.scene-out.under-intro > :is(.backdrop, .bar, .mid, .dock) { visibility: hidden; }
+.app.scene-out.under-intro > :is(.backdrop, .bar, .mid, .dock, .active-mark) { visibility: hidden; }
 .app.scene-out:not(.under-intro) > .bar { animation: scene-bar-out 400ms var(--ease-out) 100ms forwards; }
 .app.scene-out:not(.under-intro) > .dock { animation: scene-dock-out 400ms var(--ease-out) 150ms forwards; }
 .app.scene-out:not(.under-intro) > .mid > .side { animation: scene-side-out 450ms var(--ease-out) 150ms forwards; }
 .app.scene-out:not(.under-intro) > .mid > .play { animation: scene-play-out 500ms var(--ease-out) 200ms forwards; }
+/* la bulle du méchant actif, hors de la table : elle s'efface avec elle (elle suit déjà sa carte qui rapetisse) */
+.app.scene-out:not(.under-intro) > .active-mark { animation: scene-fade-out 500ms var(--ease-out) 200ms forwards; }
 .app.scene-out:not(.under-intro) > .backdrop > * { animation: scene-fade-out 500ms var(--ease-out) 250ms forwards; }
 .app.scene-out:not(.under-intro) > .backdrop > .art { animation-name: scene-art-out; }
 .app.scene-in > .bar { animation: scene-bar-in 360ms var(--ease-drawer) backwards; }
@@ -690,7 +724,7 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 @media (prefers-reduced-motion: reduce) {
   .app.scene-out .modal { animation: scene-fade-out 200ms ease forwards; }
   .app.scene-out .modal .box { animation: none; }
-  .app.scene-out:not(.under-intro) > :is(.bar, .dock),
+  .app.scene-out:not(.under-intro) > :is(.bar, .dock, .active-mark),
   .app.scene-out:not(.under-intro) > .mid > :is(.side, .play),
   .app.scene-out:not(.under-intro) > .backdrop > * { animation: scene-fade-out 300ms ease forwards; }
   .app.scene-out:not(.under-intro) > .backdrop > .art { animation-name: scene-fade-out; }
@@ -713,6 +747,27 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
   .menu .peek { display: block; flex: none; --w: min(240px, calc((90vh - 10px) / 1.4)); cursor: default; }
   .menu .peek.land { --w: min(240px, calc(90vh - 10px)); }
   .menu .items { flex: 1; min-width: 210px; }
+}
+
+/* ---------- tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) ----------
+   Les textes de la table à 85 % de leur taille (ceux propres à un composant le sont dans le composant, au même
+   seuil : TopBar, HudCounter, PlayerDock…). « Taille − + » est en bas à droite de l'écran, dans le bandeau du
+   joueur (PlayerDock) : la colonne de droite ne lui garde plus de place, la carte agrandie la prend. La colonne
+   s'élargit (31 % de l'écran, entre 280 et 400 px), pour une carte agrandie plus grande, sans les onglets Carte
+   et Journal au-dessus d'elle (SideTabs) ; ses piles Rencontre se calent à droite, au bord de la carte (7 px : le
+   filet et la marge du panneau, SideTabs et CardPreview) */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .mid { --side: clamp(280px, 31vw, 400px); }
+  .side { padding-bottom: 12px; }
+  .encrow { justify-content: flex-end; }
+  .encrow:not(.x4, .x5) { padding-right: 7px; }
+  .zone-label { font-size: 17px; }
+  .encrow .zone-label { font-size: min(17px, calc((var(--pw) + 8px + var(--pile-gap)) / 5.2)); }
+  .pile .count { font-size: 12px; }
+  .slant { font-size: 17px; }
+  .btn, .menu, .hand-empty, :is(.btn, .menu, .slant) kbd { font-size: 12px; }
+  .menu .mh { font-size: 17px; }
+  .card .face.plain { font-size: max(17px, calc(var(--w) * .11)); }
 }
 
 /* ---------- petits écrans ---------- */

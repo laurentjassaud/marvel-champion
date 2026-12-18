@@ -43,6 +43,16 @@ const artUrl = computed(() => villainArtUrl(gameStore.game?.setup?.scenario))
 @keyframes art-enter {
   from { opacity: 0; transform: translateX(-6%); }
 }
+/* tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) : la forme et le méchant aux trois
+   quarts de leur taille, depuis le coin haut gauche, collés sous la barre : elle fait 36 px sur un écran
+   tactile (main.css), 48 px sinon. ui.js (villainArtInset) compte la même réduction pour la rangée du méchant */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .shape { left: calc(var(--left) - 683 * .75 * var(--u)); top: calc(var(--top) + 21 * .75 * var(--u)); width: calc(1147.25 * .75 * var(--u)); height: calc(984.5 * .75 * var(--u)); }
+  .art { left: calc(var(--left) - 13 * .75 * var(--u)); top: calc(var(--top) - .75 * var(--u)); width: calc(694 * .75 * var(--u)); height: calc(923 * .75 * var(--u)); }
+}
+@media (pointer: coarse) and (min-width: 1024px) and (max-width: 1365px) {
+  .shape, .art { --top: calc(36px + env(safe-area-inset-top, 0px)); }
+}
 /* téléphones : la table est trop petite pour la forme et le méchant ; la ville reste */
 @media (max-width: 700px) {
   .shape, .art { display: none; }

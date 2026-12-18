@@ -6,7 +6,8 @@
 import { TYPE_LABELS } from '../data.js'
 import {
   definitionOf, cardName, cardsInZone, identityCard, plural, logMessage, randomIndex, moveToTop, shuffleZone,
-  encounterPile, activeVillainName, scenarioDeckOf, startingThreatOf, revealHint, heroPileOfZone, zoneLabel, CAPTIVES_ZONE
+  encounterPile, activeVillainName, villainsHaveOwnDecks, scenarioDeckOf, startingThreatOf, revealHint, heroPileOfZone, zoneLabel,
+  CAPTIVES_ZONE
 } from './state.js'
 import { DEFAULT_LAYOUT, nextEncounterSpot, nextDealtSpot } from './layout.js'
 import { moveCard, takeFromPile, entryTokensNote } from './moves.js'
@@ -63,7 +64,7 @@ export function shuffleDiscardIntoDeck(game, discardZone, layout = DEFAULT_LAYOU
   let what = 'Votre défausse'
   let where = 'votre paquet'
   if (isEncounter) {
-    what = `La défausse Rencontre${game.activeVillainSet ? ` de « ${activeVillainName(game)} »` : ''}`
+    what = `La défausse Rencontre${villainsHaveOwnDecks(game) ? ` de « ${activeVillainName(game)} »` : ''}`
     where = 'le paquet Rencontre'
   } else if (!isPlayer) {
     what = `La ${zoneLabel(game, discardZone)}`
@@ -133,7 +134,8 @@ export function pickRandomHandCard(game) {
 const topEncounterCard = game => encounterPile(game, 'encounterDeck').at(-1) ?? null
 
 /**
- * Révèle la carte du dessus du paquet Rencontre dans la zone Rencontre (touche E, clic sur le paquet).
+ * Révèle la carte du dessus du paquet Rencontre, posée dans sa rangée (touche E, clic sur le paquet) : un sbire sous
+ * le méchant, une manigance annexe à droite de la manigance, une traîtrise dans la zone Rencontre (layout.js).
  * Paquet vide : rend null, et l'écran propose de remélanger la défausse Rencontre.
  */
 export function revealEncounterCard(game, layout) {
@@ -142,7 +144,7 @@ export function revealEncounterCard(game, layout) {
     logMessage(game, encounterPile(game, 'encounterDiscard').length ? 'Paquet Rencontre vide : remélangez sa défausse pour le reconstituer.' : 'Plus aucune carte Rencontre.')
     return null
   }
-  moveCard(game, card, 'table', nextEncounterSpot(game, layout), true) // face visible, avec ses jetons
+  moveCard(game, card, 'table', nextEncounterSpot(game, layout, card), true) // face visible, avec ses jetons
   const details = applyStartingThreat(game, card, layout) + entryTokensNote(card)
   logMessage(game, `Carte Rencontre révélée : « ${cardName(card)} » (${typeLabelOf(card)}${details}).${revealHint(card)}`)
   return card
@@ -158,28 +160,30 @@ const nemesisMinionOf = cards => cards.find(card => definitionOf(card).type === 
 
 /**
  * L'Ombre du Passé (son menu : « Mettre en jeu la Némésis ») : le sbire Némésis du héros, mis de côté, entre
- * en jeu engagé avec vous (dans la zone Rencontre) et sa manigance annexe Némésis avec sa menace de départ
+ * en jeu engagé avec vous (sous le méchant, avec les sbires) et sa manigance annexe Némésis avec sa menace de départ
  * (et celle de son « Une fois révélée ») ; le reste du set Némésis est mélangé dans le paquet Rencontre.
  * Si aucun sbire n'entre en jeu ainsi, la carte gagne Renfort : le journal demande de révéler une autre carte
- * Rencontre. La traîtrise, résolue, est défaussée (sourceCard, si elle est sur la table).
+ * Rencontre. La traîtrise, résolue, est défaussée (sourceCard, si elle est sur la table ; pas avec keepSource : Poursuivi
+ * par le Passé, permanent, reste en jeu, sans Renfort : le journal demande de trouver le sbire Némésis à la main).
+ * `note` finit la phrase du journal (Poursuivi par le Passé : le retourner sur sa face A).
  * Rend {minion, sideScheme} : ce qui est entré en jeu, ou null.
  */
-export function putNemesisIntoPlay(game, layout, sourceCard = null) {
+export function putNemesisIntoPlay(game, layout, sourceCard = null, { keepSource = false, note = '' } = {}) {
   const nemesisSet = `${game.setup.hero}_nemesis`
   const setAside = cardsInZone(game, 'setAside').filter(card => definitionOf(card).set === nemesisSet)
   const source = sourceCard ? `« ${cardName(sourceCard)} »` : 'La carte'
-  const discardedSource = sourceCard?.zone === 'table'
+  const discardedSource = sourceCard?.zone === 'table' && !keepSource
   if (discardedSource) moveCard(game, sourceCard, 'discard', {}, true) // sa place libérée pour la Némésis
 
   const minion = nemesisMinionOf(setAside)
   const sideScheme = setAside.find(card => definitionOf(card).type === 'side_scheme') ?? null
   const done = []
   if (minion) {
-    moveCard(game, minion, 'table', nextEncounterSpot(game, layout), true) // face visible, Tenace, avec ses jetons
+    moveCard(game, minion, 'table', nextEncounterSpot(game, layout, minion), true) // face visible, Tenace, avec ses jetons
     done.push(`« ${cardName(minion)} » entre en jeu, engagé avec vous${entryTokensNote(minion)}`)
   }
   if (sideScheme) {
-    moveCard(game, sideScheme, 'table', nextEncounterSpot(game, layout), true)
+    moveCard(game, sideScheme, 'table', nextEncounterSpot(game, layout, sideScheme), true)
     done.push(`« ${cardName(sideScheme)} » en jeu (manigance annexe${applyStartingThreat(game, sideScheme, layout)})`)
   }
   const rest = setAside.filter(card => card !== minion && card !== sideScheme)
@@ -190,8 +194,13 @@ export function putNemesisIntoPlay(game, layout, sourceCard = null) {
       ? `les ${rest.length} autres cartes du set Némésis sont mélangées dans le paquet Rencontre`
       : 'l\'autre carte du set Némésis est mélangée dans le paquet Rencontre')
   }
-  if (!minion) done.push('aucun sbire Némésis de côté, elle gagne Renfort (révélez une autre carte Rencontre, E)')
+  if (!minion) {
+    done.push(keepSource
+      ? 'aucun sbire Némésis de côté (s\'il n\'est pas en jeu, trouvez-le et révélez-le à la main)'
+      : 'aucun sbire Némésis de côté, elle gagne Renfort (révélez une autre carte Rencontre, E)')
+  }
   if (discardedSource) done.push('elle est défaussée')
+  if (note) done.push(note)
   logMessage(game, `${source} : ${done.join(' ; ')}.`, true)
   return { minion, sideScheme }
 }
@@ -211,7 +220,7 @@ export function revealScenarioDeckCard(game, layout) {
     logMessage(game, `Deck ${scenarioDeck.name} vide.`)
     return null
   }
-  moveCard(game, card, 'table', nextEncounterSpot(game, layout), true)
+  moveCard(game, card, 'table', nextEncounterSpot(game, layout, card), true)
   const details = applyStartingThreat(game, card, layout) + entryTokensNote(card)
   logMessage(game, `Deck ${scenarioDeck.name} : « ${cardName(card)} » révélée (${typeLabelOf(card)}${details}).`)
   return card
@@ -299,12 +308,42 @@ export function putOwnAllyUnder(game, scheme, layout) {
   return ally
 }
 
-/** Pose la carte du dessus du paquet Rencontre face cachée dans la zone Rencontre, comme boost (retournée, elle n'entre pas en jeu). */
+/** Pose la carte du dessus du paquet Rencontre face cachée dans la zone Rencontre, au milieu de la table, comme boost (retournée, elle n'entre pas en jeu). */
 export function dealBoostCard(game, layout) {
   const card = topEncounterCard(game)
   if (!card) return null
-  moveCard(game, card, 'table', { ...nextEncounterSpot(game, layout), faceDown: true }, true)
+  moveCard(game, card, 'table', { ...nextEncounterSpot(game, layout, card, { faceDown: true }), faceDown: true }, true)
   card.isBoost = true
+  return card
+}
+
+/**
+ * Vilenie (Elektra, sous forme de héros : rules.js villainous) : la carte du dessus du paquet Rencontre est donnée à
+ * l'identité face cachée, comme boost, posée devant elle (retournée, elle n'entre pas en jeu). Rend la carte, ou null
+ * si le paquet est vide.
+ */
+export function dealVillainousBoost(game, layout) {
+  const card = topEncounterCard(game)
+  if (!card) return null
+  moveCard(game, card, 'table', { ...nextDealtSpot(game, layout), faceDown: true }, true)
+  card.isBoost = true
+  logMessage(game, `Vilenie : une carte de boost face cachée pour « ${cardName(identityCard(game))} ».`)
+  return card
+}
+
+/**
+ * Clic sur une pile de l'identité qui envoie sa carte du dessus dans le paquet Rencontre (rules.js heroPiles,
+ * toEncounter : le deck Ninja d'Elektra) : la carte y est mélangée. Rend la carte, ou null (pile vide, ou pile qui ne
+ * le fait pas).
+ */
+export function shuffleTopOfHeroPileIntoEncounter(game, zone) {
+  const pile = heroPileOfZone(game, zone)
+  const card = pile?.toEncounter ? cardsInZone(game, zone).at(-1) : null
+  if (!card) return null
+  moveCard(game, card, 'encounterDeck', {}, true)
+  shuffleZone(game, card.zone)
+  const left = cardsInZone(game, zone).length
+  logMessage(game, `La carte du dessus du deck ${pile.label} est mélangée dans le ${zoneLabel(game, card.zone)} (deck ${pile.label} : ${left ? plural(left, 'carte') : 'vide'}).`)
   return card
 }
 

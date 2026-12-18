@@ -1,7 +1,8 @@
 <script setup>
 // Une case de la grille de la fenêtre « Préparation de la partie » (maquette Figma, 2e version) : 88 × 88 px,
 // fond sombre, filet discret et coins marqués de traits de 20 px ; dedans, le portrait (78 px, coins de 8 px,
-// cerné de noir). Choisie, ses coins et son filet passent au lavande ; au jaune dans un choix à plusieurs (les sets
+// cerné de noir). Une grille peut la faire plus petite (--cell, sa taille en px de la maquette : 74 pour les héros,
+// HeroDecks) : le portrait et les traits des coins suivent. Choisie, ses coins et son filet passent au lavande ; au jaune dans un choix à plusieurs (les sets
 // modulaires d'un méchant qui en prend plusieurs). Une case spéciale (« Au hasard ») montre
 // son nom sur un carré violet, comme la case « Random » de la maquette ; le slot peut y ajouter un signe
 // au-dessus du nom. Une case vide (filler) complète la rangée, comme sur la maquette.
@@ -53,11 +54,11 @@ defineEmits(['pick'])
 </template>
 
 <style scoped>
-/* la case ; ses quatre coins : deux traits de 20 px chacun, par-dessus le filet (--corner) */
+/* la case (--cell, 88 par défaut) ; ses quatre coins : deux traits de 20 px chacun (à 88), par-dessus le filet (--corner) */
 .choice {
-  --corner: #3f4079; --c: calc(20 * var(--su));
+  --corner: #3f4079; --c: calc(var(--cell, 88) * 20 / 88 * var(--su));
   position: relative; display: grid; place-items: center;
-  width: calc(88 * var(--su)); height: calc(88 * var(--su)); padding: 0;
+  width: calc(var(--cell, 88) * var(--su)); height: calc(var(--cell, 88) * var(--su)); padding: 0;
   border: 1px solid rgb(52 66 108 / .5); background: rgb(13 16 37 / .5); color: inherit;
   transition: border-color 150ms ease;
 }
@@ -74,10 +75,10 @@ defineEmits(['pick'])
     linear-gradient(var(--corner), var(--corner)) right bottom / 1px var(--c) no-repeat;
 }
 
-/* le portrait : 78 px, 5 px du bord de la case */
+/* le portrait : 78 px (10 de moins que la case), 5 px du bord de la case */
 .thumb {
   position: relative; display: grid; place-items: center; overflow: hidden;
-  width: calc(78 * var(--su)); height: calc(78 * var(--su));
+  width: calc((var(--cell, 88) - 10) * var(--su)); height: calc((var(--cell, 88) - 10) * var(--su));
   border: 1px solid #34426c; border-radius: 8px; background: #202651;
   box-shadow: 0 0 0 2px rgb(0 0 0 / .45);
   transition: transform 160ms var(--ease-out), border-color 150ms ease;

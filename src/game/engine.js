@@ -12,6 +12,9 @@
 //   villains.js    dégâts, menace, jetons ; défaite et étapes du méchant ; Démolisseurs ; Kang
 //   attachments.js cartes attachées : attacher, détacher, ce qu'elles donnent à leur cible (PV, seuil)
 //   setup.js       nouvelle partie, mise en place, mulligan
+//   theHood.js     The Hood : sets modulaires de côté, Tricherie, effets des cartes du scénario (rules.js schemeEffects)
+//   ageOfApocalypse.js  L'Ère d'Apocalypse : Cavaliers, Apocalypse et Devenu Digne, formes d'En Sabah Nur, Standard III
+//   heroAbilities.js    capacités de héros faites par la table : jetons Chi d'Iron Fist, cartes Temporaires
 //   deckImport.js  lecture des decks importés (OCTGN, texte et API MarvelCDB)
 
 export * from './engine/state.js'
@@ -22,4 +25,7 @@ export * from './engine/turns.js'
 export * from './engine/villains.js'
 export * from './engine/attachments.js'
 export * from './engine/setup.js'
+export * from './engine/theHood.js'
+export * from './engine/ageOfApocalypse.js'
+export * from './engine/heroAbilities.js'
 export * from './engine/deckImport.js'

@@ -60,6 +60,10 @@ watch(handCards, cards => {
     linear-gradient(currentColor, currentColor) right bottom / 13px 1px no-repeat;
 }
 .lines.after { transform: scaleX(-1); }
+/* tablette en paysage (1024 à 1365 px de large ; au-delà, rien ne change) : le texte à 85 % */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .hand-count { font-size: 13.6px; line-height: 16px; }
+}
 @media (max-width: 700px) {
   .glow, .arc { display: none; }
 }

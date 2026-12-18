@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseMarvelCdbLink, marvelCdbDefinition, entryTokensFromCardText, carriesTokensFromCardText, fetchMarvelCdbDeck, readMissingSetAsideCards } from './marvelcdb.js'
+import { parseMarvelCdbLink, marvelCdbDefinition, entryTokensFromCardText, carriesTokensFromCardText, fetchMarvelCdbDeck, readMissingSetAsideCards, IMPORT_REVISION } from './marvelcdb.js'
 import { DEFINITION_BY_ID, DEFINITION_BY_CODE, addImportedDefinitions } from './data.js'
 import * as E from './engine.js'
 
@@ -123,7 +123,7 @@ describe('MarvelCDB : cartes lues sur le site', () => {
       health: 3,
       real_text: 'Response: After an enemy attacks you, place 1 energy counter here.\n[star] Interrupt: When Bishop attacks, remove each energy counter from him → for each counter discarded this way, he gets +2 ATK for this attack (to a maximum of +6 ATK).'
     })
-    expect(marvelCdbDefinition(bishop)).toMatchObject({ carriesTokens: true, revision: 5 })
+    expect(marvelCdbDefinition(bishop)).toMatchObject({ carriesTokens: true, revision: IMPORT_REVISION })
     const text = (name, realText, type = 'ally') => carriesTokensFromCardText(type, { real_name: name, real_text: realText })
     expect(text('Jack Flag', 'Response: After Jack Flag thwarts, place 1 ammo counter on him.')).toEqual({ carriesTokens: true })
     expect(text('Boom Boom', 'Action: Exhaust Boom Boom → add 1 boom counter to her.')).toEqual({ carriesTokens: true })
@@ -257,13 +257,94 @@ describe('MarvelCDB : import', () => {
     expect(combinaison.side).toBe(1)
   })
 
-  it("Elektra et Iron Fist : héros non disponibles sur la table pour l'instant, leur deck ne se charge pas", async () => {
-    for (const [heroCode, name] of [['63001a', 'Elektra'], ['64001a', 'Iron Fist']]) {
-      const api = fakeApi({ 'decklist/9.json': { name: 'Refusé', hero_code: heroCode, hero_name: name, slots: { [heroCode.slice(0, 2) + '002']: 1, '01088': 1 } } })
-      await expect(fetchMarvelCdbDeck('9', api.fetchFn)).rejects.toThrow(`${name} : héros non disponible sur cette plateforme.`)
-      // rien d'autre n'est demandé au site
-      expect(api.calls).toEqual(['decklist/9.json'])
+  it('Elektra : son deck Ninja, de cartes Rencontre, dans le bandeau ; un clic en mélange une dans le paquet Rencontre ; Vilenie', () => {
+    const layout = { width: 1200, height: 700, cardWidth: 80 }
+    const elektra = marvelCdbDefinition(card('63001a', 'hero', 'hero', 'elektra', 'Elektra', { health: 10, hand_size: 5, linked_card: { code: '63001b', type_code: 'alter_ego', name: 'Elektra Natchios', hand_size: 6, health: 10 } }))
+    const ninjaCards = ['63002', '63003', '63004'].map(code => marvelCdbDefinition(card(code, 'treachery', 'hero', 'elektra_ninja_deck', `Ninja ${code}`, { quantity: 2 })))
+    addImportedDefinitions([elektra, ...ninjaCards])
+    const deck = E.newGame({ hero: 'spider_man', deckList: [['01001a', 1], ['01088', 3]], scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'x' }, layout).setup.deckList.slice(1)
+    const game = E.newGame({ hero: 'elektra', deckList: [['cdb-63001a', 1], ...deck], scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'Elektra' }, layout)
+    // 2 exemplaires de chaque carte NINJA, des cartes Rencontre, face cachée
+    const ninjaDeck = E.cardsInZone(game, 'heroSetAside')
+    expect(ninjaDeck).toHaveLength(6)
+    expect(ninjaDeck.every(c => c.owner === 'encounter' && !c.faceUp)).toBe(true)
+    expect(E.heroPilesOf(game)[0]).toMatchObject({ label: 'Ninja', encounter: true, shufflesIn: true, toEncounter: true })
+    // clic sur la pile : sa carte du dessus est mélangée dans le paquet Rencontre
+    const encounterCount = E.cardsInZone(game, 'encounterDeck').length
+    const ninja = E.shuffleTopOfHeroPileIntoEncounter(game, 'heroSetAside')
+    expect(ninja.zone).toBe('encounterDeck')
+    expect(E.cardsInZone(game, 'encounterDeck')).toHaveLength(encounterCount + 1)
+    expect(game.log.at(-1).text).toBe('La carte du dessus du deck Ninja est mélangée dans le paquet Rencontre (deck Ninja : 5 cartes).')
+    // défaussée, dans la défausse Rencontre ; mise de côté (X), mélangée dans le deck Ninja, face cachée
+    E.moveCard(game, ninja, 'discard')
+    expect(ninja.zone).toBe('encounterDiscard')
+    E.moveCard(game, ninja, 'setAside')
+    expect(ninja.zone).toBe('heroSetAside')
+    expect(ninja.faceUp).toBe(false)
+    expect(E.cardsInZone(game, 'heroSetAside')).toHaveLength(6)
+    // Vilenie : la carte du dessus du paquet Rencontre, face cachée devant l'identité, comme boost
+    const boost = E.dealVillainousBoost(game, layout)
+    expect(boost).toMatchObject({ zone: 'table', faceUp: false, isBoost: true })
+    expect(game.log.at(-1).text).toBe('Vilenie : une carte de boost face cachée pour « Elektra Natchios ».')
+  })
+
+  it('Iron Fist : jetons Chi (cartes jouées, Manque de Chi, fin de la phase du joueur) et cartes Technique Temporaires', () => {
+    const layout = { width: 1200, height: 700, cardWidth: 80 }
+    const ironFist = marvelCdbDefinition(card('64001a', 'hero', 'hero', 'iron_fist', 'Iron Fist', { health: 11, hand_size: 5, linked_card: { code: '64001b', type_code: 'alter_ego', name: 'Danny Rand', hand_size: 6, health: 11 } }))
+    // comme MC4DB les donne, en français (mc4dbRelay.js MC4DB_FRENCH_PACKS)
+    const technique = marvelCdbDefinition(card('64008', 'upgrade', 'hero', 'iron_fist', 'Canaliser le Poing d\'Acier', {
+      real_name: 'Channel the Iron Fist', traits: 'Technique.', text: 'Temporaire. <b>Interruption de héros</b> : quand vous attaquez…',
+      real_text: 'Temporary.\n<b>Hero Interrupt</b>: When you attack…'
+    }))
+    const lackOfChi = marvelCdbDefinition(card('64026', 'obligation', 'encounter', 'iron_fist', 'Manque de Chi', { real_name: 'Lack of Chi' }))
+    const fists = marvelCdbDefinition(card('64004', 'event', 'hero', 'iron_fist', 'Fureur de Vaincre', { real_name: 'Fists of Fury', quantity: 3 }))
+    // Temporaire : lu dans le texte ; « lose temporary » (Danny Rand) n'en fait pas une carte Temporaire
+    expect(technique.temporary).toBe(true)
+    expect(marvelCdbDefinition(card('64099', 'event', 'hero', 'iron_fist', 'X', { real_text: 'Your [[Technique]] cards lose temporary.' })).temporary).toBeUndefined()
+    addImportedDefinitions([ironFist, technique, lackOfChi, fists])
+    const deck = E.newGame({ hero: 'spider_man', deckList: [['01001a', 1], ['01088', 3]], scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'x' }, layout).setup.deckList.slice(1)
+    const game = E.newGame({ hero: 'iron_fist', deckList: [['cdb-64001a', 1], ['cdb-64008', 1], ['cdb-64004', 3], ...deck], scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'Iron Fist' }, layout)
+    const identity = E.identityCard(game)
+    const ofId = id => game.cards.find(c => c.definitionId === id)
+    const playFromHand = c => {
+      E.moveCard(game, c, 'hand', {}, true)
+      E.playToTable(game, layout, c)
     }
+    // en alter ego : pas de jeton Chi
+    const handCard = () => [...E.cardsInZone(game, 'hand'), ...E.cardsInZone(game, 'playerDeck')].find(c => c.definitionId === 'cdb-64004')
+    playFromHand(handCard())
+    expect(identity.tokens).toBe(0)
+    // en héros : 1 jeton Chi par carte jouée de la main sur la table
+    E.flipCard(game, identity)
+    playFromHand(ofId('cdb-64008'))
+    expect(identity.tokens).toBe(1)
+    expect(game.log.at(-1).text).toBe('« Canaliser le Poing d\'Acier » jouée : 1 jeton Chi sur « Iron Fist » (1).')
+    // fin de la phase du joueur : au-delà de 4, les jetons en trop soignent l'identité, jusqu'à ses PV imprimés
+    identity.tokens = 7
+    game.counters[0].value = 9
+    E.startVillainPhase(game, layout)
+    expect(identity.tokens).toBe(4)
+    expect(game.counters[0].value).toBe(11)
+    expect(game.log.map(line => line.text)).toContain('Maître des Arts Martiaux : 3 jetons Chi retirés de « Iron Fist » (4 gardés), soin de 2 : 11 PV.')
+    // fin du round : la Technique, Temporaire, est défaussée
+    E.startHeroPhase(game, layout)
+    expect(ofId('cdb-64008').zone).toBe('playerDiscard')
+    expect(game.log.map(line => line.text)).toContain('Fin du round : « Canaliser le Poing d\'Acier » (Temporaire) défaussée.')
+    // Danny Rand : ses Technique perdent Temporaire
+    E.flipCard(game, identity)
+    playFromHand(ofId('cdb-64008'))
+    E.startVillainPhase(game, layout)
+    E.startHeroPhase(game, layout)
+    expect(ofId('cdb-64008').zone).toBe('table')
+    // Manque de Chi en jeu : les jetons Chi y vont à la place ; à 4, elle est défaussée
+    E.flipCard(game, identity)
+    const obligation = ofId('cdb-64026')
+    E.moveCard(game, obligation, 'table', { x: 300, y: 300 }, true)
+    obligation.tokens = 3
+    playFromHand(handCard())
+    expect(identity.tokens).toBe(4)
+    expect(obligation.zone).toBe('encounterDiscard')
+    expect(game.log.at(-1).text).toMatch(/1 jeton Chi sur « Manque de Chi » à la place ; à 4, elle est défaussée\.$/)
   })
 
   it('Tornade : un deck sauvegardé sans ses cartes Climat les fait lire sur MarvelCDB avant la partie', async () => {

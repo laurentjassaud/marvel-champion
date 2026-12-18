@@ -24,8 +24,8 @@ export function deckAspects(deckList = []) {
   return Object.keys(counts).sort((first, second) => counts[second] - counts[first] || first.localeCompare(second))
 }
 
-/** Les fins de partie qui comptent : la victoire, le héros battu, la manigance principale achevée (pas Deadpool qui se relève). */
-export const GAME_END_KINDS = { victory: 'victory', heroDefeat: 'defeat', schemeDefeat: 'defeat' }
+/** Les fins de partie qui comptent : la victoire, le héros battu, la manigance principale achevée, la défaite propre au scénario (J. Jonah Jameson trop blessé ; pas Deadpool qui se relève). */
+export const GAME_END_KINDS = { victory: 'victory', heroDefeat: 'defeat', schemeDefeat: 'defeat', scenarioDefeat: 'defeat' }
 
 /** La clé du deck d'une partie : celle d'un deck perso ou d'un précon lu en ligne, sinon « precon:<héros> ». */
 export const deckKeyOf = setup => setup.deckKey || `precon:${setup.hero}`
@@ -190,7 +190,7 @@ export function statsOfMode(stats, mode) {
 
 /**
  * Les méchants de la page, en colonnes : les scénarios proposés en « Nouvelle partie » (data.js AVAILABLE_SCENARIOS),
- * dans leur ordre ; puis ceux d'une partie finie qui ne le sont pas (une partie sauvegardée contre Les Démolisseurs), dans l'ordre de
+ * dans leur ordre ; puis ceux d'une partie finie qui ne le sont pas (plus proposés, ou pas encore), dans l'ordre de
  * SCENARIOS ; enfin ceux qu'une autre version de l'appli connaît et pas celle-ci. Rend leurs identifiants.
  */
 export function statsScenarios(stats) {

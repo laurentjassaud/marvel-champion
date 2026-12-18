@@ -2,7 +2,8 @@
 // La fenêtre « Campagnes » (maquette Figma « Campagne(s) ») : les campagnes du joueur, gardées dans ce navigateur
 // (stores/campaigns.js), sans compte ; connecté, elles se synchronisent avec le compte (tous ses appareils).
 // Grande fenêtre (wide), centrée sur tout l'écran ; sans campagne, à la hauteur de son contenu : dans la bande, un
-// panneau avec « Aucune campagne pour l'instant » et où elles sont gardées. Dans l'en-tête, le titre et son icône ; au pied, à droite de
+// panneau avec « Aucune campagne pour l'instant » et où elles sont gardées. Dans l'en-tête, le titre et son icône (les
+// épées), remplacée par « 1/2 », la campagne montrée sur leur nombre, quand il y en a plusieurs ; au pied, à droite de
 // « Fermer », « Créer une nouvelle campagne », qui ouvre « Préparation de la campagne » (SetupModal, ui.modal.campaign).
 // Une campagne à la fois, de la plus récente à la plus ancienne : des points et deux flèches passent de l'une à
 // l'autre (une seule campagne : ni points ni flèches, et le titre dit « Campagne »). D'une campagne à l'autre, la
@@ -277,11 +278,13 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
 <template>
   <BaseModal :title="rows.length === 1 ? 'Campagne' : 'Campagnes'" wide without-zoom :class="{ 'no-campaign': !rows.length }">
     <template #title>
-      <span class="title-icon" aria-hidden="true">
+      <!-- plusieurs campagnes : à la place des épées, celle montrée sur leur nombre (« 1/2 ») -->
+      <span v-if="rows.length > 1" class="title-count" aria-hidden="true">{{ page + 1 }}/{{ rows.length }}</span>
+      <span v-else class="title-icon" aria-hidden="true">
         <img class="combat" :src="combatIconUrl" width="43.645" height="39.11" alt="" draggable="false">
         <img class="combat-ring" :src="combatRingUrl" width="44.45" height="44.45" alt="" draggable="false">
       </span>
-      <span class="title-text">{{ rows.length === 1 ? 'Campagne' : 'Campagnes' }}</span>
+      <span class="title-text">{{ rows.length === 1 ? 'Campagne' : 'Campagnes' }}<span v-if="rows.length > 1" class="sr-only">, {{ page + 1 }} sur {{ rows.length }}</span></span>
     </template>
 
     <div class="campaigns">
@@ -466,6 +469,9 @@ const isConfirming = (campaign, action) => confirming.value?.id === campaign.id 
 .combat { left: 0.92%; top: 6.01%; width: 98.19%; height: 87.98%; }
 .combat-ring { inset: 0; width: 100%; height: 100%; }
 .title-text { margin-right: calc(9 * var(--su)); }
+/* plusieurs campagnes : « 1/2 » à la place de l'icône, à la même distance des traits (25 px), à un espace du mot
+   (les 16 px d'écart du titre ramenés à 10) ; chiffres de même largeur : le titre ne bouge pas d'une campagne à l'autre */
+.title-count { flex: none; margin: 0 calc(-6 * var(--su)) 0 calc(9 * var(--su)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------- le contenu : de bord à bord de la fenêtre (100cqw), 27 px plus près de l'en-tête ---------- */
 .campaigns {

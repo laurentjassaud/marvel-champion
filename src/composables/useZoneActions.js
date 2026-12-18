@@ -17,7 +17,8 @@ export function useZoneActions() {
   /**
    * Clic sur une pile : le paquet pioche, le paquet Rencontre révèle, le deck Invocation lance sa carte, le
    * deck du scénario révèle la sienne, un deck de l'identité qui joue sa carte du dessus la met en jeu (Travaux
-   * et Dons d'Hercule, Sens de Daredevil) ; une autre pile s'ouvre dans une fenêtre.
+   * et Dons d'Hercule, Sens de Daredevil), ou la mélange dans le paquet Rencontre (Ninja d'Elektra) ; une autre pile
+   * s'ouvre dans une fenêtre.
    */
   function activateZone(zone) {
     if (gameStore.isReplaying) return
@@ -26,6 +27,7 @@ export function useZoneActions() {
     else if (zone === 'invocationDeck') gameStore.castInvocation()
     else if (zone === 'scenarioDeck') gameStore.revealScenarioDeckCard()
     else if (gameStore.heroPiles.find(pile => pile.zone === zone)?.playsTop) gameStore.playTopOfHeroPile(zone)
+    else if (gameStore.heroPiles.find(pile => pile.zone === zone)?.toEncounter) gameStore.shuffleTopOfHeroPileIntoEncounter(zone)
     else if (PILE_ZONES.includes(zone)) ui.openModal('pile', { zone })
   }
 

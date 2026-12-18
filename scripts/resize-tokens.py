@@ -48,7 +48,8 @@ for name, widths in WIDTHS.items():
 # Les pions de la table (bouton « Pions » de la barre, PAWN_KINDS dans src/game/data.js), dans public/pawns/.
 # Les images d'origine (design/pawns/) sont déjà à la bonne taille et sont copiées telles quelles, sauf le
 # jeton +1 (1254 px, dans une large marge transparente) : recadré sur son dessin, puis réduit au double de sa
-# plus grande taille sur la table (une demi-carte de 130 px : 65 px de large).
+# plus grande taille sur la table (une demi-carte de 130 px : 65 px de large). La bulle « YEAH! » du méchant
+# actif (actif.svg) n'est pas ici : un SVG, publié tel quel.
 PAWN_SOURCE_FOLDER = ROOT / 'design' / 'pawns'
 PAWN_TARGET_FOLDER = ROOT / 'public' / 'pawns'
 PAWN_WIDTHS = {'rose': None, 'vert': None, 'bleu': None, 'ready': None, 'shoot-at-me': None, 'plus-un': 130}

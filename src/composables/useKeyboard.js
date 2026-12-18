@@ -10,9 +10,11 @@ import { octgnKeyHandler } from './octgnKeys.js'
  * Installe les raccourcis clavier. Les raccourcis de carte visent la carte sous la souris (sur la table ou
  * dans la main), sinon la carte sélectionnée. G (dégâts) et M (menace) sans carte visent le méchant et la
  * manigance principale ; G, M et J n'agissent que sur une carte qui prend ce compteur (counterKindOf ; J
- * aussi sur la manigance principale, sur l'identité et sur un personnage qui porte des jetons : takesTokens).
+ * aussi sur la manigance principale, sur l'identité et sur un personnage qui porte des jetons : takesTokens ; M
+ * aussi sur un sbire qui reçoit de la menace : characterTakesThreat).
  * Un groupe sélectionné au lasso : T, F (révéler ses cartes face cachée), H, X et Suppr agissent sur toutes ses
  * cartes, sauf si la souris est sur une carte qui n'en fait pas partie ; Échap le désélectionne.
+ * Ctrl+Z (⌘Z sur Mac) annule la dernière action (stores/game.js undoLastAction).
  * Rien pendant la saisie dans un champ, quand une fenêtre est ouverte, ou avant la première partie.
  * Pendant la lecture d'une partie chargée (stores/gameReplay.js), seules ces touches comptent : ← et → (étape
  * précédente, suivante), Espace (lecture, pause), Origine et Fin (début, fin de la partie), Échap et ?.
@@ -53,6 +55,13 @@ export function useKeyboard() {
       } else if (ui.modal) {
         if (!ui.modal.required) ui.closeModal()
       } else ui.selectCard(null)
+      return
+    }
+    // Ctrl+Z : annule la dernière action ; dans un champ, la touche garde son effet habituel (le texte saisi)
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'z') {
+      if (event.target.closest?.('input, textarea, select') || ui.modal || ui.introOpen || gameStore.isReplaying) return
+      event.preventDefault()
+      gameStore.undoLastAction()
       return
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return

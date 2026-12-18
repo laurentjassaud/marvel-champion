@@ -10,6 +10,7 @@ import TopBar from './components/TopBar.vue'
 import VillainBackdrop from './components/VillainBackdrop.vue'
 import VillainHud from './components/VillainHud.vue'
 import GameTable from './components/GameTable.vue'
+import ActiveVillainMark from './components/ActiveVillainMark.vue'
 import CardPile from './components/CardPile.vue'
 import PlayerDock from './components/PlayerDock.vue'
 import SideTabs from './components/SideTabs.vue'
@@ -34,6 +35,7 @@ import TopCardModal from './components/modals/TopCardModal.vue'
 import AccountModal from './components/modals/AccountModal.vue'
 import CampaignsModal from './components/modals/CampaignsModal.vue'
 import StatsModal from './components/modals/StatsModal.vue'
+import ChallengeModal from './components/modals/ChallengeModal.vue'
 import { useGameStore } from './stores/game.js'
 import { useUiStore } from './stores/ui.js'
 import { useAccountStore } from './stores/account.js'
@@ -111,6 +113,8 @@ const encounterPileCount = computed(() => 3 + (gameStore.scenarioDeck ? 1 : 0) +
         <SideTabs />
       </aside>
     </main>
+    <!-- la bulle du méchant actif (plusieurs méchants) : elle suit sa carte, par-dessus la barre et son bandeau -->
+    <ActiveVillainMark />
     <PlayerDock :inert="ui.introOpen" />
 
     <!-- la page d'accueil, par-dessus la table et sous les fenêtres (« Scénarios » ouvre « Nouvelle partie » ; en
@@ -141,5 +145,6 @@ const encounterPileCount = computed(() => 3 + (gameStore.scenarioDeck ? 1 : 0) +
     <AccountModal v-else-if="ui.modal?.type === 'account' && accountStore.available" />
     <CampaignsModal v-else-if="ui.modal?.type === 'campaigns'" />
     <StatsModal v-else-if="ui.modal?.type === 'stats'" />
+    <ChallengeModal v-else-if="ui.modal?.type === 'challenge'" />
   </div>
 </template>

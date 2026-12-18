@@ -7,15 +7,25 @@ import { VILLAIN_STAGE_RULES, VILLAIN_HIT_POINTS_FROM_SCHEMES, heroRules } from 
 import {
   definitionOf, cardName, cardLabel, cardsInZone, identityCard, isAlterEgo, counterKindOf, plural, logMessage,
   randomIndex, moveToTop, shuffleZone, encounterPile, activeVillainCard, activeVillainName, sideSchemeOfSet,
-  scenarioRulesOf, scenarioDeckOf, mainSchemesInPlay, attachmentBonus, characterHitPoints
+  scenarioRulesOf, scenarioDeckOf, mainSchemesInPlay, attachmentBonus, attachmentsOf, characterHitPoints, listInFrench,
+  damageCardRuleOf, woundCardRuleOf
 } from './state.js'
 import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot } from './layout.js'
 import { moveCard, entryTokensNote, setIdentityForm } from './moves.js'
-import { takeAttachments, carryAttachments } from './attachments.js'
+import { takeAttachments, carryAttachments, attachCard, canAttach } from './attachments.js'
 import { applyStartingThreat, dealEncounterCardToPlayer, dealEncounterCardsToPlayer, dealScenarioDeckCardsToPlayer, revealScenarioDeckCard } from './piles.js'
+import { shuffleAsideModularIntoDeck, runScenarioEffects } from './theHood.js'
+import {
+  villainDamagePrevented, threatRemovalPrevented, isWorthy, apocalypseRecovers, pursuitTokensAdded, revealAsideEnvironment
+} from './ageOfApocalypse.js'
 
-/** Ordre des étapes : "I" < "II" < "III" (et "1A" < "2A"… pour les manigances). */
-export const byStage = (first, second) => first.stage.length - second.stage.length || first.stage.localeCompare(second.stage)
+const ROMAN_STAGES = ['I', 'II', 'III', 'IV', 'V']
+/** Ordre des étapes : "I" < "II" < "III" < "IV" (Apocalypse), "A" < "B" (Cavaliers), et "1A" < "2A"… pour les manigances. */
+export const byStage = (first, second) => {
+  const [firstRank, secondRank] = [ROMAN_STAGES.indexOf(first.stage), ROMAN_STAGES.indexOf(second.stage)]
+  if (firstRank >= 0 && secondRank >= 0) return firstRank - secondRank
+  return first.stage.length - second.stage.length || first.stage.localeCompare(second.stage)
+}
 
 /* ---------------------------------------------------------------------------------------------------- */
 /* Dégâts, menace, jetons                                                                                */
@@ -25,7 +35,8 @@ export const byStage = (first, second) => first.stage.length - second.stage.leng
  * Inflige des dégâts (amount > 0) ou soigne (amount < 0), aux personnages seulement. Le méchant et
  * l'identité utilisent les compteurs de PV du haut de l'écran ; alliés et sbires reçoivent un jeton de
  * dégâts. Sans carte (card = null) : le méchant. Avec les Démolisseurs, chaque méchant garde ses dégâts
- * sur sa carte et le compteur montre le méchant actif.
+ * sur sa carte et le compteur montre le méchant actif. Une carte qui reçoit des dégâts sans être un personnage
+ * (rules.js damageCards : la Queue du Scorpion) les porte aussi, et quitte le jeu à sa limite (damageCardFull).
  * Rend ce qu'a donné la défaite d'un méchant (voir defeatVillain) ou celle du héros, tombé à 0 PV
  * (heroDefeated), pour que l'écran le présente.
  */
@@ -46,6 +57,8 @@ export function addDamage(game, card, amount, layout = DEFAULT_LAYOUT) {
     return undefined
   }
   if (isVillain) {
+    // Apocalypse Devenu Digne : pas de dégâts tant qu'un sbire PRÉLAT est en jeu (ageOfApocalypse.js)
+    if (villainDamagePrevented(game, amount)) return undefined
     const villainCounter = game.counters[1]
     const hitPointsBefore = villainCounter.value
     villainCounter.value = Math.max(0, villainCounter.value - amount)
@@ -68,7 +81,32 @@ export function addDamage(game, card, amount, layout = DEFAULT_LAYOUT) {
   }
   card.damage = Math.max(0, card.damage + amount)
   logMessage(game, `${cardLabel(card)} : ${plural(card.damage, 'dégât')}.`)
+  const damageRule = damageCardRuleOf(card)
+  if (damageRule && amount > 0 && card.damage >= damageRule.limit) return damageCardFull(game, card, damageRule, layout)
   return undefined
+}
+
+/**
+ * Une carte qui reçoit des dégâts (rules.js damageCards) en a `limit` : elle quitte le jeu, mise de côté, hors jeu
+ * (setAside), sinon défaussée ; les cartes `discards` en jeu sont défaussées ; puis le méchant subit `villainDamage`
+ * dégâts. La Queue du Scorpion : « mettez de côté la Queue du Scorpion, hors jeu. Ensuite, Scorpion subit 8 dégâts » ;
+ * les attachements QUEUE, attachés à elle sur les cartes (à Scorpion sur la table), et Enserré la suivent à la
+ * défausse. Rend ce qu'a donné la défaite du méchant, à présenter ; sinon undefined.
+ */
+function damageCardFull(game, card, rule, layout) {
+  const label = cardLabel(card)
+  const discarded = cardsInZone(game, 'table')
+    .filter(other => other !== card && other.faceUp && !other.isBoost && (rule.discards ?? []).includes(other.definitionId))
+  for (const other of discarded) moveCard(game, other, 'discard', { layout }, true)
+  moveCard(game, card, rule.setAside ? 'setAside' : 'discard', { layout }, true)
+  const villain = rule.villainDamage ? soleVillain(game) : null
+  const effects = [
+    `${label} a ${plural(rule.limit, 'dégât')} : ${rule.setAside ? 'mise de côté, hors jeu' : 'à la défausse'}`,
+    discarded.length ? `${listInFrench(discarded.map(cardLabel))} à la défausse` : '',
+    villain ? `${cardName(villain)} subit ${plural(rule.villainDamage, 'dégât')}` : ''
+  ].filter(Boolean)
+  logMessage(game, `${effects.join(' ; ')}.`, true)
+  return villain ? addDamage(game, villain, rule.villainDamage, layout) : undefined
 }
 
 /** "Le Bouffon Vert" → "le Bouffon Vert", "L'Homme Absorbant" → "l'Homme Absorbant" : un nom au milieu d'une phrase. */
@@ -128,22 +166,33 @@ export function addAccelerationTokens(game, amount) {
 }
 
 /**
- * Ajoute de la menace (amount > 0) ou en retire (contre, amount < 0), sur les manigances seulement. La
- * manigance principale utilise le compteur de menace ; une manigance annexe reçoit un jeton de menace.
- * Sans carte : la manigance principale. Quand la menace de la manigance principale atteint son seuil, elle
- * est achevée (mainSchemeCompleted) : rend ce que cela a donné, pour que l'écran le présente.
+ * Ajoute de la menace (amount > 0) ou en retire (contre, amount < 0), sur les manigances et les sbires qui en
+ * reçoivent (characterTakesThreat). La manigance principale utilise le compteur de menace ; une manigance annexe
+ * ou un sbire reçoit un jeton de menace. Sans carte : la manigance principale. Quand la menace de la manigance
+ * principale atteint son seuil, elle est achevée (mainSchemeCompleted) : rend ce que cela a donné, pour que
+ * l'écran le présente. `layout` : la disposition de la table, pour les cartes que le stade suivant vous attribue (The Hood).
  */
-export function addThreat(game, card, amount) {
-  if (card && counterKindOf(card) !== 'threat') return undefined
+export function addThreat(game, card, amount, layout = DEFAULT_LAYOUT) {
+  if (card && counterKindOf(card) !== 'threat' && !characterTakesThreat(card)) return undefined
   if (card && definitionOf(card).type !== 'main_scheme') {
-    card.threat = Math.max(0, card.threat + amount)
+    // Cœur de l'Empire et ses suites : pas de menace retirée tant qu'un sbire PRÉLAT est en jeu (ageOfApocalypse.js)
+    if (threatRemovalPrevented(game, card, amount)) return undefined
+    const threatBefore = card.threat ?? 0
+    card.threat = Math.max(0, threatBefore + amount)
     logMessage(game, `${cardLabel(card)} : ${plural(card.threat, 'menace')}.`)
+    // une manigance annexe déjouée (plus de menace) : son « Une fois déjouée », quand la table le fait (rules.js
+    // schemeEffects onDefeatA / onDefeatB : Cœur de l'Empire se retourne, Le Trône du Tyran révèle Devenu Digne…)
+    if (amount < 0 && threatBefore > 0 && !card.threat && definitionOf(card).type === 'side_scheme') {
+      const name = cardName(card)
+      const done = runScenarioEffects(game, card, card.side ? 'onDefeatB' : 'onDefeatA', layout)
+      if (done) logMessage(game, `« ${name} » déjouée : ${done}.`, true)
+    }
     return undefined
   }
   const threatCounter = game.counters[2]
   threatCounter.value = Math.max(0, threatCounter.value + amount)
   logMessage(game, `Menace sur la manigance principale : ${threatCounter.value}.`)
-  return amount > 0 ? checkMainSchemeCompleted(game) : undefined
+  return amount > 0 ? checkMainSchemeCompleted(game, layout) : undefined
 }
 
 /**
@@ -151,9 +200,9 @@ export function addThreat(game, card, amount) {
  * achevée (mainSchemeCompleted) ; rend ce que cela a donné, sinon undefined. Après de la menace ajoutée, ou un
  * seuil abaissé (Sous Surveillance détachée).
  */
-export function checkMainSchemeCompleted(game) {
+export function checkMainSchemeCompleted(game, layout = DEFAULT_LAYOUT) {
   const threshold = effectiveThreatThreshold(game)
-  return threshold && game.counters[2].value >= threshold ? mainSchemeCompleted(game) : undefined
+  return threshold && game.counters[2].value >= threshold ? mainSchemeCompleted(game, layout) : undefined
 }
 
 /**
@@ -185,6 +234,12 @@ export function characterTakesTokens(card) {
 export const tokenHitPoints = card => counterKindOf(card) === 'damage' && !!definitionOf(card).hitPointsPerToken
 
 /**
+ * Un sbire qui reçoit aussi de la menace (`carriesThreat` : les sbires RAT de Vermine, « placez 1 menace sur
+ * chaque sbire RAT ») : il prend des dégâts et de la menace, posés chacun à sa place.
+ */
+export const characterTakesThreat = card => counterKindOf(card) === 'damage' && !!definitionOf(card).carriesThreat
+
+/**
  * La carte prend des jetons génériques : ce sont ses seuls pions (ni personnage ni manigance), ou ils
  * s'ajoutent à la menace de la manigance principale ou aux dégâts d'un personnage qui en porte.
  */
@@ -193,16 +248,39 @@ export const takesTokens = card => counterKindOf(card) === 'tokens' || mainSchem
 /**
  * Ajoute (amount > 0) ou retire (amount < 0) des jetons génériques sur une carte qui en prend (takesTokens :
  * utilisations, compteurs, jetons Flèche de Hawkeye, jetons de la manigance principale…). À ne pas
- * confondre avec addPawn, qui pose un pion libre sur la table.
+ * confondre avec addPawn, qui pose un pion libre sur la table. Les jetons Blessure de J. Jonah Jameson (rules.js
+ * woundCard) peuvent faire perdre la partie : rend alors {kind: 'scenarioDefeat', …} (woundsPlaced), à présenter.
  */
-export function addTokens(game, card, amount) {
-  if (!card || !takesTokens(card)) return
-  card.tokens = Math.max(0, (card.tokens || 0) + amount)
+export function addTokens(game, card, amount, layout = DEFAULT_LAYOUT) {
+  if (!card || !takesTokens(card)) return undefined
+  const tokensBefore = card.tokens || 0
+  card.tokens = Math.max(0, tokensBefore + amount)
+  if (woundCardRuleOf(game, card)) return woundsPlaced(game, card, tokensBefore)
   // un personnage dont les PV sont ses jetons : « 3 jetons Pym, 3 PV » (moins ses dégâts)
   const hitPointsNote = tokenHitPoints(card)
     ? `${definitionOf(card).entryTokenName ? ` ${definitionOf(card).entryTokenName}` : ''}, ${Math.max(0, characterHitPoints(game, card) - (card.damage ?? 0))} PV`
     : ''
   logMessage(game, `${cardLabel(card)} : ${plural(card.tokens, 'jeton')}${hitPointsNote}.`)
+  // Poursuivi par le Passé (Standard III) : à 4 jetons Poursuite en solo, ils sont retirés (ageOfApocalypse.js)
+  pursuitTokensAdded(game, card, tokensBefore, layout)
+  return undefined
+}
+
+/**
+ * Des jetons Blessure viennent d'être posés sur la carte woundCard (rules.js : J. Jonah Jameson), ou retirés ; elle
+ * en avait `tokensBefore`. Le journal les compte (sauf `quiet` : l'appelant l'a écrit) ; à la limite (4 en solo),
+ * les joueurs perdent la partie : rend {kind: 'scenarioDefeat', fromCardId, text, detail, stamp}, que la fenêtre de
+ * défaite présente ; sinon undefined.
+ */
+function woundsPlaced(game, card, tokensBefore, { quiet = false } = {}) {
+  const rule = woundCardRuleOf(game, card)
+  const tokens = `${plural(card.tokens, 'jeton')} ${rule.tokenName}`
+  const defeated = card.tokens >= rule.limit && tokensBefore < rule.limit
+  if (!quiet) logMessage(game, `${cardLabel(card)} : ${tokens} (${rule.limit} : défaite).`, defeated)
+  if (!defeated) return undefined
+  const detail = `${tokens} sur ${cardLabel(card)} au tour ${game.turn} : les joueurs perdent la partie.`
+  logMessage(game, detail, true)
+  return { kind: 'scenarioDefeat', fromCardId: card.id, text: rule.defeat, detail, stamp: rule.stamp }
 }
 
 /** Les compteurs des boutons + et − d'une carte (CardCounterSteps), du plus prioritaire au moins prioritaire. */
@@ -217,12 +295,16 @@ const entryTokensOf = card => (card.side ? definitionOf(card).backEntryTokens : 
  * allié ou d'un sbire (avant ses jetons), sauf les jetons d'un personnage dont ce sont les PV (Ant-Man et La
  * Guêpe alliés : on les pose en entrant en jeu), la menace d'une manigance, sinon ses jetons. Ils sont là même à 0
  * pour un allié, un sbire, une manigance et une carte qui entre en jeu avec des jetons (Utilisations) ; pour les
- * autres cartes (carte face cachée…), seulement si elles portent ce compteur. Le méchant et l'identité gardent
+ * autres cartes (carte face cachée…), seulement si elles portent ce compteur ; même à 0 aussi, les dégâts d'une carte
+ * qui en reçoit (la Queue du Scorpion) et les jetons Blessure (J. Jonah Jameson). Le méchant et l'identité gardent
  * leurs PV dans les grands compteurs : seuls des jetons sur leur carte leur en donnent (ou les dégâts d'un des
  * Démolisseurs, qui les garde sur sa carte).
  */
 export function counterStepKindOf(game, card) {
   if (!card || card.zone !== 'table' || card.isPawn) return null
+  // la Queue du Scorpion et ses dégâts, J. Jonah Jameson et ses jetons Blessure : même à 0
+  if (damageCardRuleOf(card)) return 'damage'
+  if (woundCardRuleOf(game, card)) return 'tokens'
   const definition = definitionOf(card)
   const isMainSchemeWithCounter = card.faceUp && definition.type === 'main_scheme' && threatCounterScheme(game) === card
   const threat = card.threat || (isMainSchemeWithCounter ? game.counters[2].value : 0)
@@ -250,8 +332,8 @@ export function stepCounter(game, card, kind, amount, layout = DEFAULT_LAYOUT) {
   let result
   const tokensBefore = card.tokens ?? 0
   if (kind === 'damage') result = addDamage(game, card, amount, layout)
-  else if (kind === 'threat') result = addThreat(game, card, amount)
-  else if (kind === 'tokens') addTokens(game, card, amount)
+  else if (kind === 'threat') result = addThreat(game, card, amount, layout)
+  else if (kind === 'tokens') result = addTokens(game, card, amount, layout)
   if (card.zone !== 'table' || !card.faceUp) return result
   const definition = definitionOf(card)
   let emptied = ''
@@ -350,9 +432,11 @@ export function villainHitPointsChanged(game, card, entering) {
  *   - un stade suivant attend de côté : il le remplace (advanceMainScheme) ;
  *   - sinon c'est le dernier stade (« Si ce stade est achevé, les joueurs perdent la partie ») : défaite.
  *     Les stades 2 à 4 de Kang ne se suivent pas dans l'ordre : ses stades 1 et 4 achevés sont des défaites.
- * Rend {kind: 'pending', …} (Kang), {kind: 'schemeAdvance', …} ou {kind: 'schemeDefeat', …}.
+ * Avant cela, un stade qui blesse (rules.js schemeWounds) pose ses jetons Blessure sur J. Jonah Jameson (schemeWounded).
+ * Rend {kind: 'pending', …} (Kang), {kind: 'schemeAdvance', …}, {kind: 'schemeDefeat', …} ou {kind: 'scenarioDefeat', …} ;
+ * undefined quand le stade n'est pas achevé (Traque Vengeresse : la blessure à la place).
  */
-function mainSchemeCompleted(game) {
+function mainSchemeCompleted(game, layout) {
   const kangStage3 = kangStage3Scheme(game)
   if (kangStage3) return completeKangStage3(game) ?? undefined
   const mainScheme = threatCounterScheme(game)
@@ -360,9 +444,64 @@ function mainSchemeCompleted(game) {
   const nextStage = scenarioRulesOf(game).kang ? null : nextMainSchemeStage(game, mainScheme)
   const reachedThreat = game.counters[2].value
   const threshold = effectiveThreatThreshold(game)
-  if (nextStage) return advanceMainScheme(game, mainScheme, nextStage, { reachedThreat, threshold })
+  const wounds = scenarioRulesOf(game).schemeWounds?.[mainScheme.definitionId]
+  if (wounds) {
+    const wounded = schemeWounded(game, mainScheme, wounds, { reachedThreat, threshold })
+    if (wounded || wounds.instead) return wounded
+  }
+  // Apocalypse : la manigance achevée le fait passer à l'étape suivante (l'Interruption forcée de ses étapes)
+  if (scenarioRulesOf(game).apocalypse) return villainAdvancesWithScheme(game, mainScheme, { reachedThreat, threshold }, layout)
+  if (nextStage) return advanceMainScheme(game, mainScheme, nextStage, { reachedThreat, threshold }, layout)
   logMessage(game, `« ${cardName(mainScheme)} » est achevée (${reachedThreat}/${threshold}) : les joueurs perdent la partie.`, true)
   return { kind: 'schemeDefeat', fromCardId: mainScheme.id, reachedThreat, threshold }
+}
+
+/**
+ * La manigance principale achevée pose des jetons Blessure sur la carte woundCard (rules.js schemeWounds : « placez
+ * 1 jeton Blessure sur le soutien J. Jonah Jameson ») ; avec `instead`, à la place d'être achevée : sa menace, et
+ * celle des cartes qui y sont attachées, revient à 0 (Traque Vengeresse). Rend la défaite si ces jetons l'amènent
+ * (woundsPlaced) ; sinon undefined.
+ */
+function schemeWounded(game, mainScheme, { wounds, instead }, { reachedThreat, threshold }) {
+  const rule = scenarioRulesOf(game).woundCard
+  const woundCard = cardsInZone(game, 'table').find(card => woundCardRuleOf(game, card))
+  const reason = `« ${cardName(mainScheme)} » ${instead ? 'est censée être achevée' : 'est achevée'} (${reachedThreat}/${threshold}) : `
+  let defeat
+  if (woundCard) {
+    const tokensBefore = woundCard.tokens || 0
+    woundCard.tokens = tokensBefore + wounds
+    const placed = `${plural(wounds, 'jeton')} ${rule.tokenName} sur ${cardLabel(woundCard)}${instead ? ' à la place' : ''}`
+    logMessage(game, `${reason}${placed} (${woundCard.tokens} en tout ; ${rule.limit} : défaite).`, true)
+    defeat = woundsPlaced(game, woundCard, tokensBefore, { quiet: true })
+  } else {
+    logMessage(game, `${reason}« ${DEFINITION_BY_ID[rule.cardId]?.name} » n'est pas en jeu, posez ${plural(wounds, 'jeton')} ${rule.tokenName} à la main.`, true)
+  }
+  if (defeat || !instead) return defeat
+  game.counters[2].value = 0
+  const attachments = attachmentsOf(game, mainScheme)
+  for (const attachment of attachments) attachment.threat = 0
+  logMessage(game, `« ${cardName(mainScheme)} » n'est pas achevée : toute sa menace est retirée${attachments.length ? ', et celle des cartes qui y sont attachées' : ''}.`, true)
+  return undefined
+}
+
+/**
+ * Apocalypse : quand la manigance principale est achevée, toute sa menace est retirée et Apocalypse passe à l'étape
+ * suivante (« retournez cette carte et révélez Apocalypse (II) », « retirez cette carte de la partie et révélez
+ * Apocalypse (III) ») ; sans étape suivante (Apocalypse IV), les joueurs perdent la partie. Rend {kind: 'stage', …,
+ * stageLeft} ou {kind: 'schemeDefeat', …}.
+ */
+function villainAdvancesWithScheme(game, mainScheme, { reachedThreat, threshold }, layout) {
+  const villain = cardsInZone(game, 'table').find(card => definitionOf(card).type === 'villain')
+  const nextStage = villain && nextVillainStageOf(game, villain)
+  const completed = `« ${cardName(mainScheme)} » est achevée (${reachedThreat}/${threshold})`
+  if (!nextStage) {
+    const lastStage = villain ? ` et « ${cardName(villain)} » ${definitionOf(villain).stage} n'a plus d'étape suivante` : ''
+    logMessage(game, `${completed}${lastStage} : les joueurs perdent la partie.`, true)
+    return { kind: 'schemeDefeat', fromCardId: mainScheme.id, reachedThreat, threshold }
+  }
+  game.counters[2].value = 0
+  logMessage(game, `${completed} : toute sa menace est retirée, et « ${cardName(villain)} » passe à l'étape ${definitionOf(nextStage).stage}.`, true)
+  return replaceVillainStage(game, villain, nextStage, layout, { left: true })
 }
 
 /** Le stade suivant de la manigance principale, mis de côté à la mise en place (le premier dans l'ordre des stades), ou undefined. */
@@ -377,12 +516,13 @@ const nextMainSchemeStage = (game, mainScheme) => cardsInZone(game, 'setAside')
  * attachées passent au stade suivant (Sous Surveillance garde son +4 au seuil).
  * Rend {kind: 'schemeAdvance', fromCardId, toCardId, reachedThreat, threshold}.
  */
-function advanceMainScheme(game, mainScheme, nextStage, { reachedThreat, threshold }) {
+function advanceMainScheme(game, mainScheme, nextStage, { reachedThreat, threshold }, layout) {
   const { x, y } = mainScheme // le stade suivant se pose à la même place
   logMessage(game, `« ${cardName(mainScheme)} » est achevée (${reachedThreat}/${threshold}) : le stade suivant la remplace.`, true)
   const attachments = takeAttachments(game, mainScheme)
   moveCard(game, mainScheme, 'outOfGame', {}, true)
-  moveCard(game, nextStage, 'table', { x, y }, true) // depuis « De côté » : nouveau compteur, « Nouvelle manigance » au journal
+  // depuis « De côté » : nouveau compteur, « Nouvelle manigance » au journal (et son « Une fois révélée », rules.js schemeEffects)
+  moveCard(game, nextStage, 'table', { x, y, effectsLayout: layout }, true)
   const carried = carryAttachments(game, attachments, nextStage)
   if (carried) logMessage(game, `${carried}.`)
   return { kind: 'schemeAdvance', fromCardId: mainScheme.id, toCardId: nextStage.id, reachedThreat, threshold }
@@ -419,22 +559,51 @@ export function defeatVillain(game, villain, layout = DEFAULT_LAYOUT) {
     return { kind: 'victory', villainId: villain.id, mainSchemeId: mainScheme?.id }
   }
 
+  // Les Quatre Cavaliers : un Cavalier ne peut pas être vaincu tant qu'un autre méchant a au moins 1 PV ; il reste en
+  // jeu à 0 PV, et le dernier à y tomber donne la victoire
+  if (scenarioRulesOf(game).horsemen) {
+    const standing = cardsInZone(game, 'table').filter(card => card !== villain && definitionOf(card).type === 'villain'
+      && crewVillainHitPoints(game, card) - card.damage > 0)
+    if (standing.length) {
+      const others = listInFrench(standing.map(card => `« ${cardName(card)} »`))
+      logMessage(game, `« ${cardName(villain)} » tombe à 0 PV, mais ne peut pas être vaincu tant qu'un autre méchant a des PV (${others}).`, true)
+      return undefined
+    }
+    logMessage(game, `Victoire : les quatre Cavaliers sont à 0 PV, vaincus en ${plural(game.turn, 'tour')} !`, true)
+    return { kind: 'victory', villainId: villain.id, mainSchemeId: mainScheme?.id }
+  }
+  // Apocalypse : sans Devenu Digne, il se relève (Interruption forcée du stade 1B) ; avec, sa défaite donne la victoire
+  if (scenarioRulesOf(game).apocalypse) return isWorthy(game, villain) ? victory() : apocalypseRecovers(game, villain)
+
   if (game.crew) {
     const sideScheme = sideSchemeOfSet(game, definition.set)
-    moveCard(game, villain, 'outOfGame', {}, true) // crewVillainLeftTable : manigance retirée, jeton Actif déplacé
+    moveCard(game, villain, 'outOfGame', { layout }, true) // crewVillainLeftTable : manigance retirée, colonnes resserrées, jeton Actif déplacé
     if (!cardsInZone(game, 'table').some(card => definitionOf(card).type === 'villain')) return victory()
     return { kind: 'crew', fromCardId: villain.id, activeVillainId: activeVillainCard(game)?.id, sideSchemeId: sideScheme?.id }
   }
 
-  const nextStage = cardsInZone(game, 'setAside')
-    .filter(card => definitionOf(card).type === 'villain' && definitionOf(card).set === definition.set)
-    .sort((first, second) => byStage(definitionOf(first), definitionOf(second)))[0]
+  const nextStage = nextVillainStageOf(game, villain)
   if (!nextStage) return victory()
+  return replaceVillainStage(game, villain, nextStage, layout)
+}
 
+/** L'étape suivante du méchant, mise de côté à la mise en place (la première dans l'ordre des étapes), ou undefined. */
+export const nextVillainStageOf = (game, villain) => cardsInZone(game, 'setAside')
+  .filter(card => definitionOf(card).type === 'villain' && definitionOf(card).set === definitionOf(villain).set)
+  .sort((first, second) => byStage(definitionOf(first), definitionOf(second)))[0]
+
+/**
+ * L'étape suivante du méchant, mise de côté, prend sa place : même endroit, même forme, cartes d'état gardées, cartes
+ * attachées passées à elle, dégâts non ; puis elle fait son « Une fois révélée » (revealVillainStage). `left` : le
+ * méchant n'est pas vaincu mais quitte la partie (Apocalypse, quand la manigance principale est achevée).
+ * Rend {kind: 'stage', fromCardId, toCardId, keptStatuses, note?, hitPoints, stageLeft?}.
+ */
+export function replaceVillainStage(game, villain, nextStage, layout = DEFAULT_LAYOUT, { left = false } = {}) {
+  const definition = definitionOf(villain)
   const keptStatuses = STATUS_CARDS.filter(status => villain[status.id]).map(status => status.id)
   const { x, y, side } = villain
   const statusNote = keptStatuses.length ? ', ses cartes d\'état passent à l\'étape suivante' : ''
-  logMessage(game, `« ${cardName(villain)} » ${definition.stage} est vaincu${statusNote}.`, true)
+  logMessage(game, `« ${cardName(villain)} » ${definition.stage} ${left ? 'quitte la partie' : 'est vaincu'}${statusNote}.`, true)
   // ses cartes attachées passent à l'étape suivante, avec les PV qu'elles donnent
   const attachments = takeAttachments(game, villain)
   moveCard(game, villain, 'outOfGame', {}, true)
@@ -447,13 +616,14 @@ export function defeatVillain(game, villain, layout = DEFAULT_LAYOUT) {
   // ce qu'a fait son « Une fois révélé » (Casser et Emporter révélée…) est aussi montré dans la fenêtre
   const note = revealVillainStage(game, nextStage, layout) || undefined
   // ses PV : ceux de la carte, plus ceux que donne une manigance en jeu (Klaw « l'Immortel »)
-  return { kind: 'stage', fromCardId: villain.id, toCardId: nextStage.id, keptStatuses, note, hitPoints: game.counters[1].value }
+  return { kind: 'stage', fromCardId: villain.id, toCardId: nextStage.id, keptStatuses, note, hitPoints: game.counters[1].value, ...(left ? { stageLeft: true } : {}) }
 }
 
 /**
  * Une étape du méchant vient d'entrer en jeu (elle remplace l'étape vaincue, est posée depuis « De côté »,
  * ou commence la partie, en expert) : la table fait son « Une fois révélée » quand elle le peut (rules.js
- * villainStages : revealCardId, dealEncounterCards, dealScenarioDeckCards, revealScenarioDeckTop, stunHero) et
+ * villainStages : revealCardId, dealEncounterCards, dealScenarioDeckCards, revealScenarioDeckTop, stunHero,
+ * shuffleAsideModular) et
  * l'écrit au journal.
  * Ce qui se joue à la main (onRevealA) est rappelé par moveCard ; une étape qui arrive sur sa face B n'a
  * que des rappels. Rend la phrase du journal ('' si la table n'a rien fait).
@@ -464,9 +634,11 @@ export function revealVillainStage(game, villain, layout, { quiet = false } = {}
   if (!stageRules || villain.side) return ''
   const effects = []
   if (stageRules.revealCardId) effects.push(revealCardFromEncounter(game, stageRules, layout))
+  if (stageRules.revealAsideEnvironment) effects.push(revealAsideEnvironment(game, layout))
   if (stageRules.dealEncounterCards) effects.push(dealEncounterCardsToPlayer(game, layout, stageRules.dealEncounterCards))
   if (stageRules.dealScenarioDeckCards) effects.push(dealScenarioDeckCardsToPlayer(game, layout, stageRules.dealScenarioDeckCards))
   if (stageRules.stunHero) effects.push(stunIdentity(game))
+  if (stageRules.shuffleAsideModular) effects.push(shuffleAsideModularIntoDeck(game))
   const scenarioDeck = stageRules.revealScenarioDeckTop && scenarioDeckOf(game)
   if (scenarioDeck) effects.push(`la carte du dessus du deck ${scenarioDeck.name} est révélée`)
   const text = effects.length ? `« ${cardName(villain)} » ${definitionOf(villain).stage}, une fois révélé : ${effects.join(' ; ')}.` : ''
@@ -477,7 +649,7 @@ export function revealVillainStage(game, villain, layout, { quiet = false } = {}
 
 /**
  * La carte que nomme une étape (rules.js revealCardId), cherchée dans le paquet Rencontre puis sa défausse,
- * et révélée : une manigance annexe avec sa menace de départ, un attachement pour le méchant (avec ses
+ * et révélée : une manigance annexe avec sa menace de départ, un attachement attaché au méchant (avec ses
  * jetons) ; le paquet est ensuite mélangé. Si elle est déjà en jeu et que les règles le prévoient
  * (dealIfAlreadyInPlay), une carte Rencontre vous est attribuée à la place. Rend la phrase du journal.
  */
@@ -490,8 +662,11 @@ function revealCardFromEncounter(game, stageRules, layout) {
   const card = [...encounterPile(game, 'encounterDeck'), ...encounterPile(game, 'encounterDiscard')]
     .find(candidate => candidate.definitionId === stageRules.revealCardId)
   if (!card) return `${name} ${alreadyInPlay ? 'est déjà en jeu' : 'n\'est ni dans le paquet Rencontre ni dans sa défausse'}`
-  moveCard(game, card, 'table', nextEncounterSpot(game, layout), true) // face visible, avec ses jetons (enterPlay)
+  moveCard(game, card, 'table', nextEncounterSpot(game, layout, card), true) // face visible, avec ses jetons (enterPlay)
   const details = applyStartingThreat(game, card, layout) + entryTokensNote(card)
+  // un attachement glisse sous le méchant, s'il peut s'y attacher (attachments.js)
+  const villain = definitionOf(card).type === 'attachment' ? soleVillain(game) : null
+  if (villain && canAttach(game, card, villain)) attachCard(game, card, villain, layout, { quiet: true })
   shuffleZone(game, 'encounterDeck')
   const how = definitionOf(card).type === 'attachment' ? 'attachée au méchant' : 'révélée'
   return `${name} ${how} (${TYPE_LABELS[definitionOf(card).type] ?? definitionOf(card).type}${details}), paquet Rencontre mélangé`
@@ -515,12 +690,18 @@ const TIE_ADVICE = ' (égalité : le premier joueur choisit, clic droit sur un a
 /** PV d'un des Démolisseurs : ceux de sa carte, plus ceux que lui donnent ses cartes attachées (Provocations Agaçantes). */
 const crewVillainHitPoints = (game, villain) => definitionOf(villain).hitPoints + attachmentBonus(game, villain, 'hitPoints')
 
+/**
+ * PV restants d'un des méchants de game.crew (Démolisseurs, Cavaliers), qui garde ses dégâts sur sa carte : le compteur
+ * du méchant montre ceux du méchant actif.
+ */
+export const crewVillainHitPointsLeft = (game, villain) => Math.max(0, crewVillainHitPoints(game, villain) - villain.damage)
+
 /** Le compteur du méchant suit le méchant actif (ses dégâts restent sur sa carte). */
 export function syncVillainCounterWithActive(game) {
   const villain = activeVillainCard(game)
   if (!villain) return
   const definition = definitionOf(villain)
-  Object.assign(game.counters[1], { label: `${definition.name} ${definition.stage}`, value: Math.max(0, crewVillainHitPoints(game, villain) - villain.damage) })
+  Object.assign(game.counters[1], { label: `${definition.name} ${definition.stage}`, value: crewVillainHitPointsLeft(game, villain) })
 }
 
 /**
@@ -544,14 +725,43 @@ export function setActiveVillain(game, set) {
 }
 
 /**
- * Un des Démolisseurs a quitté la table (vaincu, ou déplacé à la main) : il emmène sa manigance annexe
- * hors de la partie ; s'il avait le jeton Actif, le jeton passe au méchant dont la manigance a le plus de
- * menaces. S'il n'en reste plus aucun : victoire (c'est le seul endroit qui l'annonce, défaite ou pas).
+ * Un des méchants a quitté la table : sa colonne ne reste pas vide. Celles de sa droite (les méchants restants, chacun
+ * avec sa manigance annexe dessous, puis la manigance principale) glissent chacune à la place de la précédente, avec
+ * leurs cartes attachées : d'après les places des cartes, qui restent alignées même après un changement de taille des
+ * cartes. Seules bougent les cartes du haut de la rangée des méchants ; une carte posée ailleurs à la main y reste.
  */
-export function crewVillainLeftTable(game, villain) {
+function closeCrewColumn(game, villain, layout) {
+  const tolerance = layout.cardWidth / 2
+  const isCrewVillain = card => definitionOf(card).type === 'villain' && game.crew.includes(definitionOf(card).set)
+  const heads = cardsInZone(game, 'table').filter(card => !card.attachedToId && Math.abs(card.y - villain.y) < tolerance
+    && (isCrewVillain(card) || definitionOf(card).type === 'main_scheme'))
+  const columns = [...heads, villain].sort((first, second) => first.x - second.x)
+  const columnsX = columns.map(card => card.x)
+  const shift = (card, dx) => {
+    card.x += dx
+    for (const attachment of attachmentsOf(game, card)) attachment.x += dx
+  }
+  for (let index = columns.indexOf(villain) + 1; index < columns.length; index++) {
+    const head = columns[index]
+    const dx = columnsX[index - 1] - columnsX[index]
+    // sa manigance annexe, si elle est restée dans sa colonne (Démolisseurs)
+    const sideScheme = isCrewVillain(head) ? sideSchemeOfSet(game, definitionOf(head).set) : null
+    if (sideScheme && Math.abs(sideScheme.x - head.x) < tolerance) shift(sideScheme, dx)
+    shift(head, dx)
+  }
+}
+
+/**
+ * Un des Démolisseurs a quitté la table (vaincu, ou déplacé à la main) : il emmène sa manigance annexe
+ * hors de la partie, et les colonnes de sa droite se resserrent (closeCrewColumn) ; s'il avait le jeton Actif, le
+ * jeton passe au méchant dont la manigance a le plus de menaces. S'il n'en reste plus aucun : victoire (c'est le
+ * seul endroit qui l'annonce, défaite ou pas).
+ */
+export function crewVillainLeftTable(game, villain, layout = DEFAULT_LAYOUT) {
   const set = definitionOf(villain).set
   const sideScheme = sideSchemeOfSet(game, set)
   if (sideScheme) moveCard(game, sideScheme, 'outOfGame', {}, true)
+  closeCrewColumn(game, villain, layout)
   const withScheme = sideScheme ? ` avec sa manigance « ${definitionOf(sideScheme).name} »` : ''
   logMessage(game, `« ${definitionOf(villain).name} » quitte la partie${withScheme}.`, true)
   const next = mostThreatenedVillainSet(game)
@@ -691,7 +901,7 @@ function advanceToKangStage4(game, layout, { fromVillainId, x, y, empires = 0, s
   moveCard(game, kang3, 'table', { x, y }, true)
   const empireCards = setAside.filter(card => card.definitionId === scenarioRulesOf(game).kang.empireCardId).slice(0, empires)
   for (const empire of empireCards) {
-    moveCard(game, empire, 'table', nextEncounterSpot(game, layout), true)
+    moveCard(game, empire, 'table', nextEncounterSpot(game, layout, empire), true)
     empire.threat = definitionOf(empire).startingThreat ?? 0
   }
   const empiresNote = empireCards.length

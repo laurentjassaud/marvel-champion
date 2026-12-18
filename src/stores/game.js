@@ -3,6 +3,7 @@
 // (src/game/engine.js), à qui elle passe l'état et la disposition actuelle de la table.
 // Il enregistre aussi la partie étape par étape et rejoue une partie chargée (gameReplay.js, réexporté ici) : pendant
 // la lecture, `game` est la partie chargée, rien ne s'enregistre et les actions de la partie ne font rien.
+// Il garde enfin de quoi annuler les dernières actions, une à une (« Annuler » de la barre du haut, Ctrl+Z).
 
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { ref, computed, watch } from 'vue'
@@ -18,6 +19,7 @@ import { useCampaignsStore } from './campaigns.js'
 import { useFinishedGamesStore } from './finishedGames.js'
 import { STORAGE_PREFIX } from './storagePrefix.js'
 import { useGameReplay } from './gameReplay.js'
+import { diffStates, applyStep } from '../game/replay.js'
 
 /**
  * Clé de la partie enregistrée dans le navigateur (gardée telle quelle pour retrouver les anciennes parties ; préfixée
@@ -57,16 +59,73 @@ export const useGameStore = defineStore('game', () => {
   const replayer = useGameReplay({ game, ui, title: replayTitle, saveGame })
   const { isReplaying } = replayer
 
+  /* ---------- annuler la dernière action ---------- */
+  // Chaque enregistrement de la partie note aussi l'étape qui la ramène à l'état enregistré juste avant (game/replay.js
+  // diffStates, dans l'autre sens) : « Annuler » (barre du haut, Ctrl+Z) l'applique. Les actions de l'écran
+  // (UNDOABLE_ACTIONS, en bas) enregistrent d'abord le changement en attente : une étape par action, même rapides.
+  // Le journal n'est pas défait : il garde la trace de l'action, suivie d'« Action annulée ». Une nouvelle partie
+  // (autre identifiant : Nouvelle partie, Recommencer) repart d'une pile vide. Rien de tout cela n'est enregistré : la
+  // pile se vide au rechargement de la page.
+
+  /** Combien d'actions peuvent être annulées à la suite. */
+  const UNDO_LIMIT = 100
+  /** Les étapes qui défont les dernières actions ({back, label}), la plus récente à la fin ; hors de l'état réactif. */
+  let undoSteps = []
+  /** Leur nombre, réactif : le bouton « Annuler » s'en sert. */
+  const undoCount = ref(0)
+  /** Le dernier état enregistré (un objet ordinaire, à ne pas modifier), d'où part l'étape de la prochaine action. */
+  let savedState = game.value ? JSON.parse(JSON.stringify(game.value)) : null
+  /** Une fin de partie notée (campagne, compte, tableau de chasse) : {uid, depth}, à retirer si l'annulation redescend à `depth` étapes. */
+  let endRecord = null
+
+  /**
+   * Le dernier message que `state` a ajouté au journal depuis `previous`, pour nommer l'action annulée : sans son point
+   * final, ses guillemets « » changés en “ ” (il est cité entre « »). null si le journal n'a pas changé.
+   */
+  function actionLabel(previous, state) {
+    const last = state.log?.at(-1)
+    const previousLast = previous.log?.at(-1)
+    if (!last || (previousLast && previousLast.time === last.time && previousLast.text === last.text && state.log.length === previous.log.length)) return null
+    return last.text.replace(/[.:]\s*$/, '').replace(/«\s?/g, '“').replace(/\s?»/g, '”')
+  }
+  /** Note l'état qui vient d'être enregistré : l'étape qui ramène au précédent, ou une pile vide pour une autre partie. */
+  function noteUndoStep(state) {
+    const previous = savedState
+    savedState = state
+    if (!state || !previous || previous.setup?.uid !== state.setup?.uid) {
+      undoSteps = []
+      endRecord = null
+    } else {
+      const back = diffStates(state, previous)
+      if (back) delete back.log
+      if (back && Object.keys(back).length) {
+        undoSteps.push({ back, label: actionLabel(previous, state) })
+        if (undoSteps.length > UNDO_LIMIT) {
+          undoSteps.shift()
+          if (endRecord) endRecord.depth--
+        }
+      }
+    }
+  }
+
   // enregistrement dans le navigateur, un quart de seconde après le dernier changement ; pas pendant la lecture d'une
   // partie chargée (la partie en cours y reste telle qu'elle était)
-  let saveTimer
-  /** Enregistre tout de suite la partie dans le navigateur, et note l'étape qui y mène (gameReplay.js). */
-  function saveGame() {
+  let saveTimer = null
+  /**
+   * Enregistre tout de suite la partie dans le navigateur, et note l'étape qui y mène (gameReplay.js) et celle qui
+   * l'annulerait (noteUndoStep ; pas avec `undoable: false`, après une annulation : l'état d'avant est déjà dans la pile).
+   */
+  function saveGame({ undoable = true } = {}) {
     clearTimeout(saveTimer)
+    saveTimer = null
     if (isReplaying.value) return
     const saved = JSON.stringify(game.value)
     try { localStorage.setItem(SAVED_GAME_KEY, saved) } catch { /* stockage plein ou navigation privée */ }
-    replayer.recordState(JSON.parse(saved))
+    const state = JSON.parse(saved)
+    if (undoable) noteUndoStep(state)
+    else savedState = state
+    undoCount.value = undoSteps.length
+    replayer.recordState(state)
   }
   watch(game, () => {
     if (isReplaying.value) return
@@ -74,6 +133,45 @@ export const useGameStore = defineStore('game', () => {
     saveTimer = setTimeout(saveGame, 250)
   }, { deep: true })
   replayer.resumeRecording(game.value ? JSON.parse(JSON.stringify(game.value)) : null)
+
+  // les actions lancées dans le même temps (la fenêtre « Remélanger » qui remélange puis pioche) ne font qu'une étape
+  let actionStarted = false
+  /** Début d'une action de l'écran : le changement d'avant, pas encore enregistré, l'est maintenant (son étape à lui). */
+  function beginAction() {
+    if (actionStarted) return
+    actionStarted = true
+    queueMicrotask(() => { actionStarted = false })
+    if (saveTimer !== null) saveGame()
+  }
+
+  /**
+   * Annule la dernière action : la partie revient à l'état d'avant (le journal le dit). Une fin de partie notée par
+   * cette action (victoire, défaite) est retirée de sa campagne et du compte, comme avec « Continuer la partie ». Rien
+   * pendant qu'une fenêtre est ouverte ; rend false s'il n'y a rien à annuler.
+   */
+  function undoLastAction() {
+    if (!isPlayable() || ui.modal) return false
+    saveGame()
+    const entry = undoSteps.pop()
+    if (!entry) return false
+    const state = applyStep(JSON.parse(JSON.stringify(savedState)), entry.back)
+    Engine.logMessage(state, entry.label ? `Action annulée : « ${entry.label} ».` : 'Dernière action annulée.', true)
+    game.value = state
+    if (endRecord && undoSteps.length <= endRecord.depth) {
+      cancelGameEnd(endRecord.uid)
+      endRecord = null
+    }
+    saveGame({ undoable: false })
+    ui.randomlyPickedCardId = null
+    ui.closeContextMenu()
+    return true
+  }
+  /** Retire une fin de partie notée de sa campagne, du compte et du tableau de chasse. */
+  function cancelGameEnd(uid) {
+    useCampaignsStore().cancelGameEnd(uid)
+    useAccountStore().cancelGameEnd(uid)
+    useFinishedGamesStore().cancelGameEnd(uid)
+  }
 
   /* ---------- lecture de l'état ---------- */
 
@@ -175,6 +273,8 @@ export const useGameStore = defineStore('game', () => {
   let stateBeforeChange = null
   /** La partie dont la fenêtre ouverte présente la fin (son identifiant), notée dans sa campagne et au compte : « Annuler » l'en retire. */
   let presentedEndUid = null
+  /** Le nombre d'étapes d'annulation juste avant le changement présenté : son « Annuler » retire celles d'après. */
+  let undoDepthBeforeChange = 0
   /**
    * Lance une action du moteur qui peut changer d'étape (dégâts au méchant, menace sur la manigance, fin de
    * phase) ; si elle a rendu un changement, il est présenté dans sa fenêtre, avec la possibilité de
@@ -183,15 +283,20 @@ export const useGameStore = defineStore('game', () => {
    * qu'a rendu l'action.
    */
   function runAndPresentChange(action) {
+    // ce qui a changé avant est enregistré d'abord : l'état d'avant le changement est celui d'une étape d'annulation
+    if (isPlayable()) saveGame()
+    const depth = undoSteps.length
     const before = game.value ? JSON.stringify(game.value) : null
     const result = action()
     if (result && result !== true) {
       stateBeforeChange = before
+      undoDepthBeforeChange = depth
       // la manigance principale achevée et le héros battu ont leur propre fenêtre (Deadpool qui n'est pas battu
-      // aussi : elle l'explique) ; le reste (étapes, Kang, victoire) celle du méchant
+      // aussi : elle l'explique ; la défaite d'un scénario, J. Jonah Jameson trop blessé, de même) ; le reste
+      // (étapes, Kang, victoire) celle du méchant
       let modalType = 'villain'
       if (String(result.kind).startsWith('scheme')) modalType = 'scheme'
-      else if (['heroDefeat', 'heroRegenerates'].includes(result.kind)) modalType = 'defeat'
+      else if (['heroDefeat', 'heroRegenerates', 'scenarioDefeat'].includes(result.kind)) modalType = 'defeat'
       ui.openModal(modalType, { result })
       presentedEndUid = null
       if (GAME_END_KINDS[result.kind] && game.value) {
@@ -203,6 +308,8 @@ export const useGameStore = defineStore('game', () => {
         useAccountStore().recordGameEnd(game.value, result.kind)
         useFinishedGamesStore().recordGameEnd(game.value, result.kind)
         presentedEndUid = game.value.setup.uid
+        // « Annuler » (barre du haut) jusqu'avant cette action retire aussi cette fin
+        endRecord = { uid: presentedEndUid, depth }
         // une victoire de campagne qui fait choisir une amélioration (game/campaignLog.js) : la fenêtre attend ce choix,
         // ni Échap ni un appui sur le fond ne la ferment (« Annuler » reste possible)
         if (campaignsStore.logOfGame(presentedEndUid)?.log.pending?.uid === presentedEndUid) ui.modal.required = true
@@ -213,16 +320,19 @@ export const useGameStore = defineStore('game', () => {
   /** « Annuler » d'une fenêtre de changement : la partie revient à l'état d'avant l'action qui l'a ouverte. */
   function cancelPresentedChange() {
     if (stateBeforeChange) {
+      // le changement est défait, ses étapes d'annulation aussi : la suivante ramène à l'état d'avant lui
+      saveGame()
+      undoSteps.length = Math.min(undoSteps.length, undoDepthBeforeChange)
       game.value = JSON.parse(stateBeforeChange)
       Engine.logMessage(game.value, 'Changement annulé : la partie revient à l\'état d\'avant.', true)
     }
     if (presentedEndUid) {
-      useCampaignsStore().cancelGameEnd(presentedEndUid)
-      useAccountStore().cancelGameEnd(presentedEndUid)
-      useFinishedGamesStore().cancelGameEnd(presentedEndUid)
+      cancelGameEnd(presentedEndUid)
       // l'état d'avant la fin n'avait peut-être pas encore son identifiant (une partie d'avant l'espace connecté)
       if (game.value) game.value.setup.uid = presentedEndUid
+      endRecord = null
     }
+    if (stateBeforeChange) saveGame({ undoable: false })
     stateBeforeChange = null
     presentedEndUid = null
     ui.closeModal()
@@ -284,7 +394,7 @@ export const useGameStore = defineStore('game', () => {
       : setup.campaignCards
     newGame({
       hero: setup.hero, deckList: setup.deckList, scenario: setup.scenario, modulars: setup.modulars, expert: setup.expert,
-      deckLabel: setup.deckLabel, randomChoices: setup.randomChoices, importedDefinitions: setup.importedDefinitions,
+      standardSet: setup.standardSet, expertSet: setup.expertSet, deckLabel: setup.deckLabel, randomChoices: setup.randomChoices, importedDefinitions: setup.importedDefinitions,
       // une nouvelle partie de la même campagne, avec les cartes de son registre
       deckKey: setup.deckKey, campaignId: setup.campaignId, campaignCards
     })
@@ -308,7 +418,7 @@ export const useGameStore = defineStore('game', () => {
     prependLog('Bienvenue. Une partie d\'exemple est prête : Spider-Man contre Rhino. « Nouvelle partie » pour changer de héros ou de méchant.')
   }
 
-  return {
+  const store = {
     game, isReady, isCampaign, cardsIn, pileOf, cardById, hasInvocationDeck, heroPiles, scenarioDeck, hasCaptiveAllies, turn, phase, matchup, subtitle, canMulligan, identitySetupChoice, threatSchemeId,
     newGame, startExampleGame, restartGame, ensureHeroSetAsideCards,
     preconDeck: heroId => PRECON_DECKS[heroId],
@@ -316,6 +426,8 @@ export const useGameStore = defineStore('game', () => {
     isKnownCard: definitionId => !!DEFINITION_BY_ID[definitionId],
     /** Met en jeu la carte du dessus d'une pile de l'identité qui le fait au clic (Travaux et Dons d'Hercule, Sens de Daredevil). */
     playTopOfHeroPile: zone => run(Engine.playTopOfHeroPile, layout(), zone),
+    /** Mélange la carte du dessus d'une pile de l'identité dans le paquet Rencontre (le deck Ninja d'Elektra). */
+    shuffleTopOfHeroPileIntoEncounter: zone => run(Engine.shuffleTopOfHeroPileIntoEncounter, zone),
     /**
      * Carte face cachée dont l'aperçu au survol montre la face : les formes d'énergie de Spectrum, et la carte du
      * dessus d'une pioche que le héros montre (Magik, Faucon : showsTopCardOf).
@@ -389,6 +501,10 @@ export const useGameStore = defineStore('game', () => {
     dealBoostCard: () => {
       if (run(Engine.dealBoostCard, layout())) run(Engine.logMessage, 'Carte Rencontre posée face cachée (boost).')
       else offerReshuffle('encounterDiscard', { thenEncounter: 'dealBoostCard' })
+    },
+    /** Vilenie (Elektra) : une carte de boost face cachée pour l'identité, la carte du dessus du paquet Rencontre. */
+    dealVillainousBoost: () => {
+      if (!run(Engine.dealVillainousBoost, layout())) offerReshuffle('encounterDiscard', { thenEncounter: 'dealVillainousBoost' })
     },
     /** « Attribuez-vous une carte Rencontre » : face cachée devant l'identité, à révéler pendant la phase du méchant. */
     dealEncounterCardToPlayer: () => {
@@ -478,6 +594,10 @@ export const useGameStore = defineStore('game', () => {
     },
     /** Un pion Accélération de plus (amount 1) ou de moins (-1) : raccourcis OCTGN F4 et ⇧F4. */
     addAccelerationTokens: amount => run(Engine.addAccelerationTokens, amount),
+    /** The Hood (menu du méchant) : sa Tricherie, selon son étape ; les cartes attribuées se posent devant l'identité. */
+    resolveFoulPlay: () => run(Engine.foulPlayFromMenu, layout()),
+    /** The Hood (menu du méchant) : un set modulaire de côté, tiré au hasard, mélangé dans le paquet Rencontre. */
+    shuffleAsideModular: () => run(Engine.shuffleAsideModularFromMenu),
 
     /* ---------- groupe sélectionné au lasso ---------- */
     selectedGroup,
@@ -545,8 +665,8 @@ export const useGameStore = defineStore('game', () => {
     // un méchant vaincu (étape suivante, victoire), une manigance principale achevée ou le héros tombé à 0 PV
     // est présenté dans sa fenêtre
     addDamage: (cardId, amount) => runAndPresentChange(() => run(Engine.addDamage, cardById(cardId), amount, layout())),
-    addThreat: (cardId, amount) => runAndPresentChange(() => run(Engine.addThreat, cardById(cardId), amount)),
-    addTokens: (cardId, amount) => run(Engine.addTokens, cardById(cardId), amount),
+    addThreat: (cardId, amount) => runAndPresentChange(() => run(Engine.addThreat, cardById(cardId), amount, layout())),
+    addTokens: (cardId, amount) => runAndPresentChange(() => run(Engine.addTokens, cardById(cardId), amount, layout())),
     /**
      * Les boutons + et − d'une carte de la table (CardCounterSteps) : 1 de plus ou de moins sur ce compteur ; arrivée
      * à 0 (PV d'un allié ou d'un sbire, menace d'une manigance annexe, jetons d'une Utilisations), la carte est
@@ -558,6 +678,13 @@ export const useGameStore = defineStore('game', () => {
     /** « Annuler » des fenêtres du méchant et de la manigance : revient à l'état d'avant le changement. */
     cancelPresentedChange,
     setActiveVillain: set => run(Engine.setActiveVillain, set),
+    /** Les Quatre Cavaliers : le jeton Actif passe au Cavalier suivant, à droite (ageOfApocalypse.js). */
+    passActiveVillainToken: () => run(Engine.passActiveVillainToken),
+    /**
+     * En Sabah Nur : Apocalypse passe sous une autre forme (0 Biomorphe, 1 Cyberpathe, 2 Géant) ; la menace de la forme
+     * Cyberpathe peut achever la manigance principale, présentée dans sa fenêtre.
+     */
+    setVillainForm: (cardId, side) => runAndPresentChange(() => run(Engine.setVillainForm, cardById(cardId), side, layout())),
 
     /* ---------- compteurs du haut de l'écran ---------- */
     /**
@@ -571,7 +698,7 @@ export const useGameStore = defineStore('game', () => {
       const identity = index === 0 ? run(Engine.identityCard) : null
       if (identity && Engine.counterKindOf(identity) === 'damage') return runAndPresentChange(() => run(Engine.addDamage, identity, -amount, layout()))
       if (index === 1) return runAndPresentChange(() => run(Engine.addDamage, null, -amount, layout()))
-      if (index === 2) return runAndPresentChange(() => run(Engine.addThreat, null, amount))
+      if (index === 2) return runAndPresentChange(() => run(Engine.addThreat, null, amount, layout()))
       const counter = game.value.counters[index]
       counter.value += amount
       Engine.logMessage(game.value, `${counter.label} : ${counter.value}.`)
@@ -593,8 +720,37 @@ export const useGameStore = defineStore('game', () => {
     toggleReplayPlay: replayer.toggleReplayPlay,
     stepReplay: replayer.stepReplay,
     seekReplay: replayer.seekReplay,
-    cycleReplaySpeed: replayer.cycleReplaySpeed
+    cycleReplaySpeed: replayer.cycleReplaySpeed,
+
+    /* ---------- annuler ---------- */
+    /** « Annuler » (barre du haut, Ctrl+Z) : la partie revient à l'état d'avant la dernière action ; false s'il n'y en a pas. */
+    undoLastAction,
+    /** Une action peut être annulée. */
+    canUndo: computed(() => undoCount.value > 0)
   }
+  // les actions qui changent la partie : chacune est une étape d'annulation (beginAction). Pas les lectures (cardsIn,
+  // cardById…), appelées pendant l'affichage. Une action ajoutée au store qui change la partie s'ajoute ici.
+  const UNDOABLE_ACTIONS = [
+    'playTopOfHeroPile', 'shuffleTopOfHeroPileIntoEncounter', 'drawCard', 'drawCards', 'discardTopOfDeck', 'shuffle', 'shuffleDiscardIntoDeck', 'shuffleAfterSearch',
+    'pickRandomHandCard', 'castInvocation', 'castInvocationAndKeep', 'discardInvocation', 'revealEncounterCard',
+    'revealScenarioDeckCard', 'dealScenarioDeckCardToPlayer', 'dealBoostCard', 'dealVillainousBoost', 'dealEncounterCardToPlayer',
+    'startVillainPhase', 'startHeroPhase', 'mulligan', 'chooseIdentitySetupCard',
+    'addPawn', 'moveCard', 'playToTable', 'takeFromPile', 'reorderHand', 'toggleExhausted', 'flipCard', 'attachCard', 'detachCard',
+    'putNemesisIntoPlay', 'setIdentityForm', 'levelUpIdentity', 'toggleStatus', 'readyPlayerCards', 'addAccelerationTokens',
+    'resolveFoulPlay', 'shuffleAsideModular',
+    'moveGroup', 'moveGroupOnTable', 'toggleGroupExhausted', 'revealGroup',
+    'addDamage', 'addThreat', 'addTokens', 'stepCounter', 'completeKangStage3', 'setActiveVillain', 'passActiveVillainToken', 'setVillainForm',
+    'changeCounter', 'renameCounter'
+  ]
+  for (const name of UNDOABLE_ACTIONS) {
+    const action = store[name]
+    if (typeof action !== 'function') throw new Error(`UNDOABLE_ACTIONS : le store n'a pas d'action « ${name} »`)
+    store[name] = (...args) => {
+      if (isPlayable()) beginAction()
+      return action(...args)
+    }
+  }
+  return store
 })
 
 // En développement, une modification de ce store met à jour celui de la page ouverte (Pinia, acceptHMRUpdate) :

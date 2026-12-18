@@ -3,6 +3,7 @@
  * GET /api/mc4db.php — relais vers MC4DB, que l'appli ne peut pas lire directement (private/mc4db.php décrit les
  * demandes, le cache, le ménagement de MC4DB et les réglages). Une seule demande par appel :
  *   ?decklist=58   ?deck=123   ?card=70302   ?pack=mystique_by_merlin   ?author=pseudo   ?image=mystique_by_merlin/70302
+ *   (image anglaise) ou ?image=fr/iron_fist/64002 (image française)
  *
  * Réponses :
  *   200 le JSON de MC4DB tel quel, ou l'image (en-tête X-Cache : MISS, HIT, ou STALE quand MC4DB ne répond pas et

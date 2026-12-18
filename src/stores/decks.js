@@ -77,8 +77,8 @@ export const useDecksStore = defineStore('decks', () => {
   /** Les decks sauvegardés, le plus récent en tête. */
   const decks = ref(readDecks())
   /**
-   * Ceux que « Mes decks » propose : sans les héros que la table refuse pour l'instant (rules.js
-   * UNAVAILABLE_HEROES : Elektra, Iron Fist), gardés quand même, pour le jour où ils seront jouables.
+   * Ceux que « Mes decks » propose : sans les héros que la table refuserait (rules.js
+   * UNAVAILABLE_HEROES, vide pour l'instant), gardés quand même, pour le jour où ils seront jouables.
    */
   const playableDecks = computed(() => decks.value.filter(deck => !unavailableHeroOf({ set: deck.hero })))
   for (const deck of decks.value) addImportedDefinitions(deck.importedDefinitions)

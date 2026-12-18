@@ -222,3 +222,15 @@
   src: url('../assets/fonts/inter-var-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+
+/* Komika Text Italic (Apostrophic Laboratories) : le récit d'un scénario dans la fenêtre du challenge
+   (ChallengeModal). Police gratuite, utilisable telle quelle mais pas modifiable pour être redistribuée
+   (LICENSE-komika-text.txt à côté du fichier) : le TTF d'origine est servi tel quel, sans conversion en woff2 ni
+   sous-ensemble. Le navigateur ne la télécharge qu'à l'ouverture de cette fenêtre. */
+@font-face {
+  font-family: 'Komika Text';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/komika-text-italic.ttf') format('truetype');
+}

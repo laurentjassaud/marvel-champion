@@ -2,8 +2,8 @@
 // (scripts/marvelcdb-precons.mjs, d'après le module OCTGN et les boîtes de MarvelCDB), au format des decklists de
 // MarvelCDB ; leurs cartes se lisent sur MarvelCDB au choix du héros, comme un deck chargé par son lien
 // (marvelcdb.js, readOnlineDeck : noms français, scans français de cgbuilder, obligation et set Némésis lus dans la
-// boîte, règles particulières du héros). L'écran « Nouvelle partie » les propose dans « Préconstruits », après les
-// héros de la table (data.js AVAILABLE_HEROES, précons hors ligne).
+// boîte, règles particulières du héros). L'écran « Nouvelle partie » les propose dans « Préconstruits », à la suite
+// des héros de la table (data.js AVAILABLE_HEROES, précons hors ligne).
 
 import MARVELCDB_PRECONS from '../data/precons-marvelcdb.json'
 import { DEFINITION_BY_CODE } from './data.js'
@@ -16,7 +16,7 @@ const isTableHero = heroCode => !!DEFINITION_BY_CODE[heroCode] && DEFINITION_BY_
 /**
  * Les précons à lire en ligne, dans l'ordre de sortie des boîtes : {id (le set de l'identité sur MarvelCDB, qui
  * devient le héros de la partie), name, aspect, heroCode, slots}. Ni les héros de la table (leur précon est hors
- * ligne, data.js PRECON_DECKS), ni ceux qu'elle refuse pour l'instant (rules.js UNAVAILABLE_HEROES : Elektra, Iron Fist).
+ * ligne, data.js PRECON_DECKS), ni ceux qu'elle refuserait (rules.js UNAVAILABLE_HEROES, vide pour l'instant).
  */
 export const ONLINE_PRECONS = Object.entries(MARVELCDB_PRECONS)
   .filter(([set, precon]) => !isTableHero(precon.hero) && !unavailableHeroOf({ set, code: precon.hero }))

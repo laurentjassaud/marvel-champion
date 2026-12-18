@@ -36,6 +36,8 @@ describe('espace connecté : parties, decks, campagnes', () => {
     })
     expect(gameRecordOf(game, 'heroDefeat').result).toBe('defeat')
     expect(gameRecordOf(game, 'schemeDefeat').result).toBe('defeat')
+    // la défaite propre au scénario : J. Jonah Jameson et son 4e jeton Blessure (Scorpion)
+    expect(gameRecordOf(game, 'scenarioDefeat').result).toBe('defeat')
     // ni un changement d'étape, ni Deadpool qui se relève ; ni une partie sans identifiant
     expect(gameRecordOf(game, 'heroRegenerates')).toBeNull()
     expect(gameRecordOf(game, 'stage')).toBeNull()
@@ -139,10 +141,11 @@ describe('la page « Tableau de chasse » : héros × méchants, decks d’un h�
     const available = AVAILABLE_SCENARIOS.map(scenario => scenario.id)
     expect(statsScenarios(statsOfGames([]))).toEqual(available)
     expect(statsScenarios(null)).toEqual(available)
-    // Les Démolisseurs ne sont pas proposés : leur colonne vient de la partie jouée contre eux ; un inconnu, à la fin
+    // tous les scénarios de la table sont proposés, Les Démolisseurs compris ; un scénario inconnu d'une partie jouée
+    // (une autre version de l'appli), à la fin
     const withUnknown = statsOfGames([...GAMES, played('hulk', 'precon:hulk', 'précon Agressivité', ['aggression'], 'inconnu', 'victory', '2026-12-06T10:00:00Z')])
-    expect(available).not.toContain('wrecking_crew')
-    expect(statsScenarios(withUnknown)).toEqual([...available, 'wrecking_crew', 'inconnu'])
+    expect(available).toContain('wrecking_crew')
+    expect(statsScenarios(withUnknown)).toEqual([...available, 'inconnu'])
   })
 
   it('une ligne par héros, du plus joué au moins joué ; chaque méchant de la ligne : score, battu ou non', () => {

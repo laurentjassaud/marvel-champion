@@ -1,7 +1,8 @@
 // Les campagnes du joueur (fenêtre « Campagnes », CampaignsModal) : gardées dans ce navigateur (localStorage, clé
 // mc-table-campaigns), elles se jouent sans compte. Une campagne (data.js CAMPAIGNS : L'Avènement de Crâne Rouge) se
 // commence par « Préparation de la partie » (SetupModal, ui.openNewGame({ campaign })), avec un héros, un deck et une
-// difficulté qu'elle garde : {id, campaign, hero, deckKey, deckLabel, expert, startedAt, abandonedAt, games,
+// difficulté qu'elle garde (et ses sets, standardSet et expertSet, quand ce sont Standard II et Expert II) : {id, campaign,
+// hero, deckKey, deckLabel, expert, standardSet?, expertSet?, startedAt, abandonedAt, games,
 // updatedAt}. Chaque partie finie d'une campagne (victoire, héros battu, manigance achevée ; setup.campaignId) y est
 // notée, reconnue par son identifiant (setup.uid) : finie de nouveau, elle garde son dernier résultat ; « Annuler » sur
 // la fenêtre de fin la retire (stores/game.js). L'état de la campagne se déduit de ses parties (game/playerStats.js
@@ -80,10 +81,12 @@ export const useCampaignsStore = defineStore('campaigns', () => {
     return { campaign, definition, progress, log: campaignLog(campaign.games) }
   }))
 
-  /** Commence une campagne ({campaign, hero, deckKey, deckLabel, expert}) ; rend la campagne créée (son id). */
-  function start({ campaign, hero, deckKey, deckLabel, expert }) {
+  /** Commence une campagne ({campaign, hero, deckKey, deckLabel, expert, standardSet?, expertSet?}) ; rend la campagne créée (son id). */
+  function start({ campaign, hero, deckKey, deckLabel, expert, standardSet, expertSet }) {
     campaigns.value = [{
       id: newGameUid(), campaign, hero, deckKey, deckLabel, expert: !!expert,
+      ...(standardSet && standardSet !== 'standard' ? { standardSet } : {}),
+      ...(expertSet && expertSet !== 'expert' ? { expertSet } : {}),
       startedAt: new Date().toISOString(), abandonedAt: null, games: []
     }, ...campaigns.value]
     const created = campaigns.value[0]
@@ -237,6 +240,8 @@ export const useCampaignsStore = defineStore('campaigns', () => {
     return {
       hero: campaign.hero, deckList: deck.deckList, scenario: scenario.id, modulars: [...scenario.advisedModulars],
       expert: campaign.expert, deckLabel: campaign.deckLabel, deckKey: campaign.deckKey, campaignId: campaign.id,
+      ...(campaign.standardSet ? { standardSet: campaign.standardSet } : {}),
+      ...(campaign.expertSet ? { expertSet: campaign.expertSet } : {}),
       ...(deck.importedDefinitions?.length ? { importedDefinitions: deck.importedDefinitions } : {}),
       ...(campaignCards ? { campaignCards } : {})
     }

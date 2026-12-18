@@ -2,13 +2,15 @@
 // Les trois volets du choix du héros, sous ses sous-onglets (DeckTabs), côte à côte sur un rail qui défile à
 // l'horizontale : le volet choisi glisse à sa place, les autres sortent du cadre (et ne prennent ni le
 // clavier ni les lecteurs d'écran : inert).
-//   Préconstruits    les héros de la table, chacun avec son deck préconstruit (hors ligne), puis « Au hasard »,
-//                    qui tire l'un d'eux ; dessous, sous leur intitulé, les héros dont le précon se lit sur
-//                    MarvelCDB (game/precons.js : tous les autres, sauf Elektra et Iron Fist), lu au choix du héros
-//                    (son portrait tourne le temps de la lecture), sans rejoindre Mes decks. La grille défile :
-//                    deux rangées en vue, comme les autres étapes
+//   Préconstruits    « Au hasard » (en haut à gauche), qui tire un héros de la table, puis, à la suite, sans
+//                    séparation, les héros de la table, chacun avec son deck préconstruit (hors ligne), et ceux dont
+//                    le précon se lit sur MarvelCDB (game/precons.js : tous les autres), lu au choix du héros (son
+//                    portrait tourne le temps de la lecture), sans rejoindre Mes decks
 //   Mes decks        les decks sauvegardés (stores/decks.js), en vignettes du héros, comme les préconstruits ;
 //                    leur croix les retire
+// Ces deux grilles ont des cases plus petites que les autres étapes (74 px au lieu de 88), quinze par rangée dans la
+// fenêtre de 1300 px (moins sur un écran plus petit), sur presque toute sa largeur, et défilent : deux rangées et
+// demie en vue.
 //   Charger un deck  un lien MarvelCDB ou MC4DB (deck publié, ou deck personnel si son auteur partage ses decks ;
 //                    MC4DB : héros de fans compris, par le relais du site, game/mc4db.js) ;
 //                    pendant la lecture, un loader dit où elle en est (le deck, le héros, puis les cartes absentes
@@ -24,7 +26,7 @@ import { useGridColumns } from './useGridColumns.js'
 import { AVAILABLE_HEROES, DEFINITION_BY_ID, heroName } from '../../../game/data.js'
 import { ONLINE_PRECONS, fetchOnlinePrecon } from '../../../game/precons.js'
 import { fetchDeckByLink, deckSiteOf } from '../../../game/onlineDeck.js'
-import { cgbuilderImageUrl } from '../../../composables/useAssets.js'
+import { frenchImageUrl } from '../../../composables/useAssets.js'
 import { useDecksStore, importedDefinitionsOf, deckFromRead } from '../../../stores/decks.js'
 
 const props = defineProps({
@@ -41,16 +43,26 @@ const emit = defineEmits(['pick', 'forget', 'update:tab'])
 const decksStore = useDecksStore()
 
 /**
- * Deux rangées au moins (maquette), de dix cases à sa taille, moins sur un écran plus étroit (mesuré) : le
- * nombre de cases vides qui complètent la grille.
+ * Trois rangées au moins (les deux rangées et demie en vue), d'autant de cases que la largeur en laisse (mesuré) :
+ * le nombre de cases vides qui complètent la grille (Mes decks).
  */
 const viewportElement = ref(null)
 const columns = useGridColumns(viewportElement)
-const fillersAfter = count => Math.max(2 * columns.value, Math.ceil(count / columns.value) * columns.value) - count
-/** Les cases vides qui finissent la rangée commencée (sans compléter deux rangées). */
+const fillersAfter = count => Math.max(3 * columns.value, Math.ceil(count / columns.value) * columns.value) - count
+/** Les cases vides qui finissent la rangée commencée (sans compléter trois rangées). */
 const rowFillersAfter = count => (columns.value - (count % columns.value)) % columns.value
-/** Le décalage d'arrivée d'une case (SetupModal, --i) : les deux premières rangées l'une après l'autre, la suite ensemble. */
-const arrival = index => ({ '--i': Math.min(index, 2 * columns.value) })
+/**
+ * Le décalage d'arrivée d'une case (SetupModal, --i, de 0 à ses vingt pas : la même durée qu'aux autres étapes) :
+ * les cases en vue (deux rangées et demie : trois rangées entamées) l'une après l'autre, plus serrées qu'aux autres
+ * étapes, qui en ont moins par rangée ; la suite, hors de vue, avec la dernière.
+ */
+const ARRIVAL_STEPS = 20
+const arrival = index => {
+  const inView = 3 * columns.value
+  return { '--i': +(Math.min(index, inView) * ARRIVAL_STEPS / inView).toFixed(2) }
+}
+/** Toutes les cases des préconstruits : « Au hasard », les héros de la table, puis ceux lus sur MarvelCDB. */
+const preconCount = AVAILABLE_HEROES.length + ONLINE_PRECONS.length + 1
 const DRAWN_AT_LAUNCH = 'tiré au lancement'
 
 /* ---------- Préconstruits ---------- */
@@ -60,7 +72,6 @@ const loadingPreconId = ref(null)
 const preconError = ref('')
 /** Le deck d'un précon lu en ligne : il ne rejoint pas Mes decks ; sa clé le reconnaît comme le choix fait. */
 const onlinePreconKey = heroId => `precon:${heroId}`
-const onlinePreconDetail = precon => `précon ${precon.aspect} · lu sur MarvelCDB`
 
 /**
  * Le précon d'un héros que la table n'a pas : lu sur MarvelCDB (game/precons.js), il devient le choix du héros ;
@@ -140,12 +151,13 @@ function takeDeck(loaded) {
   const isOfficialImport = definition => definition.pack === 'marvelcdb' && definition.source !== 'mc4db'
   const importedCount = countCopies(isOfficialImport)
   if (importedCount) {
-    // leurs images : les scans français de cgbuilder, sinon ceux, anglais, de MarvelCDB (useAssets.js)
-    const englishCount = countCopies(definition => isOfficialImport(definition) && !cgbuilderImageUrl(definition.code))
-    let images = 'images françaises de cgbuilder'
+    // leurs images : les scans français de cgbuilder, ou de MC4DB pour les boîtes que MarvelCDB n'a qu'en anglais
+    // (Elektra, Iron Fist), sinon ceux, anglais, de MarvelCDB (useAssets.js frenchImageUrl)
+    const englishCount = countCopies(definition => isOfficialImport(definition) && !frenchImageUrl(definition.code))
+    let images = 'images françaises'
     if (englishCount === importedCount) images = 'images en anglais'
     else if (englishCount) images = `${englishCount} image${englishCount > 1 ? 's' : ''} en anglais`
-    parts.push(`dont ${importedCount} lue${importedCount > 1 ? 's' : ''} sur MarvelCDB (${images})`)
+    parts.push(`dont ${importedCount} lue${importedCount > 1 ? 's' : ''} en ligne (${images})`)
   }
   // les cartes créées par des fans, lues sur MC4DB (game/mc4db.js) : images anglaises
   const fanCount = countCopies(definition => definition.source === 'mc4db')
@@ -187,22 +199,21 @@ async function loadOnlineDeck() {
       <!-- Préconstruits -->
       <section id="deck-panel-precon" class="deck-panel" :class="{ active: tab === 0 }" role="tabpanel"
         aria-labelledby="deck-tab-precon" :inert="tab !== 0">
-        <!-- la grille défile : deux rangées en vue (scroll-y : l'ascenseur des fenêtres, main.css) -->
-        <div class="choices precons scroll-y">
-          <PortraitChoice v-for="(hero, index) in AVAILABLE_HEROES" :key="hero.id" :style="arrival(index)" :label="hero.name"
-            :detail="`précon ${hero.aspect}`" v-bind="portraitOf('hero', hero.id)" :selected="props.hero === hero.id && !deck"
-            v-on="pointing(hero.name, `précon ${hero.aspect}`)" @pick="emit('pick', { hero: hero.id, deck: null })" />
-          <PortraitChoice :style="arrival(AVAILABLE_HEROES.length)" label="Au hasard" :detail="DRAWN_AT_LAUNCH" special
+        <!-- « Au hasard » en tête, puis tous les héros à la suite ; la grille défile, deux rangées et demie en vue
+             (scroll-y : l'ascenseur des fenêtres, main.css) -->
+        <div class="choices heroes scroll-y">
+          <PortraitChoice :style="arrival(0)" label="Au hasard" :detail="DRAWN_AT_LAUNCH" special
             :selected="props.hero === 'random'" v-on="pointing('Héros au hasard', DRAWN_AT_LAUNCH)"
             @pick="emit('pick', { hero: 'random', deck: null })" />
-          <PortraitChoice v-for="n in rowFillersAfter(AVAILABLE_HEROES.length + 1)" :key="`filler-${n}`" filler />
-          <!-- les précons lus sur MarvelCDB, au choix du héros -->
-          <p class="online-title">Précons lus sur MarvelCDB, au choix du héros (connexion nécessaire)</p>
+          <PortraitChoice v-for="(hero, index) in AVAILABLE_HEROES" :key="hero.id" :style="arrival(index + 1)" :label="hero.name"
+            :detail="`précon ${hero.aspect}`" v-bind="portraitOf('hero', hero.id)" :selected="props.hero === hero.id && !deck"
+            v-on="pointing(hero.name, `précon ${hero.aspect}`)" @pick="emit('pick', { hero: hero.id, deck: null })" />
+          <!-- les précons lus sur MarvelCDB (connexion nécessaire), au choix du héros -->
           <PortraitChoice v-for="(precon, index) in ONLINE_PRECONS" :key="precon.id" :style="arrival(AVAILABLE_HEROES.length + 1 + index)"
-            :label="precon.name" :detail="onlinePreconDetail(precon)" v-bind="portraitOf('hero', precon.id, precon.heroCode)"
+            :label="precon.name" :detail="`précon ${precon.aspect}`" v-bind="portraitOf('hero', precon.id, precon.heroCode)"
             :selected="deck?.key === onlinePreconKey(precon.id)" :busy="loadingPreconId === precon.id"
-            v-on="pointing(precon.name, onlinePreconDetail(precon))" @pick="pickOnlinePrecon(precon)" />
-          <PortraitChoice v-for="n in rowFillersAfter(ONLINE_PRECONS.length)" :key="`online-filler-${n}`" filler />
+            v-on="pointing(precon.name, `précon ${precon.aspect}`)" @pick="pickOnlinePrecon(precon)" />
+          <PortraitChoice v-for="n in rowFillersAfter(preconCount)" :key="`filler-${n}`" filler />
         </div>
         <p v-if="preconError" class="err precon-error" role="alert">{{ preconError }}</p>
       </section>
@@ -210,8 +221,8 @@ async function loadOnlineDeck() {
       <!-- Mes decks -->
       <section id="deck-panel-mine" class="deck-panel" :class="{ active: tab === 1 }" role="tabpanel"
         aria-labelledby="deck-tab-mine" :inert="tab !== 1">
-        <div class="choices" :class="{ empty: !savedDecks.length }">
-          <div v-for="(saved, index) in savedDecks" :key="saved.key" class="saved" :style="{ '--i': index }">
+        <div class="choices heroes scroll-y" :class="{ empty: !savedDecks.length }">
+          <div v-for="(saved, index) in savedDecks" :key="saved.key" class="saved" :style="arrival(index)">
             <PortraitChoice :label="saved.label" :detail="heroName(saved.hero)" v-bind="portraitOf('hero', saved.hero)"
               :selected="deck?.key === saved.key" v-on="pointing(saved.label, heroName(saved.hero))"
               @pick="emit('pick', { hero: saved.hero, deck: saved })" />
@@ -251,8 +262,8 @@ async function loadOnlineDeck() {
             </span>
           </div>
           <p class="note">Un deck MarvelCDB ou MC4DB publié (ou personnel, si son auteur partage ses decks), héros de fans
-            de MC4DB compris ; les cartes absentes de la table sont lues en ligne (images françaises de cgbuilder,
-            ou anglaises à défaut).</p>
+            de MC4DB compris ; les cartes absentes de la table sont lues en ligne (images françaises de cgbuilder
+            ou de MC4DB, ou anglaises à défaut).</p>
           <div class="check">
             <input id="keep-deck" v-model="keepDeck" class="checkbox" type="checkbox">
             <label for="keep-deck" class="check-label">Ajouter ce deck à ma sélection</label>
@@ -267,37 +278,52 @@ async function loadOnlineDeck() {
 
 <style scoped>
 /* le cadre et le rail : trois volets de la largeur du cadre, 48 px entre eux (qu'un voisin ne déborde jamais
-   dans le cadre) ; le rail glisse d'un volet à l'autre. Le cadre coupe à gauche et à droite seulement, en
-   laissant la place du contour de focus et de la pastille d'un choix */
-.deck-viewport { overflow: clip; overflow-clip-margin: 10px; }
+   dans le cadre) ; le rail glisse d'un volet à l'autre. Le cadre coupe à 24 px de ses bords, en
+   laissant la place du contour de focus, de la pastille d'un choix et de l'ascenseur. Il est plus large que la grille des autres
+   étapes : toute la fenêtre à 37 px de ses bords (100cqw, comme la bande des decks), centré sous les onglets ; ses
+   cases de 74 px (--cell), 4 px entre elles, gardent leur taille quelle que soit celle de l'écran (--su d'un pixel :
+   PortraitChoice le lit aussi) : quinze par rangée dans la fenêtre de 1300 px, moins sur un écran plus petit. Il a
+   la hauteur que lui laisse l'étape (SetupModal : la scène a la hauteur de deux rangées et demie), et la passe au
+   rail, puis aux volets */
+.deck-viewport {
+  --cell: 74;
+  --frame-width: calc(100cqw - 74 * var(--su));
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0;
+  width: var(--frame-width); margin-inline: calc((100% - var(--frame-width)) / 2);
+  overflow: clip; overflow-clip-margin: 24px;
+}
 .deck-track {
   --gap: 48px;
   display: flex; gap: var(--gap);
   transform: translateX(calc(var(--index) * -1 * (100% + var(--gap))));
   transition: transform 420ms var(--ease-in-out);
 }
-.deck-panel { flex: 0 0 100%; min-width: 0; transition: opacity 300ms ease; }
+/* un volet : sa grille (ce qui reste de sa hauteur, sous le message d'erreur s'il y en a un), sans l'étirer */
+.deck-panel {
+  flex: 0 0 100%; min-width: 0; display: grid; grid-template-rows: minmax(0, auto); align-content: start;
+  transition: opacity 300ms ease;
+}
 .deck-panel:not(.active) { opacity: .35; }
 
-/* les grilles, comme celles des autres étapes : des cases de 88 px, 4 px entre elles */
+/* les grilles : des cases de --cell px (74), 4 px entre elles, autant par rangée que la place le permet */
 .choices {
-  position: relative; display: grid; grid-template-columns: repeat(auto-fill, calc(88 * var(--su))); gap: calc(4 * var(--su));
+  --su: 1px;
+  position: relative; display: grid; grid-template-columns: repeat(auto-fill, calc(var(--cell) * var(--su))); gap: calc(4 * var(--su));
   justify-content: center;
 }
 
-/* les précons : la grille défile, deux rangées en vue (88 px, 4 px entre elles). Elle déborde de 14 px de chaque
-   côté (24 à droite, la place de l'ascenseur) et de 10 px en haut et en bas, rendus en marge intérieure : la même
-   largeur utile que les autres grilles (dix cases), et la place du contour de focus d'une case */
-.precons {
+/* les grilles des héros (Préconstruits, Mes decks) défilent : deux rangées et demie en vue au plus (moins si la
+   fenêtre n'a pas la hauteur), la dernière coupée, qui s'efface (main.css .scroll-y), dit qu'il y en a d'autres.
+   Elles débordent de 24 px de chaque
+   côté (14 en marge intérieure, puis la place de l'ascenseur, gardée des deux côtés : la grille reste centrée) et
+   de 10 px en haut et en bas, rendus en marge intérieure : la même largeur utile que le cadre, et
+   la place du contour de focus d'une case et de la croix d'un deck sauvegardé. Le cadre les laisse déborder
+   (overflow-clip-margin) : leur ascenseur reste visible */
+.heroes {
   --peek: 10px;
-  max-height: calc(2 * 88 * var(--su) + 4 * var(--su) + 2 * var(--peek));
-  margin: calc(-1 * var(--peek)) -24px calc(-1 * var(--peek)) -14px; padding: var(--peek) 14px;
-  overflow-y: auto; overscroll-behavior: contain; align-content: start;
-}
-/* l'intitulé des précons lus sur MarvelCDB, sur toute la largeur de la grille */
-.online-title {
-  grid-column: 1 / -1; margin: calc(10 * var(--su)) 0 calc(4 * var(--su)); padding-top: calc(10 * var(--su));
-  border-top: 1px solid #34426c; text-align: center; font-size: 13px; color: #c2c3fd;
+  max-height: calc((2.5 * var(--cell) + 2 * 4) * var(--su) + var(--peek));
+  margin: calc(-1 * var(--peek)) -24px; padding: var(--peek) 14px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable both-edges; align-content: start;
 }
 .precon-error { margin-top: 12px; text-align: center; }
 
@@ -330,7 +356,7 @@ async function loadOnlineDeck() {
 
 /* le chargement : le fichier, « ou », le lien et son bouton, sur une ligne si la place le permet ; dessous
    l'explication, la case à cocher, puis ce qui a été chargé ou l'erreur */
-/* le tout tient dans la hauteur de deux rangées de cases : le volet ne grandit pas le rail */
+/* le tout tient dans la hauteur des grilles des héros : le volet ne grandit pas le rail */
 .load { display: grid; gap: 10px; align-content: start; max-width: calc(760 * var(--su)); margin: 0 auto; padding-top: 4px; }
 .load .note { font-size: 13px; line-height: 1.4; }
 .load-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }

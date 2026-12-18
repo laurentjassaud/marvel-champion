@@ -36,15 +36,20 @@ const TOKEN_KINDS = [
  *    la hauteur, sur une pièce jointe), à droite des caractéristiques ou du titre vertical d'une
  *    amélioration ; le rond des dégâts, qui ne déborde pas en penchant, y a plus de place ;
  *  - uprightPair : personnage debout qui porte aussi des jetons (Hawkeye : dégâts et jetons Flèche ; l'identité,
- *    dont seuls les jetons vont sur la carte, ses dégâts allant au grand compteur : jetons Charge de Gambit) : deux
- *    places côte à côte sur l'illustration, gardées même quand l'une est vide. Les dégâts à gauche, juste
- *    à droite des caractéristiques ; les jetons à droite, au-dessus des PV imprimés, penchés de ±15° au plus
+ *    dont seuls les jetons vont sur la carte, ses dégâts allant au grand compteur : jetons Charge de Gambit) ou de
+ *    la menace (les sbires RAT de Vermine) : deux places côte à côte sur l'illustration, gardées même quand l'une
+ *    est vide. Les dégâts à gauche, juste à droite des caractéristiques ; les jetons (ou la menace) à droite,
+ *    au-dessus des PV imprimés, penchés de ±15° au plus
  *    (PAIR_MAX_TOKEN_ANGLE) : leurs centres sont toujours à 34 % de largeur l'un de l'autre, plus que le
  *    rayon du rond (15 %) et la demi-largeur du carré penché (18,4 %) réunis, ils ne se touchent jamais ;
  *  - artRight : manigance principale (couchée) : le texte à gauche (jusqu'à 58 % de la largeur),
  *    l'illustration à droite ; la menace en haut, les jetons en bas (une carte qui porte les deux) ;
  *  - artLeft : manigance annexe (couchée) : l'illustration à gauche, entre le titre en haut, les icônes
  *    d'accélération à gauche et la menace de départ en bas ;
+ *  - attachedLeft : carte debout attachée, sur la table : sa cible la couvre, sauf une bande à gauche (14 % de sa
+ *    largeur, layout.js ATTACHED_SHIFT_X) et son bas ; ses pions vont en haut de cette bande, au-dessus de son nom
+ *    vertical (qui commence vers 28 % de la hauteur), débordant un peu à gauche (les dégâts de la Queue du
+ *    Scorpion, sous Scorpion) ;
  *  - back : carte face cachée : le dos, sans texte.
  */
 const TOKEN_ZONES = {
@@ -56,7 +61,7 @@ const TOKEN_ZONES = {
   uprightPair: {
     damage: { x: [37, 40], y: [24, 34] },
     tokens: { x: [74, 77], y: [27, 32] },
-    threat: { x: [44, 58], y: [29, 30] }
+    threat: { x: [74, 77], y: [27, 32] }
   },
   artRight: {
     damage: { x: [74, 82], y: [44, 56] },
@@ -67,6 +72,11 @@ const TOKEN_ZONES = {
     damage: { x: [22, 27], y: [40, 57] },
     threat: { x: [22, 27], y: [40, 57] },
     tokens: { x: [22, 27], y: [40, 57] }
+  },
+  attachedLeft: {
+    damage: { x: [5, 7], y: [11, 14] },
+    threat: { x: [5, 7], y: [11, 14] },
+    tokens: { x: [5, 7], y: [11, 14] }
   },
   back: {
     damage: { x: [40, 60], y: [38, 62] },
@@ -82,9 +92,10 @@ const PAIR_MAX_TOKEN_ANGLE = 15
 
 <script setup>
 // Une carte (ou un pion) : sa face ou son dos, ses cartes d'état, ses pions (dégâts, menace, jetons) posés de
-// travers, et, avec les Démolisseurs, le badge « Actif ». Sur la table elle est placée à sa position (positioned).
+// travers. Avec plusieurs méchants, la bulle « YEAH! » du méchant actif est posée hors de la carte (ActiveVillainMark).
+// Sur la table elle est placée à sa position (positioned).
 import { computed } from 'vue'
-import { definitionOf, cardName, characterTakesTokens } from '../game/engine.js'
+import { definitionOf, cardName, characterTakesTokens, characterTakesThreat } from '../game/engine.js'
 import { STATUS_CARDS, PAWN_KIND_BY_ID, pawnSize } from '../game/data.js'
 import { cardImageUrl, cardBackUrl, statusImageUrl, tokenImageUrl, pawnImageUrl } from '../composables/useAssets.js'
 import { useGameStore } from '../stores/game.js'
@@ -132,7 +143,8 @@ const style = computed(() => {
 const onTouchStart = event => { if (!props.inert) event.preventDefault() }
 const faceImageUrl = computed(() => cardImageUrl(props.card))
 const statuses = computed(() => STATUS_CARDS.filter(status => props.card[status.id]))
-// plusieurs méchants (Les Démolisseurs) : celui qui a le jeton Actif
+// plusieurs méchants (Les Démolisseurs, les Cavaliers) : celui qui a le jeton Actif, dit aux lecteurs d'écran ; à
+// l'écran, sa bulle « YEAH! » est posée hors de la carte, par-dessus la barre (ActiveVillainMark)
 const isActiveVillain = computed(() => {
   const activeSet = gameStore.game?.activeVillainSet
   const definition = definitionOf(props.card)
@@ -147,7 +159,8 @@ const isActiveVillain = computed(() => {
 const tokenLayout = computed(() => {
   if (!isFaceShown.value) return 'back'
   const definition = definitionOf(props.card)
-  if (!definition.landscape) return characterTakesTokens(props.card) ? 'uprightPair' : 'upright'
+  if (props.positioned && props.card.attachedToId && !definition.landscape) return 'attachedLeft'
+  if (!definition.landscape) return characterTakesTokens(props.card) || characterTakesThreat(props.card) ? 'uprightPair' : 'upright'
   return definition.type === 'main_scheme' ? 'artRight' : 'artLeft'
 })
 const maxTokenAngle = computed(() => (tokenLayout.value === 'uprightPair' ? PAIR_MAX_TOKEN_ANGLE : MAX_TOKEN_ANGLE))
@@ -212,6 +225,5 @@ const accessibleLabel = computed(() => {
     <span v-for="token in tokens" :key="token.kind" class="chip" :class="token.kind" :style="token.style" :title="token.label">
       <span class="chip-face" :style="token.faceStyle"><span class="chip-value">{{ token.value }}</span></span>
     </span>
-    <span v-if="isActiveVillain" class="mk act" title="Jeton Actif">Actif</span>
   </div>
 </template>

@@ -77,7 +77,7 @@ function confirm() {
 </script>
 
 <template>
-  <BaseModal :title="step === 'mulligan' ? 'Mulligan' : `Mise en place${ofAlterEgo}`">
+  <BaseModal :title="step === 'mulligan' ? 'Mulligan' : `Mise en place${ofAlterEgo}`" class="mulligan-modal">
     <template v-if="step === 'mulligan'">
       <p>Votre main de départ {{ ofHero }} : défaussez autant de cartes que vous voulez, puis repiochez jusqu'à votre taille de main ({{ targetHandSize }}). Les cartes défaussées vont dans votre défausse, elles ne retournent pas dans le paquet. Une seule fois par partie.</p>
       <p v-if="setupCardNote">{{ setupCardNote }}</p>
@@ -119,3 +119,10 @@ function confirm() {
     </template>
   </BaseModal>
 </template>
+
+<style scoped>
+/* le texte et les cartes, centrés dans la fenêtre : chaque paragraphe (68 caractères au plus, main.css) au milieu,
+   ses lignes centrées ; les cartes aussi, rangée par rangée quand elles passent à la ligne */
+.mulligan-modal :deep(.box-body) { justify-items: center; text-align: center; }
+.grid-cards { justify-content: center; }
+</style>

@@ -1,5 +1,6 @@
 // Les images des cartes lues sur MarvelCDB : le scan français de cgbuilder quand il l'a (src/data/cgbuilder.json),
-// sinon le scan anglais de MarvelCDB.
+// sinon celui de MC4DB par le relais pour les boîtes qu'il a en français (Elektra, Iron Fist), sinon le scan
+// anglais de MarvelCDB.
 import { describe, it, expect } from 'vitest'
 import { addImportedDefinitions } from '../game/data.js'
 import { cardImageUrl, cgbuilderImageUrl, imageUrlOfDefinition, CGBUILDER_IMAGES_URL } from './useAssets.js'
@@ -47,17 +48,24 @@ describe('scans français de cgbuilder', () => {
     expect(cgbuilderImageUrl(undefined)).toBeNull()
   })
 
-  it('une carte importée prend le scan de cgbuilder, sinon celui de MarvelCDB', () => {
+  it('une carte importée prend le scan de cgbuilder, sinon celui de MC4DB en français, sinon celui de MarvelCDB', () => {
     addImportedDefinitions([
       { id: 'cdb-54010', code: '54010', name: 'Masque de l\'Hiver', type: 'upgrade', faction: 'hero', set: 'winter_soldier', quantity: 1, imageUrl: `${MARVELCDB}/54010.png` },
       {
         id: 'cdb-63001a', code: '63001a', name: 'Elektra', type: 'hero', faction: 'hero', set: 'elektra', quantity: 1, backName: 'Elektra Natchios',
         backType: 'alter_ego', imageUrl: `${MARVELCDB}/63001a.png`, backImageUrl: `${MARVELCDB}/63001b.png`
+      },
+      // une boîte que ni cgbuilder ni MC4DB n'ont en français
+      {
+        id: 'cdb-65001a', code: '65001a', name: 'Héros Inconnu', type: 'hero', faction: 'hero', set: 'inconnu', quantity: 1, backName: 'Alter Ego Inconnu',
+        backType: 'alter_ego', imageUrl: `${MARVELCDB}/65001a.png`, backImageUrl: `${MARVELCDB}/65001b.png`
       }
     ])
     expect(cardImageUrl({ definitionId: 'cdb-54010', side: 0 })).toBe(`${CGBUILDER_IMAGES_URL}/53/10.jpg`)
     expect(imageUrlOfDefinition('cdb-54010')).toBe(`${CGBUILDER_IMAGES_URL}/53/10.jpg`)
-    expect(cardImageUrl({ definitionId: 'cdb-63001a', side: 0 })).toBe(`${MARVELCDB}/63001a.png`)
-    expect(cardImageUrl({ definitionId: 'cdb-63001a', side: 1 })).toBe(`${MARVELCDB}/63001b.png`)
+    expect(cardImageUrl({ definitionId: 'cdb-63001a', side: 0 })).toBe('/api/mc4db.php?image=fr/elektra_by_ffg/63001a')
+    expect(cardImageUrl({ definitionId: 'cdb-63001a', side: 1 })).toBe('/api/mc4db.php?image=fr/elektra_by_ffg/63001b')
+    expect(cardImageUrl({ definitionId: 'cdb-65001a', side: 0 })).toBe(`${MARVELCDB}/65001a.png`)
+    expect(cardImageUrl({ definitionId: 'cdb-65001a', side: 1 })).toBe(`${MARVELCDB}/65001b.png`)
   })
 })

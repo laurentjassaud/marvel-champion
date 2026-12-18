@@ -2,7 +2,9 @@
 // publiées, et les decks dont l'auteur partage ses decks, lus par leur lien ou leur numéro. Aucun compte
 // n'est nécessaire ; l'API accepte les appels de n'importe quel site (CORS).
 // Une carte absente des boîtes de la table est lue dans l'API elle aussi, avec l'image du site (un scan
-// anglais : MarvelCDB n'a qu'une image par carte) et son nom français.
+// anglais : MarvelCDB n'a qu'une image par carte) et son nom français. Une boîte que MarvelCDB n'a qu'en anglais
+// (sans les images de ses cartes) se lit en français sur MC4DB, qui a le même format, quand il l'a
+// (mc4dbRelay.js MC4DB_FRENCH_PACKS : Elektra, Iron Fist).
 // La reconnaissance des cartes d'un deck (readOnlineDeck) sert aussi aux decks de MC4DB (mc4db.js), qui ont le
 // même format : seule change la façon de lire une carte (cardOf) et la provenance de sa fiche (origin).
 
@@ -10,17 +12,19 @@ import { parseMarvelCdbDeck } from './engine.js'
 import { CARD_DEFINITIONS, DEFINITION_BY_CODE, addImportedDefinitions } from './data.js'
 import { heroPileCodes, unavailableHeroOf, heroRules } from './rules.js'
 import { attachRuleOf } from './attachRules.js'
+import { HAS_MC4DB_RELAY, MC4DB_SITE_URL, askRelay, mc4dbFrenchPackOf, marvelCdbSetOf } from './mc4dbRelay.js'
 
 const SITE_URL = 'https://fr.marvelcdb.com'
 const API_URL = `${SITE_URL}/api/public`
 /**
  * Version des fiches que marvelCdbDefinition écrit (champ `revision`) : on l'augmente quand une fiche gagne une
  * information (2 : le verso des cartes recto verso sous un seul code, Intangible / Dense ; 4 : la règle des cartes
- * qui s'attachent, attachTo et attachBonus ; 5 : les personnages qui reçoivent des jetons, carriesTokens). Une fiche
- * plus ancienne, gardée avec un deck ou une partie, est relue sur l'API au prochain import du deck, et remplacée
- * (addImportedDefinitions, data.js). Sans `revision` : la version 1.
+ * qui s'attachent, attachTo et attachBonus ; 5 : les personnages qui reçoivent des jetons, carriesTokens ; 6 : les cartes
+ * Temporaires, temporary ; 7 : les boîtes que MarvelCDB n'a qu'en anglais, lues en français sur MC4DB, Iron Fist ;
+ * 8 : Elektra aussi). Une fiche plus ancienne, gardée avec un deck ou une partie, est relue sur l'API au prochain
+ * import du deck, et remplacée (addImportedDefinitions, data.js). Sans `revision` : la version 1.
  */
-export const IMPORT_REVISION = 5
+export const IMPORT_REVISION = 8
 
 /** La table connaît cette carte, à jour : une carte de ses boîtes, ou lue sur MarvelCDB par cette version de l'import. */
 function isKnownCode(code) {
@@ -101,6 +105,11 @@ const traitList = traitsText => traitsText.split('.').map(trait => trait.trim().
  * par des fans sur MC4DB (mc4db.js).
  */
 export const MARVELCDB_ORIGIN = { idPrefix: 'cdb-', imageUrl: path => SITE_URL + path }
+/**
+ * Une carte officielle lue en français sur MC4DB (mc4dbRelay.js MC4DB_FRENCH_PACKS) : son identifiant officiel, et
+ * le scan français de MC4DB (useAssets.js l'affiche par le relais).
+ */
+export const MC4DB_FRENCH_ORIGIN = { idPrefix: 'cdb-', imageUrl: path => MC4DB_SITE_URL + path }
 
 /**
  * Une carte de l'API MarvelCDB (ou de MC4DB, même format : `origin`), en fiche de carte de la table (champs
@@ -131,6 +140,8 @@ export function marvelCdbDefinition(apiCard, origin = MARVELCDB_ORIGIN) {
   const frenchToughness = /(^|[\s.>])T[ée]nacit[ée](?=[\s.,<[]|$)/.test(apiCard.text ?? '')
   const englishToughness = /(^|[\s.>])Toughness(?=[\s.,<[]|$)/.test(apiCard.real_text ?? '')
   if (frenchToughness || englishToughness) definition.toughness = true
+  // mot-clé Temporaire (« Temporary. » : les Technique d'Iron Fist) : défaussée à la fin du round (engine/heroAbilities.js)
+  if (/(^|[\s.>])(Temporary|Temporaire)(?=[\s.,<]|$)/.test(`${apiCard.real_text ?? ''} ${apiCard.text ?? ''}`)) definition.temporary = true
   Object.assign(definition, entryTokensFromCardText(apiCard))
   // un allié ou un sbire qui reçoit des jetons pendant la partie (Bishop et ses jetons Énergie)
   Object.assign(definition, carriesTokensFromCardText(type, apiCard))
@@ -208,17 +219,48 @@ async function getJson(path, fetchFunction) {
 }
 
 /**
- * Les cartes officielles, lues sur MarvelCDB : {cardOf, packCardsOf} pour readOnlineDeck. cardOf(code) rend
- * {apiCard, origin}, ou null si MarvelCDB ne connaît pas ce code (il répond alors une erreur 500 : une carte de
- * fans, par exemple) ; packCardsOf(boîte) les cartes d'une boîte.
+ * Les cartes d'une boîte que MC4DB a en français, lues par le relais ([] sans relais, ou s'il ne les donne pas), avec
+ * les sets de MarvelCDB (mc4dbRelay.js marvelCdbSetOf : « elektra_by_ffg » → 'elektra'). La liste d'une boîte de
+ * MC4DB ne donne pas la face B d'une carte (`linked_card`, que donne sa fiche seule) : elle est retrouvée dans la
+ * boîte d'après `linked_to_code` (l'alter ego d'une identité).
+ */
+async function readFrenchPack(mc4dbPack, fetchFunction) {
+  if (!HAS_MC4DB_RELAY) return []
+  const { data } = await askRelay(`pack=${encodeURIComponent(mc4dbPack)}`, fetchFunction)
+  if (!Array.isArray(data)) return []
+  const cards = data.map(apiCard => ({ ...apiCard, card_set_code: marvelCdbSetOf(mc4dbPack, apiCard.card_set_code) }))
+  const byCode = new Map(cards.map(apiCard => [apiCard.code, apiCard]))
+  return cards.map(apiCard => (apiCard.linked_to_code && !apiCard.linked_card && byCode.has(apiCard.linked_to_code)
+    ? { ...apiCard, linked_card: byCode.get(apiCard.linked_to_code) }
+    : apiCard))
+}
+
+/**
+ * Les cartes officielles : {cardOf, packCardsOf} pour readOnlineDeck. cardOf(code) rend {apiCard, origin}, ou null si
+ * MarvelCDB ne connaît pas ce code (il répond alors une erreur 500 : une carte de fans, par exemple) ;
+ * packCardsOf(boîte, origin) les cartes d'une boîte. Lues sur MarvelCDB, sauf celles d'une boîte qu'il n'a qu'en
+ * anglais et que MC4DB a en français (mc4dbRelay.js MC4DB_FRENCH_PACKS : Elektra, Iron Fist) : toute la boîte sur
+ * MC4DB, par le relais, en une demande gardée pour les cartes suivantes (origine MC4DB_FRENCH_ORIGIN, boîte sous son
+ * code de MC4DB) ; sur MarvelCDB si le relais ne la donne pas.
  */
 export function marvelCdbCards(fetchFunction = url => fetch(url)) {
+  const frenchPacks = new Map() // boîte de MC4DB → promesse de ses cartes
+  const frenchPackCards = mc4dbPack => {
+    if (!frenchPacks.has(mc4dbPack)) frenchPacks.set(mc4dbPack, readFrenchPack(mc4dbPack, fetchFunction))
+    return frenchPacks.get(mc4dbPack)
+  }
   return {
     cardOf: async code => {
+      const mc4dbPack = mc4dbFrenchPackOf(code)
+      const french = mc4dbPack && (await frenchPackCards(mc4dbPack)).find(apiCard => apiCard.code === code)
+      if (french) return { apiCard: french, origin: MC4DB_FRENCH_ORIGIN }
       const apiCard = await getJson(`card/${code}.json`, fetchFunction)
       return apiCard?.code ? { apiCard, origin: MARVELCDB_ORIGIN } : null
     },
-    packCardsOf: async packCode => (await getJson(`cards/${packCode}.json`, fetchFunction)) ?? []
+    packCardsOf: async (packCode, origin) => {
+      const french = origin === MC4DB_FRENCH_ORIGIN ? await frenchPackCards(packCode) : []
+      return french.length ? french : (await getJson(`cards/${packCode}.json`, fetchFunction)) ?? []
+    }
   }
 }
 
