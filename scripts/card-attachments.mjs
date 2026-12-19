@@ -5,7 +5,7 @@
 // même règle, lue à l'import (marvelcdb.js).
 //
 // Source : docs/textes-des-cartes.json (scripts/card-texts.mjs), texte anglais de chaque carte. Les cartes de
-// Kraven le Chasseur, de Vermine et de Scorpion (fan-made), sans texte dans ce fichier, sont décrites ici, d'après
+// Kraven le Chasseur, de Vermine, de Scorpion, du Lézard et du Vautour (fan-made), sans texte dans ce fichier, sont décrites ici, d'après
 // leurs images. Celles dont le texte ne dit pas assez (« Attachez cette carte à The Hood », « à Apocalypse ») ont aussi
 // leur règle ici.
 //
@@ -48,6 +48,27 @@ const SCORPION_RULES = {
   'scp-11': { attachTo: 'identity' } // Enserré
 }
 
+/** Le Lézard : ses attachements REPTILE s'attachent au Lézard (le méchant) ; l'Étreinte du Boa, à votre identité. */
+const LIZARD_RULES = {
+  'lez-08': { attachTo: 'villain' }, // Sens Aiguisés du Lézard
+  'lez-10': { attachTo: 'villain' }, // Griffes de Komodo
+  'lez-12': { attachTo: 'villain' }, // Queue de Lézard
+  'lez-13': { attachTo: 'villain' }, // Mâchoires d'Alligator
+  'lez-14': { attachTo: 'villain' }, // Cerveau Reptilien Ancestral
+  'lez-15': { attachTo: 'identity' } // Étreinte du Boa
+}
+
+/**
+ * Le Vautour : ses trois attachements s'attachent au Vautour (le méchant) ; l'obligation Emporté dans les Airs, qui
+ * reste en jeu (« Vous gagnez le trait AÉRIEN »), se pose sur votre identité.
+ */
+const VULTURE_RULES = {
+  'vtr-09': { attachTo: 'villain' }, // Harnais Ailé
+  'vtr-10': { attachTo: 'villain' }, // Serres de Métal
+  'vtr-11': { attachTo: 'villain' }, // Plumes Projectiles
+  'vtr-13': { attachTo: 'identity' } // Emporté dans les Airs
+}
+
 /**
  * The Hood : la Cape et le Pistolet s'attachent à The Hood (« Attachez cette carte à The Hood », que le texte ne dit pas
  * en tant que méchant) ; les objets des Frères Grimm à un sbire MYSTIQUE, sinon au méchant : à un ennemi.
@@ -86,7 +107,7 @@ for (const card of JSON.parse(readFileSync(TEXTS, 'utf8'))) {
   const rule = attachRuleOf(card.type, card.texte_en)
   if (rule) rules[card.table] = rule
 }
-Object.assign(rules, THE_HOOD_RULES, AGE_OF_APOCALYPSE_RULES, KRAVEN_RULES, VERMIN_RULES, SCORPION_RULES)
+Object.assign(rules, THE_HOOD_RULES, AGE_OF_APOCALYPSE_RULES, KRAVEN_RULES, VERMIN_RULES, SCORPION_RULES, LIZARD_RULES, VULTURE_RULES)
 
 const lines = Object.entries(rules).map(([id, rule]) => `  ${JSON.stringify(id)}: ${JSON.stringify(rule)}`)
 writeFileSync(OUTPUT, `{\n${lines.join(',\n')}\n}\n`)

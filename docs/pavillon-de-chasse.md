@@ -4,6 +4,8 @@ Traduction française des cartes du PDF d'impression « Hunting Season » (fan-m
 
 Les images françaises sont rendues par `python scripts/fan-made-cards.py pavillon-de-chasse ../pavillon-de-chasse/en ../pavillon-de-chasse/fr`. Elles vont dans `pavillon-de-chasse/fr/`, à côté du dépôt : `pdc-NN.png`, où NN est la place de la carte (de son premier exemplaire) dans le PDF, et `journal.png` pour la feuille de campagne. Les scans anglais, extraits du PDF, sont dans `pavillon-de-chasse/en/` : `NN.png` (même numérotation), `dos-joueur.png` (dos bleu), `dos-rencontre.png` (dos orange) et `journal.png`.
 
+Dans la table, les quatre alliés prédateurs sont dans la boîte fan-made « Une saison de chasse » (`saison_de_chasse` de `PACKS`, `src/data/saison-de-chasse.json`, images réduites à 394 × 560 dans `public/cards/saison-de-chasse/`), avec les mêmes identifiants (`pdc-37` à `pdc-40`). Vermine y entre en jeu avec 3 jetons Rat. Rien ne les propose encore : ils attendent la campagne.
+
 Ordre des cartes dans le PDF :
 
 | Places | Cartes | Dos |

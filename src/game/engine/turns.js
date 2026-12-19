@@ -119,9 +119,9 @@ export function startVillainPhase(game, layout = DEFAULT_LAYOUT) {
   const note = mainScheme && MAIN_SCHEME_NOTES[definitionOf(mainScheme).id]?.eachVillainPhase
   if (note) logMessage(game, `« ${cardName(mainScheme)} », après la menace : ${note}.`, true)
   // ce que la table fait elle-même à chaque phase du méchant (rules.js schemeEffects : la Tricherie du stade 3B de The
-  // Hood et d'Ambition Démesurée)
-  runVillainPhaseEffects(game, layout)
-  return stageChange ?? true
+  // Hood et d'Ambition Démesurée, les 3 menaces d'Enlèvement Aérien), et la manigance principale qu'ils achèvent
+  const effectsChange = runVillainPhaseEffects(game, layout)
+  return stageChange ?? effectsChange ?? true
 }
 
 /**

@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="fr" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<!-- Newsletter n° 2 (maquette Figma, cadre 370:2), envoyée avec bin/mailing.php comme la n° 1. Le titre devient le
+     sujet, le bloc caché après <body> le texte d'aperçu ; la version texte est le fichier .txt du même nom.
+     Variables : email et desinscription (le lien personnel). Les cinq images sont hébergées sur le site (dossier
+     public/mail du script serveur, déposé dans WWW/base/mail) : le fond de l'en-tête (960 × 460) et le logo (593 × 182,
+     en double résolution), les mêmes que pour la n° 1, puis les Démolisseurs (703 × 590), la capture de l'écran de
+     choix du héros (849 × 316) et Tigra (557 × 575), déjà posés sur le bleu nuit. Sans elles (images bloquées, Outlook qui ignore les fonds), le mail reste bleu nuit et tout
+     son texte se lit.
+     Deux rubriques ont deux colonnes : les Démolisseurs à gauche et leur texte à droite, puis le texte de « Mais quelque
+     chose se prépare… » à gauche et Tigra à droite. Sous 860 px, elles passent sur une colonne : le texte d'abord, centré
+     sur 580 px comme les autres rubriques, l'image ensuite, centrée. Sur téléphone (moins de 620 px), les marges et les
+     titres se resserrent. -->
+<title>Newsletter #2 : les Démolisseurs arrivent !</title>
+<style>
+  /* sous 860 px, les images et leur texte ne tiennent plus côte à côte : le texte passe au-dessus, centré sur 580 px
+     comme les autres rubriques, et l'image en dessous, centrée */
+  @media (max-width: 860px) {
+    .cols { padding-left: 20px !important; padding-right: 20px !important; text-align: center !important; }
+    .cols-demo { padding-top: 16px !important; }
+    .col-text { max-width: 580px !important; }
+    .col-text td { padding-left: 0 !important; padding-right: 0 !important; text-align: left !important; }
+    .col-text .gap-image { padding-bottom: 32px !important; }
+    .col-text .gap-tigra { padding-top: 44px !important; }
+    .col-img .gap-tigra-img { padding-top: 32px !important; }
+    .col-img img { margin: 0 auto !important; }
+  }
+  @media (max-width: 620px) {
+    .hero { padding: 40px 0 32px !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .gap-nl { padding-top: 20px !important; }
+    .gap-nl h1 { font-size: 34px !important; line-height: 40px !important; }
+    .gap-s1 { padding-top: 56px !important; }
+    h2 { font-size: 28px !important; }
+    .col { max-width: 100% !important; }
+    .gap-sec { padding-top: 48px !important; }
+    .gap-sec-end { padding-bottom: 48px !important; }
+    .gap-text { padding-top: 20px !important; }
+    .gap-heros { padding-top: 32px !important; }
+    .col-text .gap-tigra { padding-top: 20px !important; }
+    .gap-button { padding-top: 32px !important; }
+    .gap-footer { padding-top: 48px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#eceef2;">
+  <!-- Texte d'aperçu affiché par la messagerie à côté du sujet -->
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
+    Le scénario des Démolisseurs est jouable, 71 decks préconstruits vous attendent, on peut annuler ses actions… et quelque chose se prépare.&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eceef2;">
+    <tr>
+      <td align="center" style="padding:24px 12px;">
+        <table role="presentation" class="container" width="960" cellpadding="0" cellspacing="0" border="0" bgcolor="#02153a" style="width:100%;max-width:960px;background:#02153a;border-radius:12px;overflow:hidden;">
+          <tr>
+            <!-- tout le mail sur le bleu nuit : le fond de comics en haut (il s'y fond), le logo à 69 px du haut -->
+            <td class="hero" align="center" valign="top" background="https://www.gameboxheroes.fr/mail/fond-entete.jpg" bgcolor="#02153a" style="padding:69px 0 43px;background-color:#02153a;background-image:url('https://www.gameboxheroes.fr/mail/fond-entete.jpg');background-position:center top;background-size:100% auto;background-repeat:no-repeat;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td class="px" align="center" style="padding:0 40px;">
+                    <img src="https://www.gameboxheroes.fr/mail/logo-marvel-champions-table.png" width="593" height="182" alt="Marvel Champions Table" style="display:block;width:593px;max-width:100%;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;font:700 28px/1.2 Arial,Helvetica,sans-serif;color:#ffffff;">
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px gap-nl" align="center" style="padding:36px 40px 0;">
+                    <h1 style="margin:0;font:700 60px/69px Arial,Helvetica,sans-serif;text-transform:uppercase;color:#ffffff;text-align:center;">Newsletter #2</h1>
+                  </td>
+                </tr>
+
+                <!-- 1. Les Démolisseurs : le titre jaune centré, puis l'image à gauche, collée au bord du mail comme dans
+                     la maquette, et le texte à droite (306 px, centré en hauteur sur l'image) avec son bouton rouge. Le
+                     texte vient avant l'image dans le code, et la ligne est en sens droite-à-gauche : côte à côte,
+                     l'image passe à gauche ; l'une sous l'autre, le texte reste au-dessus. -->
+                <tr>
+                  <td class="px gap-s1" align="center" style="padding:112px 40px 0;">
+                    <h2 style="margin:0;font:700 36px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;text-align:center;">Les Démolisseurs arrivent&nbsp;!!!</h2>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="cols cols-demo" dir="rtl" align="left" style="padding:60px 0 19px;font-size:0;line-height:0;text-align:left;">
+                    <!--[if mso]><table role="presentation" dir="rtl" width="811" cellpadding="0" cellspacing="0" border="0" align="left"><tr><td dir="ltr" width="335" valign="middle"><![endif]-->
+                    <div class="col col-text" dir="ltr" style="display:inline-block;width:100%;max-width:335px;vertical-align:middle;">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td style="padding-left:29px;font:16px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-align:left;">
+                            <p style="margin:0;">Pour clore l’intégralité des cycles 1 et 2, voici les Démolisseurs&nbsp;! Le scénario avec les quatre Méchants à vaincre simultanément est maintenant entièrement jouable.</p>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td class="gap-image" style="padding:43px 0 0 29px;text-align:left;">
+                            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                              <tr>
+                                <td align="center" bgcolor="#d94040" style="border-radius:4px;background:#d94040;">
+                                  <a href="https://www.gameboxheroes.fr/marvel-champions-table/" target="_blank" style="display:inline-block;padding:24px;font:700 21px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-decoration:none;border-radius:4px;">Jouer le scénario</a>
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                        </tr>
+                      </table>
+                    </div>
+                    <!--[if mso]></td><td dir="ltr" width="476" valign="middle"><![endif]-->
+                    <div class="col col-img" dir="ltr" style="display:inline-block;width:100%;max-width:476px;vertical-align:middle;">
+                      <img src="https://www.gameboxheroes.fr/mail/demolisseurs.jpg" width="476" height="399" alt="Les quatre Démolisseurs, côte à côte" style="display:block;width:100%;max-width:476px;height:auto;border:0;outline:none;text-decoration:none;font:700 16px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;">
+                    </div>
+                    <!--[if mso]></td></tr></table><![endif]-->
+                  </td>
+                </tr>
+
+                <!-- filet jaune d'un pixel, à 48 px des bords -->
+                <tr>
+                  <td class="px" style="padding:0 48px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr><td height="1" bgcolor="#ffc118" style="height:1px;line-height:1px;font-size:1px;background:#ffc118;">&nbsp;</td></tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- 2. Les decks préconstruits : titre jaune, le texte centré sur 702 px, puis la capture de l'écran de
+                     choix du héros, centrée à sa taille (849 px), 72 px sous le texte et au-dessus du filet -->
+                <tr>
+                  <td class="px gap-sec" align="center" style="padding:72px 40px 0;">
+                    <h2 style="margin:0;font:700 36px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;text-align:center;">71 decks préconstruits</h2>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px gap-text" align="center" style="padding:44px 40px 0;">
+                    <table role="presentation" width="702" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:702px;">
+                      <tr>
+                        <td style="font:16px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-align:center;">
+                          <p style="margin:0;">Tous les héros de la première édition ont leur deck préconstruit en français. On clique, on teste, et c’est toujours bien pour avoir un premier contact avec la mécanique d’un nouveau héros.</p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px gap-heros gap-sec-end" align="center" style="padding:72px 40px 72px;">
+                    <img src="https://www.gameboxheroes.fr/mail/heros-preconstruits.jpg" width="849" height="316" alt="L’écran de choix du héros, avec les decks préconstruits" style="display:block;width:100%;max-width:849px;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;font:700 16px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;">
+                  </td>
+                </tr>
+
+                <tr>
+                  <td class="px" style="padding:0 48px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr><td height="1" bgcolor="#ffc118" style="height:1px;line-height:1px;font-size:1px;background:#ffc118;">&nbsp;</td></tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- 3. Et en plus : titre jaune, puis les quatre petites nouvelles sur 580 px, centré -->
+                <tr>
+                  <td class="px gap-sec" align="center" style="padding:82px 40px 0;">
+                    <h2 style="margin:0;font:700 36px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;text-align:center;">Et en plus</h2>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px gap-text gap-sec-end" align="center" style="padding:44px 40px 72px;">
+                    <table role="presentation" width="580" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:580px;">
+                      <tr>
+                        <td style="font:16px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-align:left;">
+                          <p style="margin:0 0 22px;">Un petit bouton retour pour annuler sa dernière action… On peut en fait annuler toutes ses actions, jusqu’au début de la partie.</p>
+                          <p style="margin:0 0 22px;">On peut maintenant choisir les sets Standard&nbsp;II et Standard&nbsp;III, ou Expert&nbsp;II.</p>
+                          <p style="margin:0 0 22px;">Quelques améliorations graphiques et de présentation pour les petites tablettes…</p>
+                          <p style="margin:0;">Voilà pour cette cuvée&nbsp;:)</p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td class="px" style="padding:0 48px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr><td height="1" bgcolor="#ffc118" style="height:1px;line-height:1px;font-size:1px;background:#ffc118;">&nbsp;</td></tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- 4. Ce qui se prépare : titre jaune, puis le texte à gauche (258 px, aligné sur celui de « Et en plus »,
+                     65 px sous le titre) et Tigra à droite, 12 px sous le titre ; l'une sous l'autre, le texte d'abord -->
+                <tr>
+                  <td class="px gap-sec" align="center" style="padding:82px 40px 0;">
+                    <h2 style="margin:0;font:700 36px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;text-align:center;">Mais quelque chose se prépare…</h2>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="cols cols-tigra" align="left" style="padding:0 0 0 190px;font-size:0;line-height:0;text-align:left;">
+                    <!--[if mso]><table role="presentation" width="627" cellpadding="0" cellspacing="0" border="0" align="left"><tr><td width="278" valign="top"><![endif]-->
+                    <div class="col col-text" style="display:inline-block;width:100%;max-width:278px;vertical-align:top;">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td class="gap-tigra" style="padding:65px 20px 0 0;font:16px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-align:left;">
+                            <p style="margin:0;">Vous êtes Tigra, et vous êtes maintenant la proie du plus grand des chasseurs… Une campagne fan-made, préparée en mode Challenge (et ça va être assez difficile), bientôt disponible…</p>
+                          </td>
+                        </tr>
+                      </table>
+                    </div>
+                    <!--[if mso]></td><td width="349" valign="top"><![endif]-->
+                    <div class="col col-img" style="display:inline-block;width:100%;max-width:349px;vertical-align:top;">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td class="gap-tigra-img" style="padding-top:12px;">
+                            <img src="https://www.gameboxheroes.fr/mail/tigra.jpg" width="349" height="360" alt="Tigra, en plein bond" style="display:block;width:100%;max-width:349px;height:auto;border:0;outline:none;text-decoration:none;font:700 16px/1.35 Arial,Helvetica,sans-serif;color:#ffc118;">
+                          </td>
+                        </tr>
+                      </table>
+                    </div>
+                    <!--[if mso]></td></tr></table><![endif]-->
+                  </td>
+                </tr>
+
+                <!-- le bouton rouge centré, pour toutes les nouveautés -->
+                <tr>
+                  <td class="px gap-button" align="center" style="padding:72px 40px 0;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td align="center" bgcolor="#d94040" style="border-radius:4px;background:#d94040;">
+                          <a href="https://www.gameboxheroes.fr/marvel-champions-table/" target="_blank" style="display:inline-block;padding:24px;font:700 21px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-decoration:none;border-radius:4px;">Lancer une partie</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- pied de page, en petit, centré sur 580 px -->
+                <tr>
+                  <td class="px gap-footer" align="center" style="padding:46px 40px 0;">
+                    <table role="presentation" width="580" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:580px;">
+                      <tr>
+                        <td align="center" style="font:12px/1.35 Arial,Helvetica,sans-serif;color:#ffffff;text-align:center;">
+                          <p style="margin:0 0 16px;">Ce n’est pas vous qui avez donné cette adresse, ou vous changez d’avis ?<br><a href="{{desinscription}}" style="color:#ffffff;text-decoration:underline;">Se désinscrire</a> : votre nom et votre adresse seront effacés.</p>
+                          <p style="margin:0 0 16px;">Vous recevez ce message car votre adresse (<a href="mailto:{{email}}" style="color:#ffffff;text-decoration:underline;">{{email}}</a>) a été inscrite sur<br><a href="https://www.gameboxheroes.fr/marvel-champions-table/" target="_blank" style="color:#ffffff;text-decoration:underline;">gameboxheroes.fr/marvel-champions-table</a></p>
+                          <p style="margin:0;"><a href="{{desinscription}}" style="color:#ffffff;text-decoration:underline;">Se désinscrire</a></p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

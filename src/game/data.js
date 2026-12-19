@@ -3,9 +3,11 @@
 //
 // Boîtes présentes : la boîte de base, les paquets scénario Le Bouffon Vert, Les Démolisseurs, Kang le
 // Conquérant et The Hood (ses 9 sets modulaires, et les sets Standard II et Expert II), la grosse boîte L'Avènement de Crâne Rouge, et les paquets héros Black Widow, Docteur Strange,
-// Captain America, Hulk, Miss Marvel, Thor, Ant-Man, La Guêpe, Vif-Argent et La Sorcière Rouge ; et trois scénarios
+// Captain America, Hulk, Miss Marvel, Thor, Ant-Man, La Guêpe, Vif-Argent et La Sorcière Rouge ; et cinq scénarios
 // fan-made, Kraven le Chasseur (ses sets Kraven le Chasseur et Piège, et le set modulaire Savage Six), Vermine
-// (son set, et le set modulaire Instincts Sauvages) et Scorpion (son set).
+// (son set, et le set modulaire Instincts Sauvages), Scorpion (son set), Le Lézard (son set, et le set modulaire Esclaves du Lézard)
+// et Le Vautour (son set, et le set modulaire Vautour Rouge) ; et, de la campagne fan-made Une saison de
+// chasse, les quatre alliés prédateurs (fiches et images seulement : la campagne n'est pas encore jouable).
 //
 // Les cartes sont rangées dans src/data/*.json : cards.json et precons.json sont produits par le script
 // scripts/build-data.py (boîte de base) ; les autres fichiers sont écrits à la main d'après les cartes
@@ -33,6 +35,9 @@ import WASP_CARDS from '../data/guepe.json'
 import KRAVEN_CARDS from '../data/kraven.json'
 import VERMIN_CARDS from '../data/vermine.json'
 import SCORPION_CARDS from '../data/scorpion.json'
+import LIZARD_CARDS from '../data/lezard.json'
+import VULTURE_CARDS from '../data/vautour.json'
+import HUNTING_SEASON_CARDS from '../data/saison-de-chasse.json'
 import THE_HOOD_CARDS from '../data/the-hood.json'
 import AGE_OF_APOCALYPSE_CARDS from '../data/apocalypse.json'
 import CORE_SET_PRECON_DECKS from '../data/precons.json'
@@ -144,7 +149,17 @@ export const PACKS = [
   // fan-made : identifiants vrm- (set Vermine) et ins- (set modulaire Instincts Sauvages), de même
   { id: 'vermine', name: 'Vermine', fanMade: true, imageFolder: 'vermine', cards: VERMIN_CARDS },
   // fan-made : identifiants scp- (set Scorpion), de même
-  { id: 'scorpion', name: 'Scorpion', fanMade: true, imageFolder: 'scorpion', cards: SCORPION_CARDS }
+  { id: 'scorpion', name: 'Scorpion', fanMade: true, imageFolder: 'scorpion', cards: SCORPION_CARDS },
+  // fan-made : identifiants lez- (set Le Lézard) et esl- (set modulaire Esclaves du Lézard), de même ; les quatre
+  // Esclaves du Lézard ont chacun leur illustration, d'où une fiche par exemplaire (esl-02 à esl-05)
+  { id: 'lezard', name: 'Le Lézard', fanMade: true, imageFolder: 'lezard', cards: LIZARD_CARDS },
+  // fan-made : identifiants vtr- (set Le Vautour) et vro- (set modulaire Vautour Rouge), de même
+  { id: 'vautour', name: 'Le Vautour', fanMade: true, imageFolder: 'vautour', cards: VULTURE_CARDS },
+  // fan-made, campagne Une saison de chasse (PDF « Hunting Season ») : identifiants pdc-, suivis de la place de la
+  // carte dans le PDF (comme les images de scripts/fan-made-cards.py, docs/pavillon-de-chasse.md). Pour l'instant,
+  // les quatre alliés prédateurs (« Campagne de Chasse / Basique ») : Vermine, Scorpion, le Lézard, le Vautour. Ni
+  // scénario ni set : hors d'AVAILABLE_PACKS, rien ne les propose encore (la campagne viendra avec le challenge).
+  { id: 'saison_de_chasse', name: 'Une saison de chasse', fanMade: true, imageFolder: 'saison-de-chasse', cards: HUNTING_SEASON_CARDS }
 ]
 
 /** Identifiant (GUID OCTGN) de la carte de la boîte de base qui porte ce code MarvelCDB ("01064"). */
@@ -399,7 +414,9 @@ export const SCENARIOS = [
   // fan-made
   { id: 'kraven', villainName: 'Kraven le Chasseur', advisedModulars: ['savage_six'], fanMade: true },
   { id: 'vermine', villainName: 'Vermine', advisedModulars: ['feral_instincts'], fanMade: true },
-  { id: 'scorpion', villainName: 'Scorpion', advisedModulars: ['feral_instincts'], fanMade: true }
+  { id: 'scorpion', villainName: 'Scorpion', advisedModulars: ['feral_instincts'], fanMade: true },
+  { id: 'lezard', villainName: 'Le Lézard', advisedModulars: ['lizard_thralls'], fanMade: true },
+  { id: 'vautour', villainName: 'Le Vautour', advisedModulars: ['red_vulture'], fanMade: true }
 ]
 
 /**
@@ -444,7 +461,9 @@ export const MODULAR_SETS = [
   { id: 'celestial_tech', name: 'Technologie Céleste' },
   { id: 'clan_akkaba', name: 'Clan Akkaba' },
   { id: 'savage_six', name: 'Savage Six', fanMade: true },
-  { id: 'feral_instincts', name: 'Instincts Sauvages', fanMade: true }
+  { id: 'feral_instincts', name: 'Instincts Sauvages', fanMade: true },
+  { id: 'lizard_thralls', name: 'Esclaves du Lézard', fanMade: true },
+  { id: 'red_vulture', name: 'Vautour Rouge', fanMade: true }
 ]
 
 /**
@@ -458,13 +477,14 @@ export const MODULAR_SETS = [
  * boîte L'Ère d'Apocalypse (ses 5 scénarios : Unus, Les Quatre Cavaliers, Apocalypse, Le Fauve Noir, En Sabah Nur ; ses 9
  * sets modulaires, et le set Standard III ; ni sa campagne ni ses héros, lus sur MarvelCDB), les
  * paquets héros Captain America, Hulk et Thor, et les scénarios fan-made Kraven le Chasseur (et
- * son set modulaire Savage Six), Vermine (et son set modulaire Instincts Sauvages) et Scorpion (qui conseille aussi
- * Instincts Sauvages). Les cartes des autres boîtes restent connues de la table (leurs héros, parties sauvegardées,
+ * son set modulaire Savage Six), Vermine (et son set modulaire Instincts Sauvages), Scorpion (qui conseille aussi
+ * Instincts Sauvages), Le Lézard (et son set modulaire Esclaves du Lézard) et Le Vautour (et son set modulaire Vautour
+ * Rouge). Les cartes des autres boîtes restent connues de la table (leurs héros, parties sauvegardées,
  * decks importés). Une boîte ajoutée ici l'est aussi aux globPatterns de vite.config.js (ses images, hors ligne).
  */
 export const AVAILABLE_PACKS = [
   'core', 'green_goblin', 'wrecking_crew', 'rise_of_red_skull', 'kang', 'the_hood', 'age_of_apocalypse', 'captain_america', 'hulk', 'thor', 'kraven', 'vermine',
-  'scorpion'
+  'scorpion', 'lezard', 'vautour'
 ]
 /** Le set (scénario, set modulaire) a des cartes dans une des boîtes proposées. */
 const isAvailableSet = setId => CARD_DEFINITIONS.some(definition => definition.set === setId && AVAILABLE_PACKS.includes(definition.pack))
@@ -554,6 +574,10 @@ export const VICTORY_TEXTS = {
   'vrm-05': 'Les rats refluent des immeubles : la ville est sauvée de la peste que Vermine voulait y répandre.', // Des Rats, des Rats et Encore des Rats
   'scp-04': 'Scorpion repart bredouille : J. Jonah Jameson échappe à sa vengeance.', // Soif de Vengeance
   'scp-05': 'La traque s\'arrête là : Scorpion ne touchera pas à J. Jonah Jameson, qui en fera sa une dès demain.', // Traque Vengeresse
+  'lez-04': 'Curtis Connors garde le dessus : le Lézard retourne au fond de son esprit, et le docteur à ses recherches.', // Le Cerveau Mammalien Résiste
+  'lez-05': 'Le cerveau reptilien recule : Curtis Connors redevient lui-même avant que le Lézard ne l\'emporte.', // Le Cerveau Reptilien Prend le Dessus
+  'lez-06': 'Le Lézard est à terre : il restait assez d\'humain en lui pour que Curtis Connors revienne.', // Plus Rien d'Humain
+  'vtr-04': 'Le Vautour est cloué au sol : les rues de la ville n\'ont plus à craindre ses attaques venues du ciel.', // Chaos Aérien
   'hod-04': 'Les relations de The Hood restent lettre morte : aucun gang de la ville ne se rangera derrière lui.', // Se Faire des Relations
   'hod-05': 'La prospérité promise s\'évapore : les criminels de The Hood se dispersent avant de s\'enrichir.', // Promesse de Prospérité
   'hod-06': 'L\'État criminel de The Hood ne verra jamais le jour : la ville reste aux mains de ses habitants.', // État Criminel

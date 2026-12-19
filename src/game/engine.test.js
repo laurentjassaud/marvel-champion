@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { existsSync } from 'node:fs'
 import * as E from './engine.js'
 import {
-  CARD_DEFINITIONS, PRECON_DECKS, HEROES, SCENARIOS, DEFINITION_BY_ID, DEFINITION_BY_CODE, MODULAR_SETS, VICTORY_TEXTS,
+  PACKS, CARD_DEFINITIONS, PRECON_DECKS, HEROES, SCENARIOS, DEFINITION_BY_ID, DEFINITION_BY_CODE, MODULAR_SETS, VICTORY_TEXTS,
   AVAILABLE_HEROES, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, AVAILABLE_STANDARD_SETS, AVAILABLE_EXPERT_SETS, modularCountOf
 } from './data.js'
 import { HERO_RULES, IMPORTED_HERO_RULES, SCENARIO_RULES, SHADOW_OF_THE_PAST_ID } from './rules.js'
@@ -47,7 +47,7 @@ describe('données', () => {
     expect(MODULAR_SETS.find(m => m.id === 'the_doomsday_chair').name).toBe("Le Siège de l'Apocalypse")
   })
 
-  it('mise en place : la boîte de base, les paquets Le Bouffon Vert, Les Démolisseurs, Kang et The Hood, la campagne de Crâne Rouge, la boîte L\'Ère d\'Apocalypse, les paquets héros Captain America, Hulk et Thor, et Kraven, Vermine et Scorpion (fan-made)', () => {
+  it('mise en place : la boîte de base, les paquets Le Bouffon Vert, Les Démolisseurs, Kang et The Hood, la campagne de Crâne Rouge, la boîte L\'Ère d\'Apocalypse, les paquets héros Captain America, Hulk et Thor, et Kraven, Vermine, Scorpion, Le Lézard et Le Vautour (fan-made)', () => {
     // tous les héros de la table, avec leur précon (les autres se lisent en ligne : game/precons.js)
     expect(AVAILABLE_HEROES.map(h => h.id)).toEqual(['spider_man', 'captain_marvel', 'she_hulk', 'iron_man', 'black_panther', 'black_widow', 'doctor_strange',
       'captain_america', 'hulk', 'ms_marvel', 'thor', 'hawkeye', 'spider_woman', 'quicksilver', 'scarlet_witch', 'wasp', 'ant_man'])
@@ -55,12 +55,13 @@ describe('données', () => {
     for (const hero of AVAILABLE_HEROES) expect(PRECON_DECKS[hero.id], hero.id).toBeTruthy()
     expect(AVAILABLE_SCENARIOS.map(v => v.id)).toEqual(['rhino', 'klaw', 'ultron', 'risky_business', 'mutagen_formula', 'wrecking_crew', 'crossbones', 'absorbing_man',
       'taskmaster', 'zola', 'red_skull', 'kang', 'the_hood', 'unus', 'four_horsemen', 'apocalypse', 'dark_beast', 'en_sabah_nur', 'kraven', 'vermine',
-      'scorpion'])
+      'scorpion', 'lezard', 'vautour'])
     expect(AVAILABLE_MODULAR_SETS.map(m => m.id)).toEqual(['bomb_scare', 'masters_of_evil', 'under_attack', 'legions_of_hydra', 'the_doomsday_chair',
       'goblin_gimmicks', 'a_mess_of_things', 'power_drain', 'running_interference', 'hydra_assault', 'weapon_master', 'hydra_patrol', 'temporal',
       'anachronauts', 'master_of_time', 'beasty_boys', 'brothers_grimm', 'crossfire_crew', 'mister_hyde', 'ransacked_armory', 'sinister_syndicate',
       'state_of_emergency', 'streets_of_mayhem', 'wrecking_crew_modular', 'infinites', 'dystopian_nightmare', 'hounds', 'dark_riders', 'savage_land',
-      'genosha', 'blue_moon', 'celestial_tech', 'clan_akkaba', 'savage_six', 'feral_instincts'])
+      'genosha', 'blue_moon', 'celestial_tech', 'clan_akkaba', 'savage_six', 'feral_instincts',
+      'lizard_thralls', 'red_vulture'])
     // les sets de difficulté du paquet The Hood, et Standard III (L'Ère d'Apocalypse)
     expect(AVAILABLE_STANDARD_SETS.map(set => set.id)).toEqual(['standard', 'standard_ii', 'standard_iii'])
     expect(AVAILABLE_EXPERT_SETS.map(set => set.id)).toEqual(['expert', 'expert_ii'])
@@ -2074,6 +2075,200 @@ describe('Scorpion (fan-made)', () => {
   })
 })
 
+describe('Le Lézard (fan-made)', () => {
+  const lizard = over => game({ scenario: 'lezard', modulars: ['lizard_thralls'], ...over })
+  const villain = s => E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'villain')
+  const cardOf = (s, id) => s.cards.find(c => c.definitionId === id)
+
+  it('les sets ont le nombre de cartes imprimé, absents de MarvelCDB, marqués fan-made ; les attachements REPTILE vont sur le Lézard, l\'Étreinte du Boa sur votre identité', () => {
+    const sizes = { lezard: 26, lizard_thralls: 5 }
+    for (const [set, n] of Object.entries(sizes)) expect(qty(d => d.set === set), set).toBe(n)
+    expect(Object.values(DEFINITION_BY_CODE).filter(d => d.pack === 'lezard')).toEqual([])
+    expect(SCENARIOS.find(v => v.id === 'lezard')).toMatchObject({ villainName: 'Le Lézard', fanMade: true, advisedModulars: ['lizard_thralls'] })
+    expect(MODULAR_SETS.find(m => m.id === 'lizard_thralls')).toMatchObject({ name: 'Esclaves du Lézard', fanMade: true })
+    // les quatre Esclaves du Lézard, une fiche par illustration
+    expect(CARD_DEFINITIONS.filter(d => d.name === 'Esclave du Lézard').map(d => d.id)).toEqual(['esl-02', 'esl-03', 'esl-04', 'esl-05'])
+    expect(['lez-08', 'lez-10', 'lez-12', 'lez-13', 'lez-14', 'lez-15'].map(id => DEFINITION_BY_ID[id].attachTo))
+      .toEqual(['villain', 'villain', 'villain', 'villain', 'villain', 'identity'])
+    expect(Object.keys(VICTORY_TEXTS)).toEqual(expect.arrayContaining(['lez-04', 'lez-05', 'lez-06']))
+    // chaque étape du méchant : Curtis Connors sur sa face A, le Lézard (BRUTE, REPTILE) sur sa face B
+    for (const id of ['lez-01', 'lez-02', 'lez-03']) {
+      expect(DEFINITION_BY_ID[id]).toMatchObject({ name: 'Curtis Connors', backName: 'Le Lézard', backType: 'villain', backTraits: ['brute', 'reptile'] })
+    }
+  })
+
+  it('mise en place : Curtis Connors I à 14 PV, 0 menace sur 4, la Rage Reptilienne en jeu', () => {
+    const s = lizard()
+    expect(E.definitionOf(villain(s))).toMatchObject({ name: 'Curtis Connors', stage: 'I', hitPoints: 14 })
+    expect(villain(s).side).toBe(0)
+    expect(s.counters.map(counter => counter.value)).toEqual([10, 14, 0])
+    expect(s.counters[2].label).toBe('Menace /4')
+    expect(cardOf(s, 'lez-07')).toMatchObject({ zone: 'table', faceUp: true, tokens: 0 })
+    // le reste du set, des Esclaves du Lézard et du set Standard dans le paquet Rencontre, avec l'obligation du héros
+    const enc = qty(d => d.faction === 'encounter' && ['lezard', 'lizard_thralls', 'standard'].includes(d.set) && !['villain', 'main_scheme'].includes(d.type)) - 1 + 1
+    expect(E.cardsInZone(s, 'encounterDeck')).toHaveLength(enc)
+    // en expert, Curtis Connors II commence la partie
+    expect(E.definitionOf(villain(lizard({ expert: true })))).toMatchObject({ name: 'Curtis Connors', stage: 'II', hitPoints: 16 })
+  })
+
+  it('Curtis Connors se retourne en Lézard (F), qui garde sa face à l\'étape suivante ; la Rage Reptilienne porte les jetons Honte', () => {
+    const s = lizard()
+    E.flipCard(s, villain(s), L)
+    expect(villain(s).side).toBe(1)
+    expect(E.cardName(villain(s))).toBe('Le Lézard')
+    expect(s.counters[1].label).toBe('Le Lézard I')
+    E.defeatVillain(s, villain(s), L)
+    expect(E.definitionOf(villain(s)).stage).toBe('II')
+    expect(villain(s).side).toBe(1)
+    expect(E.cardName(villain(s))).toBe('Le Lézard')
+    // les jetons Honte, posés à la main
+    const rage = cardOf(s, 'lez-07')
+    E.addTokens(s, rage, 3, L)
+    expect(rage.tokens).toBe(3)
+    expect(E.definitionOf(rage).entryTokenName).toBe('Honte')
+  })
+
+  it('le journal rappelle les stades 2A, 2B, 3A et 3B, et la menace en plus des Recherches sur les Reptiles', () => {
+    const s = lizard()
+    expect(E.addThreat(s, null, 4)).toMatchObject({ kind: 'schemeAdvance' })
+    expect(logTexts(s).join('\n')).toContain('Nouvelle manigance : « Le Cerveau Reptilien Prend le Dessus » (2A). Une fois révélée : le stade 1B achevé, placez des jetons Honte')
+    expect(s.counters[2]).toMatchObject({ value: 0, label: 'Menace /10' })
+    E.flipCard(s, E.mainSchemesInPlay(s)[0], L)
+    expect(logTexts(s).join('\n')).toContain('« Le Cerveau Reptilien Prend le Dessus » (2B), une fois révélée : placez X menaces sur cette manigance')
+    expect(E.addThreat(s, null, 10)).toMatchObject({ kind: 'schemeAdvance' })
+    expect(logTexts(s).join('\n')).toContain('Nouvelle manigance : « Plus Rien d\'Humain » (3A). Une fois révélée : si le Lézard n\'est pas en jeu, retournez Curtis Connors')
+    E.flipCard(s, E.mainSchemesInPlay(s)[0], L)
+    expect(logTexts(s).join('\n')).toContain('« Plus Rien d\'Humain » (3B), une fois révélée : le Lézard ne peut plus être retourné')
+    // Recherches sur les Reptiles : 2 menaces de départ, le reste à la main
+    E.moveCard(s, cardOf(s, 'lez-25'), 'deck', {}, true)
+    expect(E.revealEncounterCard(s, L)).toMatchObject({ definitionId: 'lez-25', threat: 2 })
+    expect(logTexts(s).join('\n')).toContain('1 menace de plus sur elle pour chaque carte REPTILE en jeu')
+  })
+
+  it('Réveillez le Lézard en Vous : 4 menaces ; au début de chaque phase du méchant, un Esclave du Lézard mis en jeu, du paquet puis de la défausse', () => {
+    const s = lizard()
+    const thralls = () => E.cardsInZone(s, 'table').filter(c => E.cardName(c) === 'Esclave du Lézard')
+    E.moveCard(s, cardOf(s, 'esl-01'), 'deck', {}, true)
+    const wake = E.revealEncounterCard(s, L)
+    expect(wake).toMatchObject({ definitionId: 'esl-01', threat: 4 })
+    E.startVillainPhase(s, L)
+    expect(thralls()).toHaveLength(1)
+    expect(thralls()[0]).toMatchObject({ faceUp: true, threat: 0 })
+    expect(logTexts(s)).toContain('« Réveillez le Lézard en Vous », phase du méchant : « Esclave du Lézard » mis en jeu, engagé avec vous (Sbire), paquet Rencontre mélangé.')
+    // les autres : un dans la défausse, deux hors des piles Rencontre
+    const [inDiscard, ...others] = ['esl-02', 'esl-03', 'esl-04', 'esl-05'].map(id => cardOf(s, id)).filter(c => c.zone !== 'table')
+    E.moveCard(s, inDiscard, 'discard', {}, true)
+    for (const other of others) E.moveCard(s, other, 'setAside', {}, true)
+    E.startHeroPhase(s, L)
+    E.startVillainPhase(s, L)
+    expect(thralls()).toHaveLength(2)
+    expect(inDiscard.zone).toBe('table')
+    E.startHeroPhase(s, L)
+    E.startVillainPhase(s, L)
+    expect(thralls()).toHaveLength(2)
+    expect(logTexts(s).at(-1)).toBe('« Réveillez le Lézard en Vous », phase du méchant : « Esclave du Lézard » n\'est ni dans le paquet Rencontre ni dans sa défausse.')
+    // déjouée, elle n'en amène plus
+    const wakeLines = () => logTexts(s).filter(t => t.startsWith('« Réveillez le Lézard en Vous », phase du méchant')).length
+    expect(wakeLines()).toBe(3)
+    E.moveCard(s, wake, 'discard', {}, true)
+    E.startHeroPhase(s, L)
+    E.startVillainPhase(s, L)
+    expect(wakeLines()).toBe(3)
+  })
+})
+
+describe('Le Vautour (fan-made)', () => {
+  const vulture = over => game({ scenario: 'vautour', modulars: ['red_vulture'], ...over })
+  const villain = s => E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'villain')
+  const cardOf = (s, id) => s.cards.find(c => c.definitionId === id)
+  const kidnapping = 'Enlèvement Aérien'
+
+  it('les sets ont le nombre de cartes imprimé, absents de MarvelCDB, marqués fan-made ; les attachements vont sur le Vautour, Emporté dans les Airs sur votre identité', () => {
+    const sizes = { vautour: 24, red_vulture: 6 }
+    for (const [set, n] of Object.entries(sizes)) expect(qty(d => d.set === set), set).toBe(n)
+    expect(Object.values(DEFINITION_BY_CODE).filter(d => d.pack === 'vautour')).toEqual([])
+    expect(SCENARIOS.find(v => v.id === 'vautour')).toMatchObject({ villainName: 'Le Vautour', fanMade: true, advisedModulars: ['red_vulture'] })
+    expect(MODULAR_SETS.find(m => m.id === 'red_vulture')).toMatchObject({ name: 'Vautour Rouge', fanMade: true })
+    expect(DEFINITION_BY_ID['vro-01']).toMatchObject({ name: 'Le Vautour (James Natale)', type: 'minion', hitPoints: 4, traits: ['aérien', 'altéré'] })
+    expect(['vtr-09', 'vtr-10', 'vtr-11', 'vtr-13'].map(id => DEFINITION_BY_ID[id].attachTo)).toEqual(['villain', 'villain', 'villain', 'identity'])
+    expect(Object.keys(VICTORY_TEXTS)).toContain('vtr-04')
+    for (const [id, stage, hitPoints] of [['vtr-01', 'I', 13], ['vtr-02', 'II', 16], ['vtr-03', 'III', 19]]) {
+      expect(DEFINITION_BY_ID[id]).toMatchObject({ name: 'Le Vautour', stage, hitPoints, traits: ['aérien', 'criminel'] })
+    }
+  })
+
+  it('mise en place : le Vautour I à 13 PV, 3 menaces sur 11, les Wingsuits du S.H.I.E.L.D. en jeu ; l\'obligation dans le paquet Rencontre', () => {
+    const s = vulture()
+    expect(E.definitionOf(villain(s))).toMatchObject({ name: 'Le Vautour', stage: 'I', hitPoints: 13 })
+    expect(s.counters.map(counter => counter.value)).toEqual([10, 13, 3])
+    expect(s.counters[2].label).toBe('Menace /11')
+    expect(cardOf(s, 'vtr-05')).toMatchObject({ zone: 'table', faceUp: true })
+    // le reste du set (Emporté dans les Airs compris), du Vautour Rouge et du set Standard, avec l'obligation du héros
+    const enc = qty(d => d.faction === 'encounter' && ['vautour', 'red_vulture', 'standard'].includes(d.set) && !['villain', 'main_scheme'].includes(d.type)) - 1 + 1
+    expect(E.cardsInZone(s, 'encounterDeck')).toHaveLength(enc)
+    expect(E.cardsInZone(s, 'encounterDeck').filter(c => c.definitionId === 'vtr-13')).toHaveLength(2)
+    // en expert, le Vautour II commence la partie
+    expect(E.definitionOf(villain(vulture({ expert: true })))).toMatchObject({ name: 'Le Vautour', stage: 'II', hitPoints: 16 })
+  })
+
+  it(`${kidnapping} : au début de la phase du méchant, 3 menaces sur la manigance principale, puis défaussée ; déjouée, le journal rappelle le trait AÉRIEN perdu`, () => {
+    const s = vulture()
+    const [first, second] = s.cards.filter(c => c.definitionId === 'vtr-15')
+    E.moveCard(s, first, 'deck', {}, true)
+    expect(E.revealEncounterCard(s, L)).toMatchObject({ definitionId: 'vtr-15', threat: 3 })
+    expect(E.startVillainPhase(s, L)).toBe(true)
+    expect(s.counters[2].value).toBe(6)
+    expect(first.zone).toBe('encounterDiscard')
+    expect(logTexts(s)).toContain(`« ${kidnapping} », phase du méchant : 3 menaces sur la manigance principale (6), puis « ${kidnapping} » défaussée.`)
+    // déjouée : rien n'est fait, le journal le rappelle
+    E.startHeroPhase(s, L)
+    E.moveCard(s, second, 'deck', {}, true)
+    E.revealEncounterCard(s, L)
+    E.addThreat(s, second, -3, L)
+    expect(logTexts(s)).toContain(`« ${kidnapping} » déjouée : le Vautour perd le trait AÉRIEN jusqu'à la fin du tour du joueur actif.`)
+    E.moveCard(s, second, 'discard', {}, true) // une manigance annexe déjouée se défausse à la main
+    // la manigance principale à 9 : les 3 menaces l'achèvent, et la partie est perdue (un seul stade)
+    E.moveCard(s, first, 'deck', {}, true)
+    E.revealEncounterCard(s, L)
+    E.addThreat(s, null, 3, L)
+    expect(s.counters[2].value).toBe(9)
+    expect(E.startVillainPhase(s, L)).toMatchObject({ kind: 'schemeDefeat', reachedThreat: 12, threshold: 11 })
+  })
+
+  it('Un Festin pour Vautours : 3 menaces de départ, et le rappel de la menace en plus', () => {
+    const s = vulture()
+    E.moveCard(s, cardOf(s, 'vtr-17'), 'deck', {}, true)
+    expect(E.revealEncounterCard(s, L)).toMatchObject({ definitionId: 'vtr-17', threat: 3 })
+    expect(logTexts(s).join('\n')).toContain('1 menace de plus sur elle pour chaque personnage qui a moins de la moitié de ses PV')
+  })
+
+  it('Le Vautour Rouge : 3 menaces de départ ; révélée, elle met en jeu le Vautour (James Natale), du paquet puis de la défausse', () => {
+    const natale = 'Le Vautour (James Natale)'
+    const done = `« Le Vautour Rouge », une fois révélée : « ${natale} » mis en jeu, engagé avec vous (Sbire), paquet Rencontre mélangé.`
+    // du paquet Rencontre
+    const s = vulture()
+    const scheme = cardOf(s, 'vro-02')
+    E.moveCard(s, scheme, 'deck', {}, true)
+    expect(E.revealEncounterCard(s, L)).toMatchObject({ definitionId: 'vro-02', threat: 3 })
+    expect(cardOf(s, 'vro-01')).toMatchObject({ zone: 'table', faceUp: true })
+    expect(logTexts(s)).toContain(done)
+    // déjà en jeu : rien de plus, le journal le dit
+    E.moveCard(s, scheme, 'deck', {}, true)
+    E.revealEncounterCard(s, L)
+    expect(logTexts(s).at(-1)).toBe(`« Le Vautour Rouge », une fois révélée : « ${natale} » est déjà en jeu.`)
+    // de la défausse Rencontre, la manigance reçue face cachée puis retournée
+    const t = vulture()
+    E.moveCard(t, cardOf(t, 'vro-01'), 'discard', {}, true)
+    E.moveCard(t, cardOf(t, 'vro-02'), 'deck', {}, true)
+    const dealt = E.dealEncounterCardToPlayer(t, L)
+    expect(dealt).toMatchObject({ definitionId: 'vro-02', faceUp: false })
+    E.flipCard(t, dealt, L)
+    expect(dealt).toMatchObject({ faceUp: true, threat: 3 })
+    expect(cardOf(t, 'vro-01')).toMatchObject({ zone: 'table', faceUp: true })
+    expect(logTexts(t)).toContain(done)
+  })
+})
+
 describe('boutons + et − d\'une carte (CardCounterSteps)', () => {
   const onTable = (s, card) => { E.moveCard(s, card, 'table', { x: 300, y: 200 }, true); return card }
   const findCard = (s, pred) => s.cards.find(c => !c.isPawn && pred(E.definitionOf(c), c))
@@ -2194,9 +2389,11 @@ describe('jetons d\'entrée en jeu', () => {
 
   it('les cartes qui entrent en jeu avec des jetons ont leur nombre et leur nom', () => {
     const tk = CARD_DEFINITIONS.filter(d => d.entryTokens)
-    expect(tk.map(d => d.name)).toHaveLength(14)
+    expect(tk.map(d => d.name)).toHaveLength(15)
     expect(tk.every(d => d.entryTokens > 0 && d.entryTokenName)).toBe(true)
     expect(DEFINITION_BY_CODE['01066']).toMatchObject({ name: 'Hawkeye', entryTokens: 4, entryTokenName: 'Flèche' })
+    // l'allié prédateur Vermine (fan-made, Une saison de chasse) : « entre en jeu avec 3 jetons Rat »
+    expect(DEFINITION_BY_ID['pdc-37']).toMatchObject({ name: 'Vermine', type: 'ally', entryTokens: 3, entryTokenName: 'Rat' })
   })
 
   it('Lance-toile joué : 3 jetons Toile ; quitte la table : tout est remis à zéro', () => {
@@ -3364,8 +3561,10 @@ Allies
 
 describe('deck MarvelCDB (API)', () => {
   it('chaque carte a son propre code MarvelCDB : numéro de boîte, numéro de carte, face', () => {
-    // les cartes fan-made (Kraven, Vermine, Scorpion) ne sont pas sur MarvelCDB : elles n'ont pas de code
-    const local = CARD_DEFINITIONS.filter(d => d.pack !== 'marvelcdb' && !['kraven', 'vermine', 'scorpion'].includes(d.pack))
+    // les cartes fan-made (Kraven, Vermine, Scorpion, Le Lézard, Le Vautour, Une saison de chasse) ne sont pas sur MarvelCDB : pas de code
+    const fanMade = PACKS.filter(pack => pack.fanMade).map(pack => pack.id)
+    expect(fanMade).toEqual(['kraven', 'vermine', 'scorpion', 'lezard', 'vautour', 'saison_de_chasse'])
+    const local = CARD_DEFINITIONS.filter(d => d.pack !== 'marvelcdb' && !fanMade.includes(d.pack))
     // every card is reached (no code shadows another); a reprint may answer to a second code (orig)
     expect(new Set(Object.values(DEFINITION_BY_CODE).filter(d => d.pack !== 'marvelcdb')).size).toBe(local.length)
     expect(DEFINITION_BY_CODE['01043a'].name).toBe('Wakanda Éternel !')
@@ -3401,13 +3600,15 @@ describe('manigances annexes : 1 menace de plus par héros, une fois révélées
     // The Hood : Entrave 2 par héros (Ambition Démesurée, Les Meilleurs Talents)
     expect(extra.every(d => d.type === 'side_scheme' && d.extraThreatPerHero === (d.pack === 'the_hood' ? 2 : 1))).toBe(true)
     expect(extra.filter(d => d.pack === 'the_hood').map(d => d.name)).toEqual(['Ambition Démesurée', 'Les Meilleurs Talents'])
-    expect(extra.map(d => d.id).filter(id => !/^(krv|scp|hod)-/.test(id)).map(id => DEFINITION_BY_ID[id].code).sort())
+    expect(extra.map(d => d.id).filter(id => !/^(krv|scp|hod|esl)-/.test(id)).map(id => DEFINITION_BY_ID[id].code).sort())
       .toEqual(['01107', '01109', '01125', '01126', '01161', '01171', '01176', '27', '55'])
     expect(extra.map(d => d.name)).toEqual(expect.arrayContaining(['Réseau de Défense', 'Casser et Emporter', 'Tueur à Louer', 'Les Ambitions de la Vipère']))
     // Kraven (fan-made) : Le Sérum de Calypso et Gaz Toxique
     expect(extra.filter(d => d.pack === 'kraven').map(d => d.name)).toEqual(['Le Sérum de Calypso', 'Gaz Toxique'])
     // Scorpion (fan-made) : Attirer la Proie
     expect(extra.filter(d => d.pack === 'scorpion').map(d => d.name)).toEqual(['Attirer la Proie'])
+    // Le Lézard (fan-made) : Réveillez le Lézard en Vous, du set modulaire Esclaves du Lézard
+    expect(extra.filter(d => d.pack === 'lezard').map(d => d.name)).toEqual(['Réveillez le Lézard en Vous'])
   })
 
   it('révélée, reprise de la défausse ou retournée face visible : sa menace de départ plus 1', () => {

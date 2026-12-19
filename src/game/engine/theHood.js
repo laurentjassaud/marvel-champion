@@ -1,8 +1,8 @@
 // The Hood : les sets modulaires mis de côté à la mise en place (rules.js asideModulars), mélangés un à un dans le
 // paquet Rencontre au fil de la partie, et la « Tricherie » du méchant (rules.js foulPlay), qui défausse des cartes
 // Rencontre et vous attribue celles qui ne sont pas de son set. Les effets que la table fait elle-même pour les cartes
-// du scénario (rules.js schemeEffects : stades de la manigance principale, Ambition Démesurée) passent par
-// runScenarioEffects.
+// du scénario (rules.js schemeEffects : stades de la manigance principale, Ambition Démesurée, Réveillez le Lézard en
+// Vous, Enlèvement Aérien, Le Vautour Rouge) passent par runScenarioEffects.
 
 import { MODULAR_SETS } from '../data.js'
 import { SCHEME_EFFECTS } from '../rules.js'
@@ -13,6 +13,7 @@ import { DEFAULT_LAYOUT, nextDealtSpot } from './layout.js'
 import { moveCard } from './moves.js'
 import { shuffleDiscardIntoDeck } from './piles.js'
 import { runAgeOfApocalypseEffect } from './ageOfApocalypse.js'
+import { revealCardFromEncounter, checkMainSchemeCompleted } from './villains.js'
 
 /* ---------------------------------------------------------------------------------------------------- */
 /* Sets modulaires de côté                                                                               */
@@ -125,7 +126,10 @@ export function shuffleAsideModularFromMenu(game) {
 /**
  * Fait les effets de la carte pour ce moment (rules.js schemeEffects : 'onRevealA', 'onRevealB', 'eachVillainPhase'),
  * dans l'ordre. Rend la phrase de ce qui a été fait (« le set « … » mélangé dans le paquet Rencontre ; 1 pion
- * Accélération (2 en tout) ; Tricherie de « The Hood » II : … »), ou '' si la carte n'en a pas.
+ * Accélération (2 en tout) ; Tricherie de « The Hood » II : … »), ou '' si la carte n'en a pas. Un effet {revealCardId}
+ * cherche une carte dans le paquet Rencontre puis sa défausse et la met en jeu (villains.js revealCardFromEncounter) ;
+ * un effet {mainSchemeThreat} place autant de menaces sur la manigance principale, puis, avec discardSelf, défausse
+ * la carte (Enlèvement Aérien) ; un effet {note} n'est qu'un rappel, écrit tel quel (ce que la table ne fait pas).
  */
 export function runScenarioEffects(game, card, moment, layout = DEFAULT_LAYOUT) {
   const effects = SCHEME_EFFECTS[card.definitionId]?.[moment]
@@ -144,22 +148,52 @@ export function runScenarioEffects(game, card, moment, layout = DEFAULT_LAYOUT) 
         game.counters[2].value += 2
         texts.push(`aucune carte ne vous a été attribuée : 2 menaces sur la manigance (${game.counters[2].value})`)
       }
-    } else texts.push(runAgeOfApocalypseEffect(game, effect, card, layout)) // L'Ère d'Apocalypse (ageOfApocalypse.js)
+    } else if (effect.revealCardId) texts.push(revealCardFromEncounter(game, effect, layout)) // Réveillez le Lézard en Vous
+    else if (effect.mainSchemeThreat) texts.push(threatOnMainScheme(game, card, effect, layout)) // Enlèvement Aérien
+    else if (effect.note) texts.push(effect.note)
+    else texts.push(runAgeOfApocalypseEffect(game, effect, card, layout)) // L'Ère d'Apocalypse (ageOfApocalypse.js)
   }
   return texts.filter(Boolean).join(' ; ')
 }
 
 /**
+ * Une carte Rencontre révélée, autre qu'une manigance principale (du dessus du paquet Rencontre : piles.js
+ * revealEncounterCard ; reçue face cachée puis retournée : moves.js) : son « Une fois révélée » quand la table le fait
+ * (rules.js SCHEME_EFFECTS onRevealA : Le Vautour Rouge met en jeu le Vautour (James Natale)), écrit au journal.
+ */
+export function runRevealEffects(game, card, layout = DEFAULT_LAYOUT) {
+  if (definitionOf(card).type === 'main_scheme') return
+  const done = runScenarioEffects(game, card, 'onRevealA', layout)
+  if (done) logMessage(game, `« ${cardName(card)} », une fois révélée : ${done}.`, true)
+}
+
+/**
+ * Effet {mainSchemeThreat, discardSelf} : la menace sur la manigance principale, sans vérifier son seuil (fait une
+ * fois tous les effets joués, runVillainPhaseEffects), puis la carte défaussée. Rend la phrase du journal.
+ */
+function threatOnMainScheme(game, card, effect, layout) {
+  game.counters[2].value += effect.mainSchemeThreat
+  const text = `${plural(effect.mainSchemeThreat, 'menace')} sur la manigance principale (${game.counters[2].value})`
+  if (!effect.discardSelf) return text
+  const name = cardName(card)
+  moveCard(game, card, 'discard', { layout }, true)
+  return `${text}, puis « ${name} » défaussée`
+}
+
+/**
  * Début de la phase du méchant : les effets « eachVillainPhase » des cartes en jeu, face visible (le stade 3B et
  * Ambition Démesurée : la Tricherie), chacun écrit au journal. Seul le stade de la manigance principale sur sa face B
- * compte (l'effet de État Criminel est sur sa face B).
+ * compte (l'effet de État Criminel est sur sa face B). Si ces effets ont mis assez de menace sur la manigance
+ * principale (les 3 menaces d'Enlèvement Aérien), elle est achevée : rend ce que cela a donné.
  */
 export function runVillainPhaseEffects(game, layout = DEFAULT_LAYOUT) {
   const cards = cardsInZone(game, 'table').filter(card => card.faceUp && !card.isBoost && SCHEME_EFFECTS[card.definitionId]?.eachVillainPhase
     && (definitionOf(card).type !== 'main_scheme' || card.side === 1))
+  const threatBefore = game.counters?.[2]?.value ?? 0
   for (const card of cards) {
     const text = runScenarioEffects(game, card, 'eachVillainPhase', layout)
     const stage = definitionOf(card).type === 'main_scheme' ? ` (${definitionOf(card).backStage})` : ''
     if (text) logMessage(game, `« ${cardName(card)} »${stage}, phase du méchant : ${text}.`, true)
   }
+  return (game.counters?.[2]?.value ?? 0) > threatBefore ? checkMainSchemeCompleted(game, layout) : undefined
 }

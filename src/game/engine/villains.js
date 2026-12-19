@@ -650,17 +650,21 @@ export function revealVillainStage(game, villain, layout, { quiet = false } = {}
 /**
  * La carte que nomme une étape (rules.js revealCardId), cherchée dans le paquet Rencontre puis sa défausse,
  * et révélée : une manigance annexe avec sa menace de départ, un attachement attaché au méchant (avec ses
- * jetons) ; le paquet est ensuite mélangé. Si elle est déjà en jeu et que les règles le prévoient
- * (dealIfAlreadyInPlay), une carte Rencontre vous est attribuée à la place. Rend la phrase du journal.
+ * jetons), un sbire mis en jeu, engagé avec vous ; le paquet est ensuite mélangé. Si elle est déjà en jeu et que
+ * les règles le prévoient (dealIfAlreadyInPlay), une carte Rencontre vous est attribuée à la place. revealCardId peut
+ * aussi être une liste : un exemplaire d'une carte dont chaque exemplaire a sa fiche (les Esclaves du Lézard, que
+ * Réveillez le Lézard en Vous met en jeu : rules.js SCHEME_EFFECTS). Rend la phrase du journal.
  */
-function revealCardFromEncounter(game, stageRules, layout) {
-  const name = `« ${DEFINITION_BY_ID[stageRules.revealCardId].name} »`
-  const alreadyInPlay = cardsInZone(game, 'table').some(card => card.definitionId === stageRules.revealCardId && card.faceUp)
+export function revealCardFromEncounter(game, stageRules, layout) {
+  const ids = [stageRules.revealCardId].flat()
+  const name = `« ${DEFINITION_BY_ID[ids[0]].name} »`
+  // un exemplaire en jeu ne compte que pour une carte unique (une seule fiche) : il en reste peut-être d'autres
+  const alreadyInPlay = ids.length === 1 && cardsInZone(game, 'table').some(card => card.definitionId === ids[0] && card.faceUp)
   if (alreadyInPlay && stageRules.dealIfAlreadyInPlay) {
     return `${name} est déjà en jeu, ${dealEncounterCardsToPlayer(game, layout, 1)}`
   }
   const card = [...encounterPile(game, 'encounterDeck'), ...encounterPile(game, 'encounterDiscard')]
-    .find(candidate => candidate.definitionId === stageRules.revealCardId)
+    .find(candidate => ids.includes(candidate.definitionId))
   if (!card) return `${name} ${alreadyInPlay ? 'est déjà en jeu' : 'n\'est ni dans le paquet Rencontre ni dans sa défausse'}`
   moveCard(game, card, 'table', nextEncounterSpot(game, layout, card), true) // face visible, avec ses jetons (enterPlay)
   const details = applyStartingThreat(game, card, layout) + entryTokensNote(card)
@@ -668,7 +672,7 @@ function revealCardFromEncounter(game, stageRules, layout) {
   const villain = definitionOf(card).type === 'attachment' ? soleVillain(game) : null
   if (villain && canAttach(game, card, villain)) attachCard(game, card, villain, layout, { quiet: true })
   shuffleZone(game, 'encounterDeck')
-  const how = definitionOf(card).type === 'attachment' ? 'attachée au méchant' : 'révélée'
+  const how = { attachment: 'attachée au méchant', minion: 'mis en jeu, engagé avec vous' }[definitionOf(card).type] ?? 'révélée'
   return `${name} ${how} (${TYPE_LABELS[definitionOf(card).type] ?? definitionOf(card).type}${details}), paquet Rencontre mélangé`
 }
 

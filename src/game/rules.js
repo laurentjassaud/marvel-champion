@@ -364,11 +364,16 @@ export const heroPileCodes = (heroId, { outsideDeck = false } = {}) => (heroRule
 //                      'first') ou chacune ('each')
 //   schemeEffects      ce que la table fait elle-même pour une carte du scénario, par identifiant : {onRevealA, onRevealB,
 //                      eachVillainPhase} (une manigance principale qui arrive sur sa face A, retournée sur sa face B, ou
-//                      en jeu au début de chaque phase du méchant ; une manigance annexe en jeu, de même), chacun une liste
+//                      en jeu au début de chaque phase du méchant ; une manigance annexe en jeu, de même ; une autre
+//                      carte Rencontre révélée, onRevealA : theHood.js runRevealEffects), chacun une liste
 //                      d'effets : 'shuffleAsideModular' (un set modulaire de côté mélangé dans le paquet Rencontre),
 //                      'accelerationToken' (1 pion Accélération), 'foulPlay' (la Tricherie), 'foulPlayOrThreat' (la
 //                      Tricherie, puis 2 menaces sur la manigance principale si aucune carte ne vous a été attribuée),
-//                      et ceux de L'Ère d'Apocalypse (engine/ageOfApocalypse.js) ; une manigance annexe déjouée (plus de
+//                      et ceux de L'Ère d'Apocalypse (engine/ageOfApocalypse.js) ; ou {revealCardId} : une carte (ou un
+//                      exemplaire parmi plusieurs fiches) cherchée dans le paquet Rencontre puis sa défausse et mise en jeu,
+//                      comme pour villainStages ; ou {mainSchemeThreat, discardSelf} : autant de menaces sur la
+//                      manigance principale, puis la carte défaussée (Enlèvement Aérien) ; ou {note} : un rappel écrit au
+//                      journal ; une manigance annexe déjouée (plus de
 //                      menace) a aussi les siens : onDefeatA, onDefeatB (Cœur de l'Empire, Le Trône du Tyran)
 //   expertSet          en expert, les cartes du méchant forment un set à part (Kang Expert), toutes ses étapes servent
 //   removesObligation  l'obligation du héros est retirée de la partie (Kang)
@@ -718,6 +723,61 @@ export const SCENARIO_RULES = {
       'scp-03': { revealCardId: 'scp-10' } // Scorpion (III) : Laser Caudal
     }
   },
+  // fan-made : le méchant a deux faces, Curtis Connors (face A, qui commence la partie) et le Lézard (face B), à retourner
+  // à la main (F) ; les jetons Honte de la Rage Reptilienne se posent à la main
+  lezard: {
+    automated: [
+      'Mise en place : l\'environnement Rage Reptilienne en jeu ; le méchant commence sur sa face Curtis Connors.',
+      'La Rage Reptilienne reçoit les jetons Honte (boutons + et −, clic droit → Jeton +1, ou la touche J).',
+      'Set modulaire Esclaves du Lézard : Réveillez le Lézard en Vous entre en jeu avec 1 menace de plus ; tant qu\'elle est en jeu, au début de chaque phase du méchant, un Esclave du Lézard est cherché dans le paquet Rencontre puis sa défausse et mis en jeu, engagé avec vous.'
+    ],
+    byHand: [
+      'Curtis Connors ne peut pas subir de dégâts. Quand il est censé attaquer, il place 1 jeton Honte sur la Rage Reptilienne à la place (2 au stade III) ; à 3 jetons, il manigance. Après avoir manigancé, Curtis Connors comme le Lézard se retournent (F).',
+      'Le Lézard gagne +1 ATQ par jeton Honte (3 au plus), et Déferlement tant qu\'il en reste un ; après son attaque, retirez 2 jetons Honte (stade I), 1 (stade II) ou aucun (stade III).',
+      'Fin de chaque phase du méchant, avec le Lézard en jeu : défaussez les cartes du dessus du paquet Rencontre (1 aux stades I et II, 2 au stade III) ; au stade I, révélez chaque attachement REPTILE ainsi défaussé ; aux stades II et III, révélez l\'attachement REPTILE le plus proche du dessus de la défausse Rencontre.',
+      'Attachements REPTILE révélés : Curtis Connors manigance avec +1 MNG, puis ils s\'attachent au Lézard ; leurs Actions de héros les placent sous la pile de défausse Rencontre. L\'Étreinte du Boa s\'attache à votre identité et se défausse à la fin de la phase des joueurs.',
+      'Stade 1B achevé et stade 3A révélé : des jetons Honte sur la Rage Reptilienne jusqu\'à 3, et Curtis Connors retourné si le Lézard n\'est pas en jeu ; stade 2A révélé : un exemplaire de Recherches sur les Reptiles cherché et révélé (le journal les rappelle).',
+      'Stade 2B : sa menace de départ et son accélération valent X, le nombre de cartes REPTILE en jeu (le Lézard compris). Stade 3B : le Lézard ne peut plus être retourné, et les menaces ne peuvent pas être retirées de la manigance.',
+      'Recherches sur les Reptiles révélée : 1 menace de plus par carte REPTILE en jeu. L\'Iguane gagne +1 MNG et +1 ATQ par carte REPTILE en jeu (+4 au plus) ; le Caméléon a la MNG et l\'ATQ du méchant.',
+      'Esclave du Lézard : quand il est censé manigancer, il attaque à la place, et quand il est censé attaquer, il manigance à la place.'
+    ],
+    setupSteps: [{ cardId: 'lez-07' }], // Rage Reptilienne
+    mainSchemes: {
+      'lez-05': { // Le Cerveau Reptilien Prend le Dessus
+        onRevealA: 'le stade 1B achevé, placez des jetons Honte sur la Rage Reptilienne jusqu\'à ce qu\'elle en ait 3 et, si le Lézard n\'est pas en jeu, retournez Curtis Connors (F) ; puis cherchez un exemplaire de Recherches sur les Reptiles dans le paquet Rencontre ou sa défausse et révélez-le',
+        onRevealB: 'placez X menaces sur cette manigance, X étant le nombre de cartes REPTILE en jeu (le Lézard compris) ; son accélération vaut aussi X'
+      },
+      'lez-06': { // Plus Rien d'Humain
+        onRevealA: 'si le Lézard n\'est pas en jeu, retournez Curtis Connors (F), puis placez des jetons Honte sur la Rage Reptilienne jusqu\'à ce qu\'elle en ait 3',
+        onRevealB: 'le Lézard ne peut plus être retourné, et les menaces ne peuvent pas être retirées de cette manigance'
+      }
+    }
+  },
+  // fan-made : le trait AÉRIEN, que gagnent et perdent le Vautour, les identités et les alliés, se suit à la main ; les
+  // attachements se glissent sur le Vautour, l'obligation Emporté dans les Airs sur l'identité (attachments.json)
+  vautour: {
+    automated: [
+      'Mise en place : l\'environnement Wingsuits du S.H.I.E.L.D. en jeu.',
+      'Enlèvement Aérien : au début de chaque phase du méchant, 3 menaces sur la manigance principale, puis la carte est défaussée ; déjouée, le journal rappelle que le Vautour perd le trait AÉRIEN jusqu\'à la fin du tour du joueur actif.',
+      'Set modulaire Vautour Rouge : la manigance annexe Le Vautour Rouge, révélée, met en jeu le Vautour (James Natale), cherché dans le paquet Rencontre puis sa défausse, engagé avec vous.'
+    ],
+    byHand: [
+      'Tant que le Vautour a le trait AÉRIEN, l\'attaquant ou l\'attaque doit avoir le trait AÉRIEN, ou l\'attaque doit être À Distance, pour l\'attaquer. Wingsuits du S.H.I.E.L.D. (Action de héros, 1 ressource de n\'importe quel type) : votre héros et vos alliés gagnent le trait AÉRIEN jusqu\'à la fin du round.',
+      'Chaos Aérien (1B) : après qu\'un personnage sans le trait AÉRIEN a contré la manigance principale, 1 dégât à ce personnage ou 1 menace sur elle. Elle n\'a qu\'un stade : achevée, la partie est perdue.',
+      'Le Vautour (II et III) : +1 ATQ contre un personnage qui a moins de la moitié de ses PV. Harnais Ailé : +1 ATQ contre un personnage AÉRIEN ; Serres de Métal : Riposte 1, et ses attaques gagnent Perçant ; Plumes Projectiles : quand le Vautour vous attaque, défaussées, et 2 dégâts indirects (3 si vous êtes AÉRIEN).',
+      'Emporté dans les Airs (sur votre identité) : vous avez le trait AÉRIEN et ne pouvez pas passer sous forme d\'alter ego ; après que vous avez attaqué le Vautour, 2 dégâts ou une ressource physique, puis défaussez-la.',
+      'Un Festin pour Vautours révélée : 1 menace de plus par personnage qui a moins de la moitié de ses PV.',
+      'Le Tatou, Lapin Blanc et le Gibbon, Abattu en Plein Vol, Coup en Piqué et Assaut Vorace : leurs effets se jouent à la main.',
+      'Vautour Rouge : le Vautour (James Natale) a Coup Rapide (il vous attaque quand il s\'engage avec vous) et Vilenie ; Jet d\'Acide et Embuscade Vorace se jouent à la main (pour l\'Embuscade, s\'il est dans la défausse Rencontre, glissez-le sous le méchant).'
+    ],
+    setupSteps: [{ cardId: 'vtr-05' }], // Wingsuits du S.H.I.E.L.D.
+    schemeEffects: {
+      'vtr-15': { // Enlèvement Aérien
+        eachVillainPhase: [{ mainSchemeThreat: 3, discardSelf: true }],
+        onDefeatA: [{ note: 'le Vautour perd le trait AÉRIEN jusqu\'à la fin du tour du joueur actif' }]
+      }
+    }
+  },
   // The Hood : 7 sets modulaires de côté, mélangés un à un dans le paquet Rencontre au fil de la partie ; sa « Tricherie »
   // vous attribue les cartes Rencontre qui ne sont pas de son set (engine/theHood.js)
   the_hood: {
@@ -832,14 +892,24 @@ export const SCENARIO_RULES = {
 /** Règles spéciales d'un scénario ; {} pour un identifiant inconnu. */
 export const scenarioRules = scenarioId => SCENARIO_RULES[scenarioId] ?? {}
 
+/** Les quatre Esclaves du Lézard (set modulaire fan-made Esclaves du Lézard) : une fiche par illustration. */
+export const LIZARD_THRALL_IDS = ['esl-02', 'esl-03', 'esl-04', 'esl-05']
+
 /**
  * Effets faits par la table pour les cartes de tous les scénarios, par identifiant de carte (voir schemeEffects), et
- * pour Poursuivi par le Passé (set Standard III, de n'importe quel scénario) : arrivé sur sa face B, retourné à la main
- * ou par son 4e jeton Poursuite (villains.js addTokens), il amène votre Némésis (engine/ageOfApocalypse.js) ; il reste
- * sur sa face B, à retourner sur sa face A à la main, ce qui ne fait rien.
+ * pour deux cartes de sets qui vont avec n'importe quel scénario : Poursuivi par le Passé (set Standard III), arrivé sur
+ * sa face B, retourné à la main ou par son 4e jeton Poursuite (villains.js addTokens), amène votre Némésis
+ * (engine/ageOfApocalypse.js) ; il reste sur sa face B, à retourner sur sa face A à la main, ce qui ne fait rien.
+ * Réveillez le Lézard en Vous (set modulaire fan-made Esclaves du Lézard), au début de chaque phase du méchant, met en
+ * jeu un Esclave du Lézard, cherché dans le paquet Rencontre puis sa défausse. Le Vautour Rouge (set modulaire fan-made
+ * Vautour Rouge), révélée, met en jeu le Vautour (James Natale), cherché de même (theHood.js runRevealEffects).
  */
 export const SCHEME_EFFECTS = Object.assign(
-  { 'aoa-075': { onRevealB: ['pursuedByThePast'] } },
+  {
+    'aoa-075': { onRevealB: ['pursuedByThePast'] },
+    'esl-01': { eachVillainPhase: [{ revealCardId: LIZARD_THRALL_IDS }] },
+    'vro-02': { onRevealA: [{ revealCardId: 'vro-01' }] }
+  },
   ...Object.values(SCENARIO_RULES).map(rules => rules.schemeEffects ?? {})
 )
 

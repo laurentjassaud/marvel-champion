@@ -72,6 +72,12 @@ const CROPS = {
   feral_instincts: [0.3, 0, 0.62],
   // fan-made : Scorpion (I)
   scorpion: [0.32, 0.14, 0.45],
+  // fan-made : le Lézard (I), sur sa face B (PORTRAIT_SIDES) ; un Esclave du Lézard (PORTRAIT_CARD_IDS)
+  lezard: [0.38, 0.115, 0.46],
+  lizard_thralls: [0.33, 0.22, 0.52],
+  // fan-made : le Vautour (I) ; le Vautour (James Natale), sbire du set Vautour Rouge (PORTRAIT_CARD_IDS)
+  vautour: [0.32, 0.15, 0.42],
+  red_vulture: [0.39, 0.14, 0.4],
   // héros lus sur MarvelCDB (decks importés), réglés sur le scan français de cgbuilder : Tornade
   storm: [0.5, 0.15, 0.36]
 }
@@ -110,7 +116,17 @@ const PORTRAIT_CARD_IDS = {
   genosha: 'aoa-136',
   blue_moon: 'aoa-140',
   celestial_tech: 'aoa-157',
-  clan_akkaba: 'aoa-159'
+  clan_akkaba: 'aoa-159',
+  // Esclaves du Lézard (fan-made) : l'Esclave du Lézard (5/5), plutôt que la manigance annexe, où Spider-Man est en avant ;
+  // Vautour Rouge (fan-made) : le Vautour (James Natale), de même
+  lizard_thralls: 'esl-05',
+  red_vulture: 'vro-01'
+}
+/**
+ * Les scénarios dont le portrait est pris sur la face B de la carte : le Lézard, dont la face A est Curtis Connors.
+ */
+const PORTRAIT_SIDES = {
+  lezard: 'b'
 }
 function portraitCard(kind, setId) {
   const chosen = PORTRAIT_CARD_IDS[setId] && CARD_DEFINITIONS.find(candidate => candidate.id === PORTRAIT_CARD_IDS[setId])
@@ -134,7 +150,7 @@ function portraitCard(kind, setId) {
  */
 export function portraitOf(kind, setId, code = null) {
   const definition = portraitCard(kind, setId)
-  let imageUrl = definition ? imageUrlOfDefinition(definition.id) : ''
+  let imageUrl = definition ? imageUrlOfDefinition(definition.id, PORTRAIT_SIDES[setId]) : ''
   if (!imageUrl && code) imageUrl = frenchImageUrl(code) ?? `https://marvelcdb.com/bundles/cards/${code}.png`
   return { imageUrl, crop: CROPS[setId] ?? DEFAULT_CROP }
 }

@@ -12,6 +12,7 @@ import {
 import { DEFAULT_LAYOUT, nextEncounterSpot, nextDealtSpot } from './layout.js'
 import { moveCard, takeFromPile, entryTokensNote } from './moves.js'
 import { masterOfTimeScheme, villainHitPointsGainNote } from './villains.js'
+import { runRevealEffects } from './theHood.js'
 
 /* ---------------------------------------------------------------------------------------------------- */
 /* Paquet du joueur                                                                                      */
@@ -147,6 +148,7 @@ export function revealEncounterCard(game, layout) {
   moveCard(game, card, 'table', nextEncounterSpot(game, layout, card), true) // face visible, avec ses jetons
   const details = applyStartingThreat(game, card, layout) + entryTokensNote(card)
   logMessage(game, `Carte Rencontre révélée : « ${cardName(card)} » (${typeLabelOf(card)}${details}).${revealHint(card)}`)
+  runRevealEffects(game, card, layout) // ce que la table fait de son « Une fois révélée » (Le Vautour Rouge)
   return card
 }
 

@@ -1,0 +1,23 @@
+[
+  {"id": "vtr-01", "code": "1", "n": "Le Vautour", "t": "villain", "f": "encounter", "s": "vautour", "q": 1, "l": 0, "st": "I", "hp": 13, "tr": ["aérien", "criminel"]},
+  {"id": "vtr-02", "code": "2", "n": "Le Vautour", "t": "villain", "f": "encounter", "s": "vautour", "q": 1, "l": 0, "st": "II", "hp": 16, "tr": ["aérien", "criminel"]},
+  {"id": "vtr-03", "code": "3", "n": "Le Vautour", "t": "villain", "f": "encounter", "s": "vautour", "q": 1, "l": 0, "st": "III", "hp": 19, "tr": ["aérien", "criminel"]},
+  {"id": "vtr-04", "code": "4A", "n": "Chaos Aérien", "t": "main_scheme", "f": "encounter", "s": "vautour", "q": 1, "l": 1, "st": "1A", "bn": "Chaos Aérien", "bt": "main_scheme", "th": 11, "esc": 1, "bth": 3, "bst": "1B"},
+  {"id": "vtr-05", "code": "5", "n": "Wingsuits du S.H.I.E.L.D.", "t": "environment", "f": "encounter", "s": "vautour", "q": 1, "l": 0},
+  {"id": "vtr-06", "code": "6", "n": "Le Tatou", "t": "minion", "f": "encounter", "s": "vautour", "q": 1, "l": 0, "hp": 7, "tr": ["criminel", "élite", "altéré"]},
+  {"id": "vtr-07", "code": "7", "n": "Lapin Blanc", "t": "minion", "f": "encounter", "s": "vautour", "q": 1, "l": 0, "hp": 4, "tr": ["criminel"]},
+  {"id": "vtr-08", "code": "8", "n": "Le Gibbon", "t": "minion", "f": "encounter", "s": "vautour", "q": 1, "l": 0, "hp": 4, "tr": ["criminel", "mutant"]},
+  {"id": "vtr-09", "code": "9", "n": "Harnais Ailé", "t": "attachment", "f": "encounter", "s": "vautour", "q": 1, "l": 0, "tr": ["armure", "tech"]},
+  {"id": "vtr-10", "code": "10", "n": "Serres de Métal", "t": "attachment", "f": "encounter", "s": "vautour", "q": 1, "l": 0, "tr": ["arme"]},
+  {"id": "vtr-11", "code": "11", "n": "Plumes Projectiles", "t": "attachment", "f": "encounter", "s": "vautour", "q": 2, "l": 0, "tr": ["arme"]},
+  {"id": "vtr-13", "code": "13", "n": "Emporté dans les Airs", "t": "obligation", "f": "encounter", "s": "vautour", "q": 2, "l": 0},
+  {"id": "vtr-15", "code": "15", "n": "Enlèvement Aérien", "t": "side_scheme", "f": "encounter", "s": "vautour", "q": 2, "l": 1, "bth": 3},
+  {"id": "vtr-17", "code": "17", "n": "Un Festin pour Vautours", "t": "side_scheme", "f": "encounter", "s": "vautour", "q": 1, "l": 1, "bth": 3},
+  {"id": "vtr-18", "code": "18", "n": "Abattu en Plein Vol", "t": "treachery", "f": "encounter", "s": "vautour", "q": 3, "l": 0},
+  {"id": "vtr-21", "code": "21", "n": "Coup en Piqué", "t": "treachery", "f": "encounter", "s": "vautour", "q": 2, "l": 0},
+  {"id": "vtr-23", "code": "23", "n": "Assaut Vorace", "t": "treachery", "f": "encounter", "s": "vautour", "q": 2, "l": 0},
+  {"id": "vro-01", "code": "1", "n": "Le Vautour (James Natale)", "t": "minion", "f": "encounter", "s": "red_vulture", "q": 1, "l": 0, "hp": 4, "tr": ["aérien", "altéré"]},
+  {"id": "vro-02", "code": "2", "n": "Le Vautour Rouge", "t": "side_scheme", "f": "encounter", "s": "red_vulture", "q": 1, "l": 1, "bth": 3},
+  {"id": "vro-03", "code": "3", "n": "Jet d'Acide", "t": "treachery", "f": "encounter", "s": "red_vulture", "q": 2, "l": 0},
+  {"id": "vro-05", "code": "5", "n": "Embuscade Vorace", "t": "treachery", "f": "encounter", "s": "red_vulture", "q": 2, "l": 0}
+]

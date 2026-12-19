@@ -110,5 +110,15 @@
   "scp-08": {"attachTo":"villain"},
   "scp-09": {"attachTo":"villain"},
   "scp-10": {"attachTo":"villain"},
-  "scp-11": {"attachTo":"identity"}
+  "scp-11": {"attachTo":"identity"},
+  "lez-08": {"attachTo":"villain"},
+  "lez-10": {"attachTo":"villain"},
+  "lez-12": {"attachTo":"villain"},
+  "lez-13": {"attachTo":"villain"},
+  "lez-14": {"attachTo":"villain"},
+  "lez-15": {"attachTo":"identity"},
+  "vtr-09": {"attachTo":"villain"},
+  "vtr-10": {"attachTo":"villain"},
+  "vtr-11": {"attachTo":"villain"},
+  "vtr-13": {"attachTo":"identity"}
 }

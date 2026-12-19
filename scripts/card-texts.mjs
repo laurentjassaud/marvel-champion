@@ -16,9 +16,10 @@
 //   verso, verso_texte  face B décrite sur la même fiche (quelques cartes)
 //   errata, valeurs   coût, ressources, PV, menaces et leurs « par héros »… (noms de champs de MarvelCDB)
 //   reimpression_de   une réimpression ne répète pas son texte : il est à ce code
-// Les cartes des scénarios fan-made Kraven le Chasseur et Vermine (src/data/kraven.json, vermine.json), absentes de
-// MarvelCDB, sont ajoutées à la fin avec leur nom, leur type et leurs valeurs, sans texte : la table n'a que leurs
-// images (le texte de Vermine est traduit dans docs/vermine.md et docs/instincts-sauvages.md).
+// Les cartes des scénarios fan-made Kraven le Chasseur, Vermine, Scorpion, Le Lézard et Le Vautour (src/data/kraven.json,
+// vermine.json, scorpion.json, lezard.json, vautour.json), absentes de MarvelCDB, sont ajoutées à la fin avec leur nom,
+// leur type et leurs valeurs, sans texte : la table n'a que leurs images (leur texte est traduit dans docs/vermine.md,
+// docs/instincts-sauvages.md, docs/scorpion.md, docs/lezard.md, docs/esclaves-du-lezard.md et docs/vautour.md).
 //
 // Utilisation (Node 20+, sans dépendance) : node scripts/card-texts.mjs
 // À relancer quand MarvelCDB ajoute une boîte ou corrige une carte.
@@ -101,7 +102,7 @@ function entryOf(card, ids) {
   return Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined && value !== null && value !== ''))
 }
 
-/** Les cartes d'une boîte fan-made (Kraven le Chasseur, Vermine, Scorpion) : nom, type, valeurs, sans texte. */
+/** Les cartes d'une boîte fan-made (Kraven le Chasseur, Vermine, Scorpion, Le Lézard, Le Vautour) : nom, type, valeurs, sans texte. */
 function fanMadeEntries(box) {
   const names = { n: 'nom', t: 'type', f: 'affinite', s: 'set', st: 'stade', hp: 'pv', th: 'seuil', bth: 'menace_de_depart', esc: 'acceleration', bn: 'verso', q: 'quantite' }
   return JSON.parse(readFileSync(new URL(`${box}.json`, DATA_DIR), 'utf8')).map(raw => {
@@ -118,7 +119,8 @@ if (!response.ok) throw new Error(`MarvelCDB : ${response.status} ${response.sta
 const cards = await response.json()
 const ids = tableIds()
 const entries = cards.map(card => entryOf(card, ids)).sort((a, b) => a.code.localeCompare(b.code))
-entries.push(...fanMadeEntries('kraven'), ...fanMadeEntries('vermine'), ...fanMadeEntries('scorpion'))
+entries.push(...fanMadeEntries('kraven'), ...fanMadeEntries('vermine'), ...fanMadeEntries('scorpion'), ...fanMadeEntries('lezard'),
+  ...fanMadeEntries('vautour'))
 writeFileSync(OUTPUT, `[\n${entries.map(entry => JSON.stringify(entry)).join(',\n')}\n]\n`)
 const inTable = entries.filter(entry => entry.table).length
 console.log(`${entries.length} cartes écrites dans docs/textes-des-cartes.json, dont ${inTable} que la table possède.`)

@@ -1,26 +1,31 @@
 #!/usr/bin/env python3
-"""Cartes françaises de sets fan-made du Marvel Champions Custom Project (cycle 2, par Nugget) : les scénarios
-Vermine (set « Vermin ») et Scorpion, le set modulaire Instincts Sauvages (« Feral Instincts »), les
-environnements du Mode Chasseur de la campagne (« Campaign - Hunter Mode ») et les cartes de la campagne elle-même,
-Le Pavillon de Chasse (« The Lodge », PDF « Hunting Season »), avec sa feuille de campagne.
+"""Cartes françaises de sets fan-made du Marvel Champions Custom Project (par Nugget) : les scénarios Vermine
+(set « Vermin »), Scorpion et Le Lézard (« The Lizard », cycle 1), Le Vautour (« Vulture », cycle 2), les sets modulaires Instincts Sauvages (« Feral
+Instincts »), Esclaves du Lézard (« Lizard Thralls ») et Vautour Rouge (« Red Vulture »), les environnements du Mode Chasseur de la campagne (« Campaign - Hunter Mode ») et les cartes de la
+campagne elle-même, Le Pavillon de Chasse (« The Lodge », PDF « Hunting Season »), avec sa feuille de campagne.
 
 Lit les scans anglais d'un set (1500 × 2150 px, 2150 × 1500 pour les manigances), efface leurs textes (titre,
-bandeaux noirs, encadré de texte, pied) et y écrit la traduction (docs/vermine.md, docs/scorpion.md,
-docs/instincts-sauvages.md, docs/mode-chasseur.md, docs/pavillon-de-chasse.md). Un scan d'une autre résolution, aux mêmes proportions, est
-d'abord remis à cette taille (1453 × 2081 px pour deux cartes du Mode Chasseur). L'illustration, le cadre, les
+bandeaux noirs, encadré de texte, pied) et y écrit la traduction (docs/vermine.md, docs/scorpion.md, docs/lezard.md,
+docs/vautour.md, docs/instincts-sauvages.md, docs/esclaves-du-lezard.md, docs/vautour-rouge.md, docs/mode-chasseur.md, docs/pavillon-de-chasse.md). Un scan d'une autre résolution, aux
+mêmes proportions, est d'abord remis à cette taille (1453 × 2081 px pour deux cartes du Mode Chasseur et pour tout le
+Lézard). L'illustration, le cadre, les
 statistiques, les icônes et la ligne des crédits restent
 ceux de la carte d'origine, comme le titre et le pied quand ils ne changent pas en français (une carte sans `title`
 ou sans `footer` les garde : « Scorpion », « SCORPION (7/24) »…).
 
     python scripts/fan-made-cards.py <set> <dossier des scans anglais> <dossier de sortie> [identifiant…]
 
-<set> : vermine, scorpion, instincts-sauvages, mode-chasseur ou pavillon-de-chasse (clés de SETS). Les scans portent
-le numéro de la carte dans le set (1.png, 2.png…, colonne `src` des cartes ; 4b.png pour un verso de Scorpion ; pour
-Vermine et le Mode Chasseur, le numéro sous lequel ils ont été fournis ; pour le Pavillon de Chasse, la place de la
-carte dans le PDF, 1 à 46). La sortie suit les identifiants de la table : vrm-NN.png, scp-NN.png, ins-NN.png,
-chs-NN.png, pdc-NN.png (NN = numéro du premier exemplaire dans le set, ou place dans le PDF), .b.png pour le verso
-des manigances principales. Une seule image par carte, comme
-pour Kraven : les exemplaires d'une même carte ne diffèrent que par leur numéro (« 7/29 », « 8/29 »…).
+<set> : vermine, scorpion, lezard, vautour, instincts-sauvages, esclaves-du-lezard, vautour-rouge, mode-chasseur ou pavillon-de-chasse (clés de
+SETS). Les scans
+portent le numéro de la carte dans le set (1.png, 2.png…, colonne `src` des cartes ; 4b.png pour un verso de Scorpion
+du Lézard ou du Vautour, 1b.png pour la face Lézard de son méchant ; pour Vermine et le Mode Chasseur, le numéro sous lequel ils
+ont été fournis ; pour le Pavillon de Chasse, la place de la carte dans le PDF, 1 à 46 ; pour le Vautour Rouge, extraits
+de son PDF « PrintFiles », la manigance remise à l'horizontale). La sortie suit les
+identifiants de la table : vrm-NN.png, scp-NN.png, lez-NN.png, vtr-NN.png, ins-NN.png, esl-NN.png, vro-NN.png, chs-NN.png, pdc-NN.png (NN = numéro du
+premier exemplaire dans le set, ou place dans le PDF), .b.png pour le verso des manigances principales et des méchants
+à deux faces. Une seule image par carte, comme
+pour Kraven : les exemplaires d'une même carte ne diffèrent que par leur numéro (« 7/29 », « 8/29 »…), sauf les quatre
+Esclaves du Lézard, qui ont chacun leur illustration (une image par exemplaire).
 Le Pavillon de Chasse a aussi une feuille, journal.png (`sheets` de SETS) : identifiant `journal`.
 
 Effacement : dans chaque zone, les pixels gris foncé (le texte : sombre et sans couleur, contrairement au cadre)
@@ -417,8 +422,8 @@ def atoms_of(paragraph, base_style):
 
 
 class Body:
-    """Mise en page d'un encadré : paragraphes ('p', texte), citations ('f', texte), séparateur du boost ('sep',).
-    La taille diminue jusqu'à ce que tout tienne."""
+    """Mise en page d'un encadré : paragraphes ('p', texte), lignes collées au paragraphe précédent, sans écart
+    ('l', texte), citations ('f', texte), séparateur du boost ('sep',). La taille diminue jusqu'à ce que tout tienne."""
 
     def __init__(self, icons, trait_cap=1.0):
         self.icons = icons
@@ -469,7 +474,7 @@ class Body:
                     y += size * 0.42
             else:
                 style, fsize, flh = 'r', size, lh
-                if n and paras[n - 1][0] != 'sep':
+                if n and paras[n - 1][0] != 'sep' and kind != 'l':
                     y += size * 0.42
             space = font(style, fsize).getlength(' ')
             line, lw = [], 0.0
@@ -868,6 +873,437 @@ SCORPION = {
               'votre identité. Si vous ne pouvez pas, cette carte gagne Renfort.'), ('sep',),
         ('p', '★ **Boost** : si cette activation vous inflige des dégâts, inclinez votre héros.'),
         ('f', '« T’as peur ? » – Scorpion')]),
+}
+
+# Le Lézard (« The Lizard », cycle 1) : scans de 1453 × 2081, remis à 1500 × 2150 (la mise en page B du Mode Chasseur),
+# capitales du texte de 46 px. Méchant à deux faces, Curtis Connors (face A, dont le titre reste) et le Lézard (face B).
+LZ_FOOTER = dict(fill=(40, 2014, 795, 2086), x=56, base=2067, cap=42, max_w=730)
+LZ_PORTRAIT = {
+    'type': dict(fill=(48, 226, 395, 283), x=58, base=274, cap=42, max_w=330),
+    'stats': [dict(fill=(55, 528, 228, 588), text='MNG', cx=131, base=579, cap=44),
+              dict(fill=(60, 805, 225, 870), text='ATQ', cx=140, base=857, cap=42)],
+    'footer': LZ_FOOTER,
+}
+LZ_ATTACHMENT = {   # titre vertical : `vtitle` de la carte
+    'vtype': dict(fill=(240, 565, 302, 1005), start=980, base=293, cap=42, max_w=400),
+    'footer': LZ_FOOTER,
+}
+LZ_MAIN_A = {
+    'type': dict(fill=(100, 284, 400, 347), x=112, base=341, cap=43, max_w=530, slope=0.024),
+    'footer': dict(fill=(1308, 1349, 1720, 1423), x=1321, base=1403, cap=42),
+}
+LZ_MAIN_B = {   # bandeau court : « MANIGANCE PRINCIPALE » resserré plutôt que rapetissé
+    'type': dict(fill=(262, 290, 560, 351), x=272, base=345, cap=42, max_w=395, slope=0.02, sx=0.86),
+    'footer': dict(fill=(424, 1358, 828, 1426), x=432, base=1410, cap=42),
+}
+LZ_SIDE = {
+    'type': dict(fill=(1045, 276, 1330, 338), x=1055, base=329, cap=43, max_w=560, slope=0.024),
+    'footer': dict(fill=(1066, 1358, 1500, 1428), x=1076, base=1409, cap=42),
+}
+LZ_SCH = dict(fill=(58, 1926, 212, 1981), text='MNG', cx=133, base=1976, cap=44)    # attachements
+LZ_ATK = dict(fill=(62, 1926, 222, 1979), text='ATQ', cx=142, base=1973, cap=42)
+LZ_TRAIT = dict(erase=(480, 1252, 965, 1318), cx=723, base=1307, cap=43)            # méchants et sbires
+
+
+def lizard(n, side, hp, body):
+    """Un méchant : face 'a' (Curtis Connors, titre d'origine) ou 'b' (le Lézard, scan `<n>b`)."""
+    card = dict(src=n if side == 'a' else f'{n}b', tpl=LZ_PORTRAIT, type='MÉCHANT', stats=True,
+                trait='GÉNIE. SCIENTIFIQUE.' if side == 'a' else 'BRUTE. REPTILE.', trait_box=LZ_TRAIT,
+                erase=[(110, 1318, 1395, 1995)], box=(140, 1335, 1372, 1985), size=65, body=body,
+                footer=f'LE LÉZARD ({n}/26) / POINTS DE VIE {hp}', hp=True, hp_fill=(45, 2010, 1000, 2084))
+    if side == 'b':   # l'étoile d'unicité, devant le titre, reste
+        card.update(title='Le Lézard', title_box=dict(erase=(132, 62, 660, 178), x=140, base=161, cap=85, max_w=1000))
+    return card
+
+
+def lz_card(n, title, title_end, type_, body, box=(118, 1300, 1355, 1985), unique=False, trait=None):
+    """Une carte debout (environnement, traîtrise, sbire) ; `title_end` : le bout du titre anglais. Un sbire unique
+    garde son étoile, devant le titre."""
+    x0, x = (132, 140) if unique else (48, 58)
+    card = dict(src=n, tpl=LZ_PORTRAIT, title=title, type=type_,
+                title_box=dict(erase=(x0, 62, title_end + 15, 178), x=x, base=161, cap=85, max_w=1310 - x),
+                erase=[(100, 1318 if trait else 1250, 1395, 1990)], box=box, size=65, body=body,
+                footer=f'LE LÉZARD ({n}/26)')
+    if trait:
+        card.update(stats=True, trait=trait, trait_box=LZ_TRAIT)
+    return card
+
+
+def lz_attachment(n, title, top, start, body, stats=(), trait='REPTILE.'):
+    """Un attachement : (top, start), l'étendue du titre vertical anglais (start : son début, en bas). Sans
+    statistique en bas à gauche, le texte d'origine commence plus à gauche (x = 276 au lieu de 300)."""
+    left = 295 if stats else 240
+    return dict(src=n, tpl=LZ_ATTACHMENT, title=title, type='ATTACHEMENT', stats=list(stats),
+                vtitle=dict(erase=(78, top - 12, 182, start + 10), start=start, base=170, cap=86, max_w=start - 430),
+                trait=trait, trait_box=dict(erase=(660, 1075, 970, 1142), cx=815, base=1130, cap=43),
+                erase=[(left, 1145, 1398, 1988)], box=(left + 15 if stats else 278, 1155, 1360, 1982), size=65, body=body,
+                footer=f'LE LÉZARD ({n}/26)')
+
+
+def lz_main(n, side, title, title_end, body, base=228):
+    """Une manigance principale : face 'a' ou 'b' (scan `<n>b`) ; `title_end` : le bout du titre anglais. Le texte
+    d'une face B évite, en bas à droite, la pastille de l'accélération."""
+    if side == 'a':
+        return dict(src=n, tpl=LZ_MAIN_A, title=title, type='MANIGANCE PRINCIPALE',
+                    title_box=dict(erase=(110, 112, title_end + 15, 238), x=125, base=base, cap=85, max_w=1620, slope=0.0164),
+                    erase=[(100, 372, 1215, 1372)], box=(112, 385, 1175, 1350), size=65, body=body,
+                    footer=f'LE LÉZARD ({n}/26)')
+    return dict(src=f'{n}b', tpl=LZ_MAIN_B, title=title, type='MANIGANCE PRINCIPALE',
+                title_box=dict(erase=(300, 112, title_end + 15, 236), x=314, base=223, cap=85, max_w=1380, slope=0.0164),
+                erase=[(95, 385, 1120, 1000), (95, 1000, 1055, 1340)], box=(108, 398, 1050, 1330), size=65, body=body,
+                footer=f'LE LÉZARD ({n}/26)')
+
+
+RAGE = 'l’environnement Rage Reptilienne'
+TROIS_HONTE = f'placez des jetons Honte sur {RAGE} jusqu’à ce qu’il en ait 3'
+CONNORS = ('Curtis Connors ne peut pas subir de dégâts.',
+           '★ **Interruption forcée** : quand Curtis Connors est censé attaquer, placez {} sur ' + RAGE + ' à la place. '
+           'S’il y a 3 jetons Honte sur cet environnement, Curtis Connors manigance.',
+           '★ **Réponse forcée** : après que Curtis Connors a manigancé, retournez-le.')
+LZ_FLIP = '★ **Réponse forcée** : après que le Lézard a manigancé, retournez-le.'
+LZ_DISCARD = ('**Interruption forcée** : quand la phase du Méchant se termine, défaussez {}{{JOUEUR}} cartes du dessus du '
+              'deck Rencontre. ')
+LZ_TOPMOST = ('Dans l’ordre des joueurs, chaque joueur doit révéler l’attachement ^^REPTILE^^ le plus proche du dessus de la '
+              'pile de défausse Rencontre.')
+LZ_REVEALED = '**Une fois révélée** : Curtis Connors manigance avec +1{JOUEUR} MNG. Attachez cette carte au Lézard.'
+LZ_BOTTOM = 'sous la pile de défausse Rencontre.'
+
+
+def connors(n, hp, honte):
+    return lizard(n, 'a', hp, [('p', CONNORS[0]), ('p', CONNORS[1].format(honte)), ('p', CONNORS[2])])
+
+
+LEZARD = {
+    'lez-01': connors(1, 14, '1 jeton Honte'),
+    'lez-01.b': lizard(1, 'b', 14, [('p', LZ_FLIP),
+                                    ('p', LZ_DISCARD.format(1) + 'Révélez chaque attachement ^^REPTILE^^ ainsi défaussé.'),
+                                    ('f', '« SKRIIIIIIIIII ! »')]),
+    'lez-02': connors(2, 16, '1 jeton Honte'),
+    'lez-02.b': lizard(2, 'b', 16, [('p', LZ_FLIP), ('p', LZ_DISCARD.format(1) + LZ_TOPMOST)]),
+    'lez-03': connors(3, 20, '2 jetons Honte'),
+    'lez-03.b': lizard(3, 'b', 20, [('p', LZ_FLIP), ('p', LZ_DISCARD.format(2) + LZ_TOPMOST)]),
+    'lez-04': lz_main(4, 'a', 'Le Cerveau Mammalien Résiste', 1285, base=225, body=[
+        ('f', 'Vous allez voir Curtis Connors, qui se comporte bizarrement depuis quelque temps.'),
+        ('p', '**Contenu** : Curtis Connors (I) et Curtis Connors (II). __(Curtis Connors (II) et Curtis Connors (III) à la place '
+              'en mode expert.)__ Les sets de rencontre Lézard et Standard. Un set de rencontre modulaire __(recommandé : '
+              'Esclaves du Lézard).__'),
+        ('p', f'**Mise en place** : mettez en jeu {RAGE}. Le méchant commence la partie sur sa face Curtis Connors. '
+              'Avancez au stade 1B.')]),
+    'lez-04.b': lz_main(4, 'b', 'Le Cerveau Mammalien Résiste', 1478, [
+        ('f', 'Le docteur Curtis Connors garde le contrôle de son cerveau, mais le Lézard prend peu à peu le dessus.'),
+        ('p', f'**Une fois achevé** : {TROIS_HONTE}. Si le Lézard n’est pas en jeu, retournez Curtis Connors.')]),
+    'lez-05': lz_main(5, 'a', 'Le Cerveau Reptilien Prend le Dessus', 1339, [
+        ('f', 'Vous découvrez que le cerveau reptilien de Connors le pousse à agir comme le Lézard.'),
+        ('p', '**Une fois révélée** : cherchez un exemplaire de la manigance annexe Recherches sur les Reptiles dans le deck '
+              'Rencontre ou la pile de défausse Rencontre et révélez-le. Avancez au stade 2B.')]),
+    'lez-05.b': lz_main(5, 'b', 'Le Cerveau Reptilien Prend le Dessus', 1528, [
+        ('f', 'Le docteur Curtis Connors perd le contrôle. Arrêtez-le avant que le Lézard ne s’empare de son esprit.'),
+        ('p', 'X est égal au nombre de cartes ^^REPTILE^^ en jeu (le Lézard compris).')]),
+    'lez-06': lz_main(6, 'a', 'Plus Rien d’Humain', 966, [
+        ('f', 'Vous n’avez pas pu atteindre Connors avant que le Lézard ne prenne le contrôle.'),
+        ('p', f'**Une fois révélée** : si le Lézard n’est pas en jeu, retournez Curtis Connors. {TROIS_HONTE[0].upper()}'
+              f'{TROIS_HONTE[1:]}. Avancez au stade 3B.')]),
+    'lez-06.b': lz_main(6, 'b', 'Plus Rien d’Humain', 1150, [
+        ('f', 'Le Lézard a pris le contrôle total de l’esprit de Connors. Battez-le avant qu’il ne reste plus rien de Connors.'),
+        ('p', 'Le Lézard ne peut pas être retourné.'),
+        ('p', 'Les menaces ne peuvent pas être retirées de cette manigance.'),
+        ('p', '**Si ce stade est achevé, Curtis Connors meurt et les joueurs perdent la partie.**')]),
+    'lez-07': lz_card(7, 'Rage Reptilienne', 739, 'ENVIRONNEMENT', box=(118, 1290, 1340, 1985), body=[   # fissure du cadre à droite
+        ('p', 'Le Lézard gagne +1 ATQ pour chaque jeton Honte sur la Rage Reptilienne. (3 jetons maximum.) Tant qu’il y '
+              'a au moins 1 jeton Honte sur cette carte, les attaques du Lézard gagnent Déferlement.'),
+        ('p', '**Réponse forcée** : après que le Lézard a attaqué, retirez des jetons Honte de la Rage Reptilienne :'),
+        ('l', 'Méchant au stade I : retirez 2 jetons Honte.'),
+        ('l', 'Méchant au stade II : retirez 1 jeton Honte.'),
+        ('l', 'Méchant au stade III : ne retirez aucun jeton Honte.')]),
+    'lez-08': lz_attachment(8, 'Sens Aiguisés du Lézard', 565, 1676, stats=[LZ_SCH], body=[
+        ('p', LZ_REVEALED),
+        ('p', '**Interruption** : quand un événement est joué, annulez les effets de cet événement et défaussez-le. Ensuite, '
+              f'placez les Sens Aiguisés du Lézard {LZ_BOTTOM}')]),
+    'lez-10': lz_attachment(10, 'Griffes de Komodo', 1262, 1950, [
+        ('p', LZ_REVEALED),
+        ('p', 'Le Lézard gagne Riposte 1.'),
+        ('p', '**Action de héros** : dépensez une ressource {ENERGIE} et subissez 1 dégât → placez les Griffes de Komodo '
+              f'{LZ_BOTTOM}')]),
+    'lez-12': lz_attachment(12, 'Queue de Lézard', 1171, 1676, stats=[LZ_ATK], body=[
+        ('p', LZ_REVEALED),
+        ('p', '★ **Interruption forcée** : quand le Lézard attaque, l’attaque gagne À Distance.'),
+        ('p', '**Action de héros** : dépensez une ressource {MENTAL} et placez 1 menace sur la manigance principale → placez '
+              f'la Queue de Lézard {LZ_BOTTOM}')]),
+    'lez-13': lz_attachment(13, 'Mâchoires d’Alligator', 988, 1678, stats=[LZ_ATK], body=[
+        ('p', LZ_REVEALED),
+        ('p', '★ **Interruption forcée** : quand le Lézard attaque, l’attaque gagne Perçant.'),
+        ('p', '**Action de héros** : dépensez une ressource {PHYSIQUE} et inclinez votre héros → placez les Mâchoires '
+              f'd’Alligator {LZ_BOTTOM}')]),
+    'lez-14': lz_attachment(14, 'Cerveau Reptilien Ancestral', 577, 1678, stats=[LZ_ATK], body=[
+        ('p', LZ_REVEALED),
+        ('p', '★ **Interruption forcée** : quand le Lézard attaque et blesse un personnage, infligez à un autre personnage ami '
+              'des dégâts égaux à l’ATQ du personnage attaqué.'),
+        ('p', f'**Action de héros** : désorientez votre héros → placez le Cerveau Reptilien Ancestral {LZ_BOTTOM}')]),
+    'lez-15': lz_attachment(15, 'Étreinte du Boa', 1190, 1950, trait='CONDITION.', body=[
+        ('p', 'Attachez cette carte à votre identité.'),
+        ('p', 'L’identité attachée ne peut pas déclencher les capacités « **Action de héros** » des attachements ^^REPTILE^^.'),
+        ('p', '**Interruption forcée** : quand la phase des Joueurs se termine, défaussez l’Étreinte du Boa.')]),
+    'lez-17': lz_card(17, 'Fouet d’Iguane', 632, 'TRAÎTRISE', box=(118, 1310, 1355, 1985), body=[
+        ('p', '**Une fois révélée (alter ego)** : cette carte gagne Renfort.'),
+        ('p', '**Une fois révélée (héros)** : le méchant vous attaque. Placez 1 menace sur la manigance principale pour chaque '
+              'attachement ^^REPTILE^^ attaché au méchant.'), ('sep',),
+        ('p', '★ **Boost** : si cette activation est une attaque, placez 1 menace sur la manigance principale.')]),
+    'lez-19': lz_card(19, 'Transformation Déclenchée', 1285, 'TRAÎTRISE', box=(118, 1310, 1355, 1985), body=[
+        ('p', f'**Une fois révélée** : {TROIS_HONTE}. Choisissez : soit vous inclinez votre héros, soit le méchant manigance. '
+              'Cette activation ignore les cartes d’état Désorienté.'), ('sep',),
+        ('p', f'★ **Boost** : placez 1 jeton Honte sur {RAGE}.')]),
+    'lez-21': lz_card(21, 'Mue', 504, 'TRAÎTRISE', box=(118, 1310, 1355, 1985), body=[
+        ('p', '**Une fois révélée** : le méchant se soigne de 3 dégâts. Retirez-lui chaque carte d’état, puis donnez-lui une '
+              'carte d’état Tenace.'), ('sep',),
+        ('p', '★ **Boost** : donnez au méchant une carte d’état Tenace.')]),
+    'lez-23': lz_card(23, 'L’Iguane', 449, 'SBIRE', unique=True, trait='ÉLITE. REPTILE.', box=(135, 1335, 1355, 1985), body=[
+        ('p', '★ L’Iguane gagne +1 MNG et +1 ATQ pour chaque carte ^^REPTILE^^ en jeu (jusqu’à un maximum de +4 MNG et '
+              '+4 ATQ).'),
+        ('f', '« Voilà pourquoi l’Homo sapiens doit être exterminé ! Aucun savoir-vivre ! »')]),
+    'lez-24': lz_card(24, 'Le Caméléon', 846, 'SBIRE', unique=True, trait='CRIMINEL. REPTILE.', box=(135, 1335, 1355, 1985), body=[
+        ('p', '★ Le Caméléon a une MNG et une ATQ égales à celles du méchant.'),
+        ('f', '« Je suis celui que je choisis d’être. »')]),
+    'lez-25': dict(src=25, tpl=LZ_SIDE, title='Recherches sur les Reptiles',
+                   title_box=dict(erase=(675, 116, 1490, 236), x=688, base=221, cap=85, max_w=1330, slope=0.015),
+                   type='MANIGANCE ANNEXE', erase=[(1045, 385, 2050, 900)], box=(1062, 398, 2030, 945), size=65,
+                   body=[('f', 'Le docteur Connors étudie la capacité des reptiles à se régénérer pour apprendre à faire repousser '
+                               'son bras manquant.'),
+                         ('p', '**Une fois révélée** : placez 1 menace supplémentaire sur cette carte pour chaque carte '
+                               '^^REPTILE^^ en jeu.')],
+                   footer='LE LÉZARD (25/26)'),
+}
+
+# Esclaves du Lézard (« Lizard Thralls », cycle 1), le set modulaire conseillé avec le Lézard : scans de 1500 × 2150,
+# la mise en page de Vermine (PORTRAIT, SIDE_SCHEME). Les quatre Esclaves du Lézard ont chacun leur illustration (une
+# image par exemplaire), qui déborde sur la barre du titre dès x 725 : le titre, plus long en français, est resserré
+# et s'arrête avant. Sur la manigance annexe, le bord gauche de l'encadré penche : l'effacement suit ses marches.
+ESL_SIDE = dict(SIDE_SCHEME, footer=dict(fill=(1058, 1366, 1545, 1434), x=1066, base=1416, cap=41))
+ESL_SWAP = ('★ **Interruption forcée** : quand l’Esclave du Lézard est censé {}, il {} à la place, sans déclencher son '
+            'effet « **Interruption forcée** ».')
+
+
+def thrall(n):
+    """Un Esclave du Lézard (2/5 à 5/5), avec son illustration."""
+    return dict(src=n, tpl=PORTRAIT, title='Esclave du Lézard', type='SBIRE', stats=True,
+                title_box=dict(erase=(60, 78, 715, 176), x=73, base=168, cap=82, max_w=640, sx=0.86),
+                type_box=dict(PORTRAIT['type'], base=281),
+                trait='CIVIL. REPTILE.', trait_box=dict(erase=(500, 1258, 985, 1320), cx=741, base=1309, cap=41),
+                erase=[(108, 1328, 1400, 1960), (108, 1960, 1330, 1998)], box=(130, 1345, 1370, 1985), size=66,
+                body=[('p', ESL_SWAP.format('manigancer', 'attaque')), ('p', ESL_SWAP.format('attaquer', 'manigance'))],
+                footer=f'ESCLAVES DU LÉZARD ({n}/5)')
+
+
+ESCLAVES = {
+    'esl-01': dict(src=1, tpl=ESL_SIDE, title='Réveillez le Lézard en Vous',
+                   title_box=dict(erase=(752, 110, 1900, 234), x=762, base=217, cap=85, max_w=1300, slope=0.016),
+                   type='MANIGANCE ANNEXE', erase=[(1022, 385, 2050, 640), (1005, 640, 2050, 900), (990, 900, 2050, 1262)],
+                   box=(1050, 398, 2030, 1255), size=70,
+                   body=[('f', 'Le Lézard a activé par télépathie le cerveau reptilien de civils, qui sont devenus ses esclaves.'),
+                         ('p', '**Une fois révélée** : placez 1{JOUEUR} menace supplémentaire sur cette carte.'),
+                         ('p', '**Interruption forcée** : quand la phase du Méchant commence, cherchez un exemplaire de l’Esclave du '
+                               'Lézard dans le deck Rencontre ou la pile de défausse Rencontre et mettez-le en jeu, engagé avec le '
+                               'premier joueur.')],
+                   footer='ESCLAVES DU LÉZARD (1/5)'),
+    'esl-02': thrall(2),
+    'esl-03': thrall(3),
+    'esl-04': thrall(4),
+    'esl-05': thrall(5),
+}
+
+# Le Vautour (« Vulture », cycle 2) : scans de 1500 × 2150, la mise en page de Vermine (PORTRAIT, ATTACHMENT,
+# SIDE_SCHEME, MAIN_A, MAIN_B). Le méchant et ses trois sbires sont uniques : l'étoile, devant le titre, reste. Sur les
+# manigances annexes, le bord gauche de l'encadré penche : l'effacement suit ses marches.
+VT_MAIN_A = dict(MAIN_A, footer=dict(MAIN_A['footer'], fill=(1300, 1350, 1660, 1418), max_w=370))
+VT_MAIN_B = dict(MAIN_B, type=dict(MAIN_B['type'], sx=0.86), footer=dict(MAIN_B['footer'], fill=(422, 1362, 770, 1428)))
+VT_SIDE = dict(SIDE_SCHEME, footer=dict(fill=(1058, 1366, 1545, 1434), x=1066, base=1416, cap=41))
+VT_SIDE_ERASE = [(1005, 385, 2052, 640), (990, 640, 2052, 900), (965, 900, 2052, 1262), (1095, 1262, 2052, 1300)]
+VT_FLY = ('Tant que le Vautour a le trait ^^AÉRIEN^^, comme coût supplémentaire pour attaquer le Vautour, l’attaquant ou '
+          'l’attaque doit avoir le trait ^^AÉRIEN^^, ou l’attaque doit avoir le mot-clé À Distance.')
+VT_HALF = ('★ **Interruption forcée** : quand le Vautour attaque un personnage dont les points de vie restants sont '
+           'inférieurs à la moitié de ses points de vie maximum, il gagne +1 ATQ pour cette attaque.')
+VT_LOSES = 'le Vautour perd le trait ^^AÉRIEN^^ jusqu’à la fin du tour du joueur actif.'
+VT_HALF_SELF = 'Si vos points de vie restants sont inférieurs à la moitié de vos points de vie maximum, cette carte gagne Renfort.'
+
+
+def vulture(n, hp, body):
+    return dict(src=n, tpl=PORTRAIT, title='Le Vautour', type='MÉCHANT', stats=True,
+                title_box=dict(erase=(122, 78, 510, 178), x=130, base=170, cap=80, max_w=1100),
+                type_box=dict(PORTRAIT['type'], x=62, base=284),
+                trait='AÉRIEN. CRIMINEL.', trait_box=dict(erase=(490, 1262, 975, 1322), cx=731, base=1312, cap=41),
+                erase=[(108, 1325, 1400, 1996)], box=(140, 1338, 1380, 1985), size=64, body=body,
+                footer=f'LE VAUTOUR ({n}/24) / POINTS DE VIE {hp}', hp=True, hp_fill=(56, 2014, 1000, 2082))
+
+
+def vt_minion(n, title, title_end, max_w, trait, body, sx=0.94):
+    """Un sbire unique : `title_end`, le bout du titre anglais ; `max_w`, la place avant l'illustration."""
+    return dict(src=n, tpl=PORTRAIT, title=title, type='SBIRE', stats=True,
+                title_box=dict(erase=(131, 78, title_end + 12, 178), x=138, base=167, cap=80, max_w=max_w, sx=sx),
+                type_box=dict(PORTRAIT['type'], base=280),
+                trait=trait, trait_box=dict(erase=(400, 1260, 1085, 1320), cx=741, base=1309, cap=41),
+                erase=[(108, 1325, 1400, 1975), (108, 1975, 1265, 1996)], box=(135, 1345, 1375, 1980), size=64, body=body,
+                footer=f'LE VAUTOUR ({n}/24)')
+
+
+def vt_attachment(n, title, start, trait, trait_x, stats, body):
+    """Un attachement : `start`, le début (en bas) du titre vertical anglais."""
+    return dict(src=n, tpl=ATTACHMENT, title=title, type='ATTACHEMENT', stats=stats,
+                vtitle=dict(erase=(90, 640, 196, start + 10), start=start, base=182, cap=81, max_w=start - 120),
+                trait=trait, trait_box=dict(erase=(trait_x[0] - 20, 1072, trait_x[1] + 20, 1132), cx=822, base=1122, cap=41),
+                erase=[(305, 1140, 1400, 1995)], box=(318, 1150, 1380, 1985), size=64, body=body,
+                footer=f'LE VAUTOUR ({n}/24)')
+
+
+def vt_treachery(n, title, title_end, body, type_='TRAÎTRISE'):
+    """Une traîtrise, ou l'obligation (`type_` None : « OBLIGATION » reste) ; `title_end` : le bout du titre anglais."""
+    card = dict(src=n, tpl=PORTRAIT, title=title,
+                title_box=dict(erase=(60, 78, title_end + 15, 178), x=76, base=167, cap=80, max_w=1150),
+                erase=[(70, 1295, 1395, 1965), (70, 1965, 1260, 1996)], box=(92, 1312, 1375, 1980), size=64, body=body,
+                footer=f'LE VAUTOUR ({n}/24)')
+    if type_:
+        card.update(type=type_, type_box=dict(PORTRAIT['type'], base=280))
+    return card
+
+
+def vt_side(n, title, title_end, body, erase=VT_SIDE_ERASE, box=(1035, 398, 2030, 1255)):
+    return dict(src=n, tpl=VT_SIDE, title=title, type='MANIGANCE ANNEXE',
+                title_box=dict(erase=(640, 112, title_end + 15, 236), x=650, base=219, cap=81, max_w=1330, slope=0.016),
+                erase=erase, box=box, size=70, body=body, footer=f'LE VAUTOUR ({n}/24)')
+
+
+VAUTOUR = {
+    'vtr-01': vulture(1, 13, [('p', VT_FLY), ('f', '« Les vautours se repaissent des faibles. »')]),
+    'vtr-02': vulture(2, 16, [('p', VT_FLY), ('p', VT_HALF)]),
+    'vtr-03': vulture(3, 19, [('p', VT_FLY), ('p', VT_HALF)]),
+    'vtr-04': dict(src=4, tpl=VT_MAIN_A, title='Chaos Aérien', type='MANIGANCE PRINCIPALE',
+                   title_box=dict(erase=(85, 105, 815, 222), x=90, base=205, cap=81, max_w=1700, slope=0.011),
+                   erase=[(95, 385, 1085, 1350)], box=(108, 398, 1080, 1340), size=64,
+                   body=[('p', '**Contenu** : le Vautour (I) et le Vautour (II). __(Le Vautour (II) et le Vautour (III) à la place '
+                               'en mode expert.)__ Les sets de rencontre Vautour et Standard. Un set de rencontre modulaire '
+                               '__(recommandé : Vautour Rouge).__'),
+                         ('p', '**Mise en place** : cherchez l’environnement Wingsuits du S.H.I.E.L.D. dans le deck Rencontre et '
+                               'la pile de défausse Rencontre, et mettez-le en jeu. Avancez au stade 1B.')],
+                   footer='LE VAUTOUR (4/24)'),
+    'vtr-04.b': dict(src='4b', tpl=VT_MAIN_B, title='Chaos Aérien', type='MANIGANCE PRINCIPALE',
+                     title_box=dict(erase=(285, 118, 1010, 232), x=290, base=215, cap=81, max_w=1280, slope=0.011),
+                     erase=[(95, 380, 1145, 1000), (95, 1000, 1075, 1340)], box=(102, 385, 1070, 1335), size=64,
+                     body=[('f', 'Le Vautour vole au-dessus de la ville et agresse les gens sans raison apparente. Attrapez-le '
+                                 'avant que les victimes ne soient trop nombreuses.'),
+                           ('p', '**Réponse forcée** : après qu’un personnage sans le trait ^^AÉRIEN^^ que vous contrôlez a contré '
+                                 'et retiré de la menace de cette manigance, choisissez : soit vous infligez 1 dégât à ce personnage, '
+                                 'soit vous placez 1 menace sur cette manigance.'),
+                           ('p', '**Si cette manigance est achevée, les joueurs perdent la partie.**')],
+                     footer='LE VAUTOUR (4/24)'),
+    'vtr-05': dict(src=5, tpl=PORTRAIT, title='Wingsuits du S.H.I.E.L.D.', type='ENVIRONNEMENT',
+                   title_box=dict(erase=(60, 78, 1137, 178), x=73, base=166, cap=80, max_w=1160),
+                   type_box=dict(PORTRAIT['type'], base=283),
+                   erase=[(105, 1290, 1400, 1996)], box=(135, 1318, 1340, 1985), size=64,
+                   body=[('p', '**Action de héros** : dépensez 1 ressource de n’importe quel type → votre héros et chaque allié que '
+                               'vous contrôlez gagnent le trait ^^AÉRIEN^^ jusqu’à la fin du round.'),
+                         ('f', '« Votre adversaire refuse de redescendre du ciel. Avec ça, vous aurez une chance de l’attaquer. » '
+                               '– Agent du S.H.I.E.L.D.')],
+                   footer='LE VAUTOUR (5/24)'),
+    'vtr-06': vt_minion(6, 'Le Tatou', 612, 510, 'CRIMINEL. ÉLITE. ALTÉRÉ.', [
+        ('p', '★ **Réponse forcée** : après que le Tatou a attaqué et blessé un personnage, ce personnage gagne le trait '
+              '^^AÉRIEN^^ jusqu’à la fin du round.'), ('sep',),
+        ('p', '★ **Boost** : si cette attaque vous inflige des dégâts, vous gagnez le trait ^^AÉRIEN^^ jusqu’à la fin du round.')]),
+    'vtr-07': vt_minion(7, 'Lapin Blanc', 758, 600, 'CRIMINEL.', [
+        ('p', '★ **Réponse forcée** : après que Lapin Blanc vous a attaqué et blessé, si vous n’avez pas le trait ^^AÉRIEN^^, '
+              'défaussez 1 carte prise au hasard dans votre main.'), ('sep',),
+        ('p', '★ **Boost** : si cette attaque vous inflige des dégâts, défaussez 1 carte de votre main.'),
+        ('f', '« Mon chou, cette tenue me grossit, tu trouves ? »')]),
+    'vtr-08': vt_minion(8, 'Le Gibbon', 449, 350, 'CRIMINEL. MUTANT.', [
+        ('p', 'Garde.'),
+        ('p', '**Interruption forcée** : quand le Gibbon est censé subir n’importe quelle quantité de dégâts, prévenez 1 de ces '
+              'dégâts.'),
+        ('f', '« Je ne supporte pas qu’on se moque de moi ! »')], sx=0.84),
+    'vtr-09': vt_attachment(9, 'Harnais Ailé', 1348, 'ARMURE. TECH.', (646, 998), [INS_MNG, INS_ATQ], [
+        ('p', 'Attachez cette carte au Vautour.'),
+        ('p', '★ **Interruption forcée** : quand le Vautour attaque un personnage qui a le trait ^^AÉRIEN^^, il gagne +1 ATQ '
+              'pour cette attaque.'),
+        ('p', '**Action de héros** : inclinez votre héros et défaussez 2 cartes de votre main → défaussez le Harnais Ailé. '
+              + VT_LOSES[0].upper() + VT_LOSES[1:])]),
+    'vtr-10': vt_attachment(10, 'Serres de Métal', 1625, 'ARME.', (715, 932), [INS_ATQ], [
+        ('p', 'Attachez cette carte au Vautour.'),
+        ('p', 'Le Vautour gagne Riposte 1.'),
+        ('p', '★ **Interruption forcée** : quand le Vautour attaque, l’attaque gagne Perçant.'),
+        ('p', '**Réponse de héros** : après que vous avez attaqué le Vautour, défaussez 1 carte de votre main → défaussez les '
+              'Serres de Métal.'),
+        ('f', '« Ne te débats pas. Ce sera bientôt fini. » – Le Vautour')]),
+    'vtr-11': vt_attachment(11, 'Plumes Projectiles', 1937, 'ARME.', (715, 932), [], [
+        ('p', 'Attachez cette carte au Vautour.'),
+        ('p', '**Interruption forcée** : quand le Vautour vous attaque, défaussez les Plumes Projectiles et subissez 2 dégâts '
+              'indirects (3 dégâts indirects à la place si vous avez le trait ^^AÉRIEN^^).'),
+        ('p', '**Action de héros** : dépensez les ressources {ENERGIE}\u00a0{ENERGIE} → défaussez les Plumes Projectiles. '
+              + VT_LOSES[0].upper() + VT_LOSES[1:])]),
+    'vtr-13': vt_treachery(13, 'Emporté dans les Airs', 1001, type_=None, body=[
+        ('p', 'Vous gagnez le trait ^^AÉRIEN^^. Vous ne pouvez pas passer sous forme d’alter ego.'),
+        ('p', '**Réponse forcée** : après que vous avez attaqué le Vautour, choisissez : soit vous subissez 2 dégâts, soit vous '
+              'dépensez une ressource {PHYSIQUE}. Défaussez Emporté dans les Airs.'),
+        ('f', '« Tonton Vautour a deux mots à te dire ! » – Le Vautour')]),
+    'vtr-15': vt_side(15, 'Enlèvement Aérien', 1474, [
+        ('f', 'Le Vautour a enlevé un civil et menace de le lâcher du haut du ciel.'),
+        ('p', 'Renfort.'),
+        ('p', '**Interruption forcée** : quand la phase du Méchant commence, placez 3 menaces sur la manigance principale et '
+              'défaussez l’Enlèvement Aérien.'),
+        ('p', '**Une fois déjouée** : ' + VT_LOSES)]),
+    'vtr-17': vt_side(17, 'Un Festin pour Vautours', 1654, [
+        ('f', 'Le Vautour fait honneur à son nom en s’attaquant aux faibles et aux blessés.'),
+        ('p', '**Une fois révélée** : placez 1 menace supplémentaire sur cette carte pour chaque personnage dont les points de '
+              'vie restants sont inférieurs à la moitié de ses points de vie maximum.')],
+        erase=VT_SIDE_ERASE[:2] + [(965, 900, 2052, 1020)], box=(1035, 398, 2030, 1015)),
+    'vtr-18': vt_treachery(18, 'Abattu en Plein Vol', 1173, [
+        ('p', 'Renfort.'),
+        ('p', '**Une fois révélée** : si vous avez le trait ^^AÉRIEN^^, vous perdez le trait ^^AÉRIEN^^ jusqu’à la fin du round. '
+              'Si vous avez perdu le trait ^^AÉRIEN^^ par cet effet, subissez 2 dégâts.'),
+        ('f', '« Quand comprendras-tu ? L’air est mon élément ! » – Le Vautour')]),
+    'vtr-21': vt_treachery(21, 'Coup en Piqué', 832, [
+        ('p', '**Une fois révélée** : sonnez votre identité et défaussez 1 carte de votre main. Si vous avez le trait '
+              '^^AÉRIEN^^, cette carte gagne Renfort.'), ('sep',),
+        ('p', '★ **Boost** : si l’ennemi actif a le trait ^^AÉRIEN^^, donnez-lui 1 carte de boost supplémentaire pour cette '
+              'activation.')]),
+    'vtr-23': vt_treachery(23, 'Assaut Vorace', 1037, [
+        ('p', '**Une fois révélée (alter ego)** : le Vautour manigance. ' + VT_HALF_SELF),
+        ('p', '**Une fois révélée (héros)** : le Vautour vous attaque. ' + VT_HALF_SELF)]),
+}
+
+# Vautour Rouge (« Red Vulture », cycle 2), le set modulaire conseillé avec le Vautour : scans de 1500 × 2150 extraits
+# du PDF d'impression, la mise en page du Vautour (cadre bleu au lieu de vert). Les icônes de boost commencent plus à
+# gauche (trois sur le sbire) : l'effacement du bas de l'encadré s'arrête avant elles. Sur la manigance annexe,
+# l'encadré penche un peu moins que sur celles du Vautour, et l'icône d'accélération est plus haute.
+JN = 'le Vautour (James Natale)'
+RV_SIDE_ERASE = [(1018, 385, 2066, 520), (1008, 520, 2066, 700), (996, 700, 2066, 900), (982, 900, 2066, 1090),
+                 (970, 1090, 1455, 1262), (1095, 1262, 1455, 1300)]
+
+
+def red_vulture(card, n, erase, box, **extra):
+    """Une carte du Vautour (vt_minion, vt_treachery, vt_side), avec le pied et l'encadré de Vautour Rouge."""
+    return dict(card, erase=erase, box=box, footer=f'VAUTOUR ROUGE ({n}/6)', **extra)
+
+
+VAUTOUR_ROUGE = {
+    'vro-01': red_vulture(vt_minion(1, 'Le Vautour (James Natale)', 1229, 1235, 'AÉRIEN. ALTÉRÉ.', [
+        ('p', 'Coup Rapide. Vilenie.'),
+        ('p', f'★ **Réponse forcée** : après que {JN} vous a attaqué et blessé, défaussez du dessus de votre deck un nombre '
+              'de cartes égal au nombre de dégâts que vous avez subis.'),
+        ('f', 'Cette version rouge sang du Vautour crache de l’acide sur ses proies avant de s’en repaître.')], sx=0.88),
+        1, [(108, 1325, 1400, 1972), (108, 1972, 1138, 1996)], (135, 1345, 1375, 1965)),
+    'vro-02': red_vulture(vt_side(2, 'Le Vautour Rouge', 1433, [
+        ('f', 'Une créature rouge semblable à un vautour fond sur vous et interrompt brusquement votre combat.'),
+        ('p', f'**Une fois révélée** : cherchez {JN} dans le deck Rencontre et la pile de défausse Rencontre, et mettez-le en '
+              'jeu, engagé avec l’identité qui a le moins de points de vie restants.')]),
+        2, RV_SIDE_ERASE, (1035, 398, 2040, 1085),
+        title_box=dict(erase=(650, 112, 1448, 240), x=661, base=225, cap=81, max_w=1330, slope=0.0167)),
+    'vro-03': red_vulture(vt_treachery(3, 'Jet d’Acide', 751, [
+        ('p', '**Une fois révélée** : défaussez les 5 cartes du dessus du deck Rencontre. Pour chaque icône de boost sur les '
+              'cartes défaussées par cet effet, défaussez la carte du dessus de votre deck.'), ('sep',),
+        ('p', '★ **Boost** : après cette attaque, défaussez la carte du dessus de votre deck pour chaque dégât que cette attaque '
+              'vous a infligé.')]),
+        3, [(70, 1295, 1395, 1965), (70, 1965, 1238, 1996)], (92, 1312, 1375, 1960)),
+    'vro-05': red_vulture(vt_treachery(5, 'Embuscade Vorace', 918, [
+        ('p', f'**Une fois révélée (héros)** : {JN} attaque votre héros. S’il ne vous a pas attaqué par cet effet, défaussez '
+              'les 6 cartes du dessus du deck Rencontre. Si le Vautour (James Natale) est dans la pile de défausse Rencontre, '
+              'mettez-le en jeu, engagé avec vous.')]),
+        5, [(70, 1295, 1395, 1965), (70, 1965, 1238, 1996)], (92, 1312, 1375, 1960)),
 }
 
 # Mode Chasseur : cinq environnements de campagne, un par méchant (Vermine, Scorpion, le Lézard, le Vautour, Kraven).
@@ -1300,11 +1736,24 @@ SETS = {
         'BOOST': (19, (128, 1684, 192, 1742), 1733, (2, 2), 46),             # Tail Enhancements : « ([boost]) »
         'PHYSIQUE': (23, (335, 1402, 391, 1450), 1446, (2, 2), 47)},         # Restraining Pincers : « spend [physique] »
         player=(1, (772, 2018, 816, 2072))),                                 # Scorpion (I) : « HIT POINTS 15 » + icône
+    'lezard': dict(cards=LEZARD, trait_cap=0.93, icons={
+        'JOUEUR': ('1b', (836, 1585, 890, 1646), 1640, (8, 2), 46),         # The Lizard (I) : « discard 1 [par joueur] »
+        'ENERGIE': (10, (990, 1515, 1050, 1580), 1567, (2, 2), 46),         # Komodo Claws : « spend a [énergie] »
+        'MENTAL': (12, (1006, 1640, 1066, 1702), 1691, (2, 2), 46),         # Lizard Tail : « spend a [mental] »
+        'PHYSIQUE': (13, (1010, 1662, 1072, 1716), 1709, (2, 2), 46)},      # Alligator Jaws : « spend a [physique] »
+        player=('1b', (786, 2018, 834, 2074))),                             # The Lizard (I) : « HIT POINTS 14 » + icône
     'instincts-sauvages': dict(cards=INSTINCTS, icons={
         'JOUEUR': (4, (780, 1388, 832, 1446), 1440, (12, 2)),               # Cornered Animal : « 6 [par joueur] »
         'ENERGIE': (4, (1200, 1462, 1258, 1530), 1517),                     # Cornered Animal : « spend a [énergie] »
         'PHYSIQUE': (2, (532, 1620, 590, 1672), 1666),                      # Primal Strength : « spend [physique] [physique] »
         'BOOST': (3, (130, 1760, 189, 1822), 1810)}),                       # Unleashed Beast : « ([boost]) »
+    'esclaves-du-lezard': dict(cards=ESCLAVES, icons={
+        'JOUEUR': (1, (1392, 716, 1446, 774), 770, (12, 2), 50)}),          # Wake Your Inner Lizard : « additional 1 [par joueur] »
+    'vautour': dict(cards=VAUTOUR, icons={
+        'ENERGIE': (11, (920, 1690, 978, 1750), 1738, (2, 2), 46),          # Projectil Feathers : « spend [énergie] [énergie] »
+        'PHYSIQUE': (13, (722, 1658, 785, 1708), 1702, (2, 2), 46)},        # Forcefully Elevated : « spend a [physique] »
+        player=(1, (746, 2018, 792, 2072))),                                # Vulture (I) : « HIT POINTS 13 » + icône
+    'vautour-rouge': dict(cards=VAUTOUR_ROUGE, icons={}),
     'mode-chasseur': dict(cards=CHASSEUR, trait_cap=0.91, icons={
         'JOUEUR': (3, (893, 1498, 945, 1557), 1553, (8, 2), 49)}),          # Cold-Blooded : « reduced by 1 [par joueur] »
     'pavillon-de-chasse': dict(cards=PAVILLON, trait_cap=0.91, icons={
@@ -1361,7 +1810,7 @@ def build(card, src_dir, icons, player, trait_cap=1.0, stars=None):
         band_footer(img, band, card['footer'])
     if title:
         draw_title(img, card['title'], title['x'], title['base'], title['cap'], title['max_w'], title.get('slope', 0.0),
-                   align=title.get('align', 'left'), star=(stars or {}).get(title.get('star')))
+                   sx=title.get('sx', 0.94), align=title.get('align', 'left'), star=(stars or {}).get(title.get('star')))
     if vtitle:
         centered = 'cy' in vtitle
         draw_title(img, card['title'], vtitle['cy'] if centered else vtitle['start'], vtitle['base'], vtitle['cap'],
@@ -1374,7 +1823,7 @@ def build(card, src_dir, icons, player, trait_cap=1.0, stars=None):
             t = boxes[key]
             text = card['type'] if key == 'type' else card['footer']
             draw_label(img, text, t['x'], t['base'], t['cap'], t.get('max_w', 10_000), slope=t.get('slope', 0.0),
-                       after=player if (key == 'footer' and card.get('hp')) else None)
+                       after=player if (key == 'footer' and card.get('hp')) else None, sx=t.get('sx', 1.0))
     for st in stats:
         draw_label(img, st['text'], st['cx'], st['base'], st['cap'], style='stat', align='center')
     if card.get('trait'):

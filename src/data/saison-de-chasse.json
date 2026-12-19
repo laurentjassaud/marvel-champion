@@ -1,0 +1,6 @@
+[
+  {"id": "pdc-37", "code": "37", "n": "Vermine", "t": "ally", "f": "basic", "s": "", "q": 1, "l": 0, "hp": 2, "tr": ["altéré", "prédateur"], "tk": 3, "tkn": "Rat"},
+  {"id": "pdc-38", "code": "38", "n": "Scorpion", "t": "ally", "f": "basic", "s": "", "q": 1, "l": 0, "hp": 3, "tr": ["criminel", "prédateur"]},
+  {"id": "pdc-39", "code": "39", "n": "Le Lézard", "t": "ally", "f": "basic", "s": "", "q": 1, "l": 0, "hp": 3, "tr": ["génie", "prédateur"]},
+  {"id": "pdc-40", "code": "40", "n": "Le Vautour", "t": "ally", "f": "basic", "s": "", "q": 1, "l": 0, "hp": 3, "tr": ["aérien", "prédateur", "criminel"]}
+]

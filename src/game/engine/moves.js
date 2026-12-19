@@ -13,7 +13,7 @@ import {
 import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot, nextHeroSpot, revealedDealtSpot, keepCardOnTable, placeAttachments } from './layout.js'
 import { unlinkAttachment } from './attachments.js'
 import { refillInvocationDeck } from './piles.js'
-import { runScenarioEffects } from './theHood.js'
+import { runScenarioEffects, runRevealEffects } from './theHood.js'
 import { syncThresholdWithVillain } from './ageOfApocalypse.js'
 import { chiAfterCardPlayed } from './heroAbilities.js'
 import {
@@ -523,5 +523,7 @@ function turnFaceUpOrDown(game, card, layout) {
   logMessage(game, `Retournée : « ${cardName(card)} »${detailsText && ` (${detailsText})`}.${hitPointsText}${hint}`, !!hitPointsChange)
   // un environnement retourné face visible entre en jeu, même en boost (Personne ne Passe)
   if (onTable) discardOtherEnvironments(game, card)
+  // une carte Rencontre qui entre en jeu ainsi est révélée : ce que la table fait de son « Une fois révélée »
+  if (entersPlay && definition.faction === 'encounter') runRevealEffects(game, card, layout)
   return undefined
 }

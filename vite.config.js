@@ -134,14 +134,15 @@ export default defineConfig(({ mode, command }) => {
           // Les Démolisseurs (60 images, ≈4,7 Mo), la boîte
           // de campagne L'Avènement de Crâne Rouge (168 images, ≈14 Mo), le paquet Kang le Conquérant (58 images, ≈4 Mo),
           // les paquets héros Captain America, Hulk et Thor (84 images, ≈6 Mo) et les scénarios fan-made Kraven le Chasseur
-          // (33 images, ≈2,5 Mo), Vermine (21 images, ≈1,6 Mo) et Scorpion (21 images, ≈1,6 Mo). Toute partie proposée se
+          // (33 images, ≈2,5 Mo), Vermine (21 images, ≈1,6 Mo), Scorpion (21 images, ≈1,6 Mo), Le Lézard (30 images,
+          // Esclaves du Lézard compris, ≈2,8 Mo) et Le Vautour (22 images, Vautour Rouge compris, ≈2,2 Mo). Toute partie proposée se
           // joue hors ligne, quels que soient le héros, le méchant et le set modulaire. Une autre boîte proposée un jour :
           // l'ajouter ici.
           // Les polices (woff2, et le ttf de Komika Text : src/styles/fonts.css) aussi : le texte garde sa police hors
           // ligne ; et les SVG (le grand logo de l'accueil)
           globPatterns: ['**/*.{js,css,html,png,webp,woff2,ttf,svg}', 'backs/*.jpg', 'cards/base/*.jpg', 'cards/bouffon vert/*.jpg', 'cards/demolisseurs/*.jpg',
             'cards/crane rouge/*.jpg', 'cards/kang/*.jpg', 'cards/captain america/*.jpg', 'cards/hulk/*.jpg', 'cards/thor/*.jpg', 'cards/kraven/*.jpg',
-            'cards/vermine/*.jpg', 'cards/scorpion/*.jpg', 'cards/the hood/*.jpg', 'cards/apocalypse/*.jpg'],
+            'cards/vermine/*.jpg', 'cards/scorpion/*.jpg', 'cards/lezard/*.jpg', 'cards/vautour/*.jpg', 'cards/the hood/*.jpg', 'cards/apocalypse/*.jpg'],
           // les pages du script d'inscription (api/unsubscribe.php, ouverte depuis le lien d'un e-mail) ne sont pas
           // l'appli : le service worker ne les remplace pas par index.html
           navigateFallbackDenylist: [/\/api\//],
