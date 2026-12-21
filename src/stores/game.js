@@ -233,6 +233,17 @@ export const useGameStore = defineStore('game', () => {
   const canMulligan = computed(() => !!game.value && !game.value.mulliganTaken && turn.value === 1 && phase.value === 'hero')
   /** Après le mulligan, la mise en place de l'identité attend le choix du joueur (T'Challa) : la même fenêtre le demande. */
   const identitySetupChoice = computed(() => !!game.value?.identitySetupChoice)
+  /**
+   * Avant le mulligan, tant qu'il reste à faire : les cartes au mot-clé Départ du paquet (Innate Reflexes) attendent la
+   * réponse du joueur, les ajouter ou non à la main de départ ; la fenêtre du mulligan le demande d'abord.
+   */
+  const startingCardChoice = computed(() => !!game.value?.startingCardChoice && canMulligan.value)
+  /**
+   * Au début de la partie, la main de départ n'arrive dans le bandeau qu'une fois la fenêtre du mulligan finie (le
+   * mulligan, et le choix de la mise en place de l'identité : T'Challa) : jusque-là, seule cette fenêtre la montre
+   * (HandStrip) ; elle est ensuite distribuée depuis le paquet (useDealAnimation). Pas dans une partie qu'on revoit.
+   */
+  const handAwaitsMulligan = computed(() => !isReplaying.value && (canMulligan.value || identitySetupChoice.value))
 
   /* ---------- outils ---------- */
 
@@ -368,12 +379,13 @@ export const useGameStore = defineStore('game', () => {
 
   /**
    * Les fiches des cartes qu'un héros lu sur MarvelCDB met de côté hors de son deck (deck Climat de Tornade,
-   * Pris Dans la Glace d'Iceberg), lues sur MarvelCDB si la table ne les connaît pas encore : un deck
+   * Pris Dans la Glace d'Iceberg), et les cartes liées qu'amènent des cartes du deck (rules.js LINKED_CARDS : les
+   * alliés Nouveau de New Recruits), lues sur MarvelCDB si la table ne les connaît pas encore : un deck
    * sauvegardé, ou une partie, d'avant que l'import ne les lise avec lui. Ses decks sauvegardés les gardent
    * ensuite. Sans réseau, la partie se lance sans elles, et le journal le dit (engine/setup.js).
    */
-  async function ensureHeroSetAsideCards(hero) {
-    const read = await readMissingSetAsideCards(hero)
+  async function ensureHeroSetAsideCards(hero, deckList = []) {
+    const read = await readMissingSetAsideCards(hero, undefined, deckList)
     if (read.length) useDecksStore().refreshImportedDefinitions(hero)
   }
 
@@ -386,7 +398,7 @@ export const useGameStore = defineStore('game', () => {
    */
   async function restartGame() {
     if (!isPlayable()) return
-    await ensureHeroSetAsideCards(game.value.setup.hero)
+    await ensureHeroSetAsideCards(game.value.setup.hero, game.value.setup.deckList)
     const setup = game.value.setup
     const log = setup.campaignId && setup.campaignCards?.upgrades ? useCampaignsStore().logOfGame(setup.uid)?.log : null
     const campaignCards = log
@@ -419,7 +431,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   const store = {
-    game, isReady, isCampaign, cardsIn, pileOf, cardById, hasInvocationDeck, heroPiles, scenarioDeck, hasCaptiveAllies, turn, phase, matchup, subtitle, canMulligan, identitySetupChoice, threatSchemeId,
+    game, isReady, isCampaign, cardsIn, pileOf, cardById, hasInvocationDeck, heroPiles, scenarioDeck, hasCaptiveAllies, turn, phase, matchup, subtitle, canMulligan, identitySetupChoice, startingCardChoice, handAwaitsMulligan, threatSchemeId,
     newGame, startExampleGame, restartGame, ensureHeroSetAsideCards,
     preconDeck: heroId => PRECON_DECKS[heroId],
     /** La carte fait partie des boîtes de la table (ou a déjà été lue sur MarvelCDB). */
@@ -524,15 +536,20 @@ export const useGameStore = defineStore('game', () => {
     },
     startHeroPhase: () => !!runAndPresentChange(() => run(Engine.startHeroPhase, layout())),
     // la carte que la mise en place de l'identité ajoute ensuite à la main, ou met en jeu (Cable), s'allume un
-    // instant (ui.flashCard)
+    // instant, une fois la main de départ arrivée dans le bandeau (handAwaitsMulligan, ui.flashAfterDeal)
     mulligan: cardIds => {
       const setupCardBefore = game.value?.setupCardId
       run(Engine.mulligan, layout(), cardIds)
-      if (game.value?.setupCardId && game.value.setupCardId !== setupCardBefore) ui.flashCard(game.value.setupCardId)
+      if (game.value?.setupCardId && game.value.setupCardId !== setupCardBefore) ui.flashAfterDeal([game.value.setupCardId])
     },
     chooseIdentitySetupCard: cardId => {
       const card = run(Engine.chooseIdentitySetupCard, layout(), cardId)
-      if (card) ui.flashCard(card.id)
+      if (card) ui.flashAfterDeal([card.id])
+    },
+    /** Les cartes au mot-clé Départ choisies rejoignent la main de départ ([] : aucune) ; elles s'allument un instant. */
+    chooseStartingCards: cardIds => {
+      const added = run(Engine.chooseStartingCards, layout(), cardIds) ?? []
+      if (added.length) ui.flashCards(added.map(card => card.id))
     },
 
     /* ---------- table ---------- */
@@ -734,7 +751,7 @@ export const useGameStore = defineStore('game', () => {
     'playTopOfHeroPile', 'shuffleTopOfHeroPileIntoEncounter', 'drawCard', 'drawCards', 'discardTopOfDeck', 'shuffle', 'shuffleDiscardIntoDeck', 'shuffleAfterSearch',
     'pickRandomHandCard', 'castInvocation', 'castInvocationAndKeep', 'discardInvocation', 'revealEncounterCard',
     'revealScenarioDeckCard', 'dealScenarioDeckCardToPlayer', 'dealBoostCard', 'dealVillainousBoost', 'dealEncounterCardToPlayer',
-    'startVillainPhase', 'startHeroPhase', 'mulligan', 'chooseIdentitySetupCard',
+    'startVillainPhase', 'startHeroPhase', 'mulligan', 'chooseIdentitySetupCard', 'chooseStartingCards',
     'addPawn', 'moveCard', 'playToTable', 'takeFromPile', 'reorderHand', 'toggleExhausted', 'flipCard', 'attachCard', 'detachCard',
     'putNemesisIntoPlay', 'setIdentityForm', 'levelUpIdentity', 'toggleStatus', 'readyPlayerCards', 'addAccelerationTokens',
     'resolveFoulPlay', 'shuffleAsideModular',

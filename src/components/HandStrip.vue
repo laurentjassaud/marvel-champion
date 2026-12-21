@@ -1,7 +1,9 @@
 <script setup>
 // La main du joueur, en éventail au milieu du bandeau du bas (maquette) : ses cartes face visible, posées
 // sur un arc lumineux, et dessous leur nombre (« MAIN • 6 »). Les cartes se recouvrent davantage quand
-// elles sont nombreuses (main.css, .hand-row).
+// elles sont nombreuses (main.css, .hand-row). Au début de la partie, la main de départ n'y arrive qu'une fois la
+// fenêtre du mulligan finie (gameStore.handAwaitsMulligan) : le bandeau reste vide jusque-là, puis les cartes
+// sortent du paquet (useDealAnimation).
 import { computed, watch } from 'vue'
 import GameCard from './GameCard.vue'
 import handArcUrl from '../assets/table/hand-arc.svg'
@@ -11,7 +13,7 @@ import { useUiStore } from '../stores/ui.js'
 
 const gameStore = useGameStore()
 const ui = useUiStore()
-const handCards = computed(() => gameStore.cardsIn('hand'))
+const handCards = computed(() => (gameStore.handAwaitsMulligan ? [] : gameStore.cardsIn('hand')))
 /** Nombre de cartes, et place du milieu de l'éventail : chaque carte s'incline selon son écart à ce milieu. */
 const fanStyle = computed(() => ({ '--n': handCards.value.length, '--mid': (handCards.value.length - 1) / 2 }))
 
@@ -28,7 +30,7 @@ watch(handCards, cards => {
     <img class="arc" :src="handArcUrl" alt="" width="977" height="527" draggable="false">
     <div class="hand-row" :style="fanStyle">
       <GameCard v-for="(card, index) in handCards" :key="card.id" :card="card" :show-face="true" :style="{ '--i': index }" />
-      <span v-if="!handCards.length" class="hand-empty">Main vide. <span class="on-mouse">Pioche avec D.</span><span class="on-touch">Touche le paquet pour piocher.</span></span>
+      <span v-if="!handCards.length && !gameStore.handAwaitsMulligan" class="hand-empty">Main vide. <span class="on-mouse">Pioche avec D.</span><span class="on-touch">Touche le paquet pour piocher.</span></span>
     </div>
     <!-- entre deux petits traits triples, comme sur la maquette -->
     <div class="hand-count"><span class="lines" />Main • {{ handCards.length }}<span class="lines after" /></div>

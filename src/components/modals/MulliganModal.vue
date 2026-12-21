@@ -1,6 +1,8 @@
 <script setup>
 // La fenêtre du mulligan, première décision de la partie : elle s'ouvre d'elle-même une fois les cartes
-// distribuées (App.vue) et attend une réponse (ui.modal.required : ni le fond ni Échap ne la ferment). On clique
+// distribuées (App.vue) et attend une réponse (ui.modal.required : ni le fond ni Échap ne la ferment). Si le paquet
+// a une carte au mot-clé Départ (Innate Reflexes), elle demande d'abord si elle rejoint la main de départ (elle y
+// compte, et le mulligan peut la défausser), puis passe au mulligan avec la nouvelle main. On clique
 // les cartes de la main de départ à défausser, puis on repioche ; ou on garde sa main. La carte que la mise en
 // place de l'identité ajoute ensuite à la main (Bouclier de Captain America) ou met en jeu est annoncée. Quand
 // cette mise en place laisse le choix (T'Challa : une de ses améliorations Black Panther, en main ; Cable : une
@@ -9,7 +11,7 @@
 import { ref, computed } from 'vue'
 import BaseModal from './BaseModal.vue'
 import GameCard from '../GameCard.vue'
-import { handSize, identitySetupOf, cardName, ofName } from '../../game/engine.js'
+import { handSize, identitySetupOf, startingCardsOf, cardName, ofName, listInFrench } from '../../game/engine.js'
 import { useGameStore } from '../../stores/game.js'
 import { useUiStore } from '../../stores/ui.js'
 
@@ -44,8 +46,32 @@ const setupCardNote = computed(() => {
     : `« ${cardName(candidates[0])} » ${outcome}`
   return `Ensuite, mise en place${ofAlterEgo.value} : ${what}${intoPlay ? '' : ', en plus de ces cartes'}.`
 })
-/** Étape de la fenêtre : 'mulligan', puis 'setupChoice' si la mise en place de l'identité laisse le choix. */
-const step = computed(() => (gameStore.identitySetupChoice ? 'setupChoice' : 'mulligan'))
+/**
+ * Étape de la fenêtre : 'starting' d'abord si des cartes au mot-clé Départ attendent la réponse du joueur,
+ * 'mulligan', puis 'setupChoice' si la mise en place de l'identité laisse le choix.
+ */
+const step = computed(() => {
+  if (gameStore.startingCardChoice) return 'starting'
+  return gameStore.identitySetupChoice ? 'setupChoice' : 'mulligan'
+})
+
+/** Les cartes au mot-clé Départ du paquet, proposées pour la main de départ. */
+const startingCards = computed(() => (gameStore.startingCardChoice ? startingCardsOf(gameStore.game) : []))
+/** Celles que le joueur écarte d'un clic (toutes sont proposées d'abord). */
+const leftOutStartingIds = ref([])
+const pickedStartingCards = computed(() => startingCards.value.filter(card => !leftOutStartingIds.value.includes(card.id)))
+const toggleStartingCard = cardId => {
+  leftOutStartingIds.value = leftOutStartingIds.value.includes(cardId)
+    ? leftOutStartingIds.value.filter(leftOutId => leftOutId !== cardId)
+    : [...leftOutStartingIds.value, cardId]
+}
+/** « « Innate Reflexes » a », « « Innate Aggression » et « Innate Perception » ont » : en tête de la question. */
+const startingNames = computed(() => {
+  const cards = startingCards.value
+  return `${listInFrench(cards.map(card => `« ${cardName(card)} »`))} ${cards.length > 1 ? 'ont' : 'a'}`
+})
+/** Ajoute à la main de départ les cartes Départ retenues ([] : aucune), puis la fenêtre passe au mulligan. */
+const answerStarting = cards => gameStore.chooseStartingCards(cards.map(card => card.id))
 
 /** Identifiants des cartes choisies pour être défaussées. */
 const selectedCardIds = ref([])
@@ -58,6 +84,11 @@ const toggleCard = cardId => {
     : [...selectedCardIds.value, cardId]
 }
 const confirmLabel = computed(() => {
+  if (step.value === 'starting') {
+    const picked = pickedStartingCards.value
+    if (!picked.length) return 'Choisissez une carte'
+    return picked.length > 1 ? `Mettre ${picked.length} cartes en main` : `Mettre « ${cardName(picked[0])} » en main`
+  }
   if (step.value === 'setupChoice') {
     const chosen = gameStore.cardById(chosenCardId.value)
     if (!chosen) return 'Choisissez une carte'
@@ -66,8 +97,13 @@ const confirmLabel = computed(() => {
   const count = selectedCardIds.value.length
   return count ? `Défausser ${count} carte${count > 1 ? 's' : ''} et repiocher` : 'Garder cette main'
 })
-// après le mulligan, la fenêtre reste ouverte si la mise en place de l'identité attend un choix
+// après le mulligan, la fenêtre reste ouverte si la mise en place de l'identité attend un choix ; après la question
+// du mot-clé Départ, elle passe au mulligan
 function confirm() {
+  if (step.value === 'starting') {
+    if (pickedStartingCards.value.length) answerStarting(pickedStartingCards.value)
+    return
+  }
   if (step.value === 'setupChoice') {
     if (!chosenCardId.value) return
     gameStore.chooseIdentitySetupCard(chosenCardId.value)
@@ -77,8 +113,27 @@ function confirm() {
 </script>
 
 <template>
-  <BaseModal :title="step === 'mulligan' ? 'Mulligan' : `Mise en place${ofAlterEgo}`" class="mulligan-modal">
-    <template v-if="step === 'mulligan'">
+  <BaseModal :title="{ mulligan: 'Mulligan', starting: 'Main de départ' }[step] ?? `Mise en place${ofAlterEgo}`" class="mulligan-modal">
+    <!-- mot-clé Départ : les cartes du paquet qui peuvent rejoindre la main de départ, toutes proposées ; un clic en écarte une -->
+    <template v-if="step === 'starting'">
+      <p v-if="startingCards.length > 1">{{ startingNames }} le mot-clé Départ : vous pouvez les ajouter à votre main de départ {{ ofHero }}, dont elles seront les premières cartes. Elles comptent dans votre taille de main : autant de cartes piochées retournent dans le paquet, qui est mélangé. Vous pourrez les défausser au mulligan.</p>
+      <p v-else>{{ startingNames }} le mot-clé Départ : vous pouvez l'ajouter à votre main de départ {{ ofHero }}, dont elle sera la première carte. Elle compte dans votre taille de main : une carte piochée retourne dans le paquet, qui est mélangé. Vous pourrez la défausser au mulligan.</p>
+      <p v-if="startingCards.length > 1" class="note">Cliquez sur une carte pour la retirer, ou la reprendre.</p>
+      <div class="grid-cards">
+        <GameCard
+          v-for="card in startingCards"
+          :key="card.id"
+          :card="card"
+          :show-face="true"
+          inert
+          :class="{ chosen: !leftOutStartingIds.includes(card.id) }"
+          :aria-pressed="!leftOutStartingIds.includes(card.id)"
+          @click="startingCards.length > 1 && toggleStartingCard(card.id)"
+          @mouseenter="ui.showPreview(card.id, true)"
+        />
+      </div>
+    </template>
+    <template v-else-if="step === 'mulligan'">
       <p>Votre main de départ {{ ofHero }} : défaussez autant de cartes que vous voulez, puis repiochez jusqu'à votre taille de main ({{ targetHandSize }}). Les cartes défaussées vont dans votre défausse, elles ne retournent pas dans le paquet. Une seule fois par partie.</p>
       <p v-if="setupCardNote">{{ setupCardNote }}</p>
       <p class="note">Cliquez sur les cartes à défausser.</p>
@@ -115,7 +170,14 @@ function confirm() {
       </div>
     </template>
     <template #actions>
-      <button type="button" class="modal-btn primary" :disabled="step === 'setupChoice' && !chosenCardId" @click="confirm">{{ confirmLabel }}</button>
+      <template v-if="step === 'starting'">
+        <button type="button" class="modal-btn" @click="answerStarting([])">{{ startingCards.length > 1 ? 'Les laisser' : 'La laisser' }} dans le paquet</button>
+        <span class="sp" />
+      </template>
+      <button type="button" class="modal-btn primary"
+        :disabled="(step === 'setupChoice' && !chosenCardId) || (step === 'starting' && !pickedStartingCards.length)" @click="confirm">
+        {{ confirmLabel }}
+      </button>
     </template>
   </BaseModal>
 </template>

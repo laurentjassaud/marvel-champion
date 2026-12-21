@@ -37,6 +37,15 @@ describe('decks sauvegardés', () => {
     expect(importedDefinitionsOf('spider_man', PRECON_DECKS.spider_man)).toEqual([])
   })
 
+  it('garde aussi les cartes liées qu\'amène une carte du deck, hors de sa liste (les alliés Nouveau de New Recruits)', () => {
+    addImportedDefinitions([
+      { id: 'cdb-49020', code: '49020', name: 'New Recruits', type: 'side_scheme', faction: 'leadership', set: '', quantity: 1 },
+      ...['49033', '49034', '49035', '49036'].map(code => ({ id: `cdb-${code}`, code, name: `Nouveau ${code}`, type: 'ally', faction: 'basic', set: '', quantity: 1 }))
+    ])
+    const kept = importedDefinitionsOf('spider_man', [...PRECON_DECKS.spider_man, ['cdb-49020', 1]]).map(definition => definition.id).sort()
+    expect(kept).toEqual(['cdb-49020', 'cdb-49033', 'cdb-49034', 'cdb-49035', 'cdb-49036'])
+  })
+
   it("« Mes decks » propose aussi Elektra et Iron Fist, refusés un temps", () => {
     const decks = useDecksStore()
     decks.saveDeck({ key: 'marvelcdb:deck:1:spider_man', label: 'Toile', hero: 'spider_man', deckList: PRECON_DECKS.spider_man, importedDefinitions: [] })

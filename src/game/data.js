@@ -306,6 +306,15 @@ export const DEFINITION_BY_CODE = Object.fromEntries(PACKS.filter(pack => pack.c
 for (const definition of CARD_DEFINITIONS) {
   if (definition.originalCode) DEFINITION_BY_CODE[definition.originalCode] ??= definition
 }
+/** Identifiant d'une carte de nos boîtes → son code MarvelCDB. */
+const MARVELCDB_CODE_BY_ID = Object.fromEntries(PACKS.filter(pack => pack.codePrefix).flatMap(pack =>
+  pack.cards.map(rawDefinition => [rawDefinition.id, marvelCdbCodeOf(pack, rawDefinition)])))
+/**
+ * Les codes MarvelCDB des cartes d'une liste de deck ([identifiant de carte, exemplaires][]) : une carte lue sur
+ * MarvelCDB par son identifiant (« cdb-49020 » : « 49020 »), une carte de nos boîtes par son code MarvelCDB.
+ */
+export const deckListCodes = deckList => (deckList ?? [])
+  .map(([definitionId]) => MARVELCDB_CODE_BY_ID[definitionId] ?? String(definitionId).replace(/^cdb-/, ''))
 
 /**
  * Ajoute les cartes lues sur MarvelCDB quand un deck est importé par lien (un héros, ou des cartes d'une

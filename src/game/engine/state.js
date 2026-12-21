@@ -31,6 +31,8 @@
 //                                 (Bouclier de Captain America)
 //   identitySetupChoice?: true    cette mise en place attend le choix du joueur, après le mulligan (T'Challa :
 //                                 laquelle de ses améliorations Black Panther ; setup.js)
+//   startingCardChoice?: true     avant le mulligan, la question des cartes au mot-clé Départ restées dans le
+//                                 paquet (Innate Reflexes) attend la réponse du joueur (setup.js chooseStartingCards)
 //   crew?: string[]               plusieurs méchants à la fois (Les Démolisseurs, Les Quatre Cavaliers) : leurs sets,
 //                                 de gauche à droite
 //   activeVillainSet?: string     set du méchant qui a le jeton Actif ; Démolisseurs : les zones encounterDeck et
@@ -67,8 +69,8 @@
 // {width, height, cardWidth} : taille de la table et largeur d'une carte, en pixels, pour placer les cartes ;
 // et, mesurés à l'écran, la place du décor du méchant : villainInset, heroInset, villainHud (layout.js).
 
-import { CARD_DEFINITIONS, DEFINITION_BY_ID, DEFINITION_BY_CODE, ZONE_LABELS, CHARACTER_TYPES, SCHEME_TYPES, PAWN_KIND_BY_ID } from '../data.js'
-import { heroRules, scenarioRules, isShadowOfThePast, DAMAGE_CARD_RULES } from '../rules.js'
+import { CARD_DEFINITIONS, DEFINITION_BY_ID, DEFINITION_BY_CODE, ZONE_LABELS, CHARACTER_TYPES, SCHEME_TYPES, PAWN_KIND_BY_ID, deckListCodes } from '../data.js'
+import { heroRules, scenarioRules, isShadowOfThePast, DAMAGE_CARD_RULES, linkedCardEntries } from '../rules.js'
 
 /* ---------------------------------------------------------------------------------------------------- */
 /* Hasard et identifiants                                                                                */
@@ -212,17 +214,35 @@ export const HERO_PILE_ZONES = ['heroSetAside', 'heroSetAside2']
 /**
  * Les piles de l'identité (rules.js heroPiles : cartes mises de côté, decks à part), sous une seule forme :
  * {zone, label, entries: [{code, copies}], faceDown, shuffled, playsTop, returnsUnder, encounter, shufflesIn, toEncounter,
- * isDeck} ; copies vaut 0 quand le deck fournit ses exemplaires ; isDeck : un deck (« deck Sens »), ou une pile (« pile
- * Versions »). [] pour un héros sans pile.
+ * isDeck} ; copies vaut 0 quand le deck fournit ses exemplaires ; isDeck : un deck à part (« deck Sens »), et non une
+ * pile (« pile Versions ») ni les cartes que l'identité met de côté (« De côté ») ; shuffled : mélangée à la mise en
+ * place, ce que sont tous les decks à part, sauf `shuffled: false` dans rules.js. Les cartes liées d'une carte du deck
+ * (rules.js LINKED_CARDS : les alliés Nouveau de New Recruits) s'ajoutent à la pile « De côté » de l'identité, sinon en
+ * forment une de plus, s'il reste une place. [] pour un héros sans pile.
  */
-export const heroPilesOf = game => (heroRules(game.setup?.hero).heroPiles ?? []).slice(0, HERO_PILE_ZONES.length).map((pile, index) => ({
-  zone: HERO_PILE_ZONES[index],
-  label: pile.label ?? 'De côté',
-  entries: (pile.cards ?? []).map(entry => (typeof entry === 'string' ? { code: entry, copies: 0 } : { code: entry.code, copies: entry.copies ?? 0 })),
-  faceDown: !!pile.faceDown, shuffled: !!pile.shuffled, playsTop: !!pile.playsTop, returnsUnder: !!pile.returnsUnder,
-  encounter: !!pile.encounter, shufflesIn: !!pile.shufflesIn, toEncounter: !!pile.toEncounter,
-  isDeck: pile.deck !== false
-}))
+export const heroPilesOf = game => {
+  const piles = [...(heroRules(game.setup?.hero).heroPiles ?? [])]
+  const linked = linkedCardEntries(deckListCodes(game.setup?.deckList))
+  if (linked.length) {
+    const setAsideIndex = piles.findIndex(pile => (pile.label ?? 'De côté') === 'De côté')
+    if (setAsideIndex >= 0) piles[setAsideIndex] = { ...piles[setAsideIndex], cards: [...(piles[setAsideIndex].cards ?? []), ...linked] }
+    else piles.push({ cards: linked })
+  }
+  return piles.slice(0, HERO_PILE_ZONES.length).map(normalizedHeroPile)
+}
+/** Une pile de rules.js heroPiles, sous la forme de heroPilesOf, dans la zone de ce rang. */
+function normalizedHeroPile(pile, index) {
+  const label = pile.label ?? 'De côté'
+  const isDeck = pile.deck !== false && label !== 'De côté'
+  return {
+    zone: HERO_PILE_ZONES[index],
+    label,
+    entries: (pile.cards ?? []).map(entry => (typeof entry === 'string' ? { code: entry, copies: 0 } : { code: entry.code, copies: entry.copies ?? 0 })),
+    faceDown: !!pile.faceDown, shuffled: pile.shuffled ?? isDeck, playsTop: !!pile.playsTop, returnsUnder: !!pile.returnsUnder,
+    encounter: !!pile.encounter, shufflesIn: !!pile.shufflesIn, toEncounter: !!pile.toEncounter,
+    isDeck
+  }
+}
 /** La pile de l'identité de cette zone, ou null. */
 export const heroPileOfZone = (game, zone) => heroPilesOf(game).find(pile => pile.zone === zone) ?? null
 /** La pile de l'identité d'où vient cette carte (Aura de la Mort de Valkyrie, Sens de Daredevil…), ou null. */

@@ -11,8 +11,12 @@ import { useUiStore } from '../stores/ui.js'
 
 /** Les pioches (et le deck Alliés captifs, face cachée lui aussi) : une carte de l'une d'elles ouvre le menu de la pile. */
 export const DECK_PILES = ['playerDeck', 'encounterDeck', 'invocationDeck', 'scenarioDeck', 'captiveAllies']
-/** Les piles qui ont leur propre menu au clic droit ou à l'appui long : les pioches, les défausses et « De côté ». */
-export const PILES_WITH_MENU = [...DECK_PILES, 'playerDiscard', 'encounterDiscard', 'invocationDiscard', 'scenarioDiscard', 'setAside']
+/**
+ * Les piles qui ont leur propre menu au clic droit ou à l'appui long : les pioches, les défausses, « De côté », et les
+ * piles de l'identité quand ce sont des decks à part (Climat, Travaux, Dons, Sens, Ninja : openPileMenu ; les autres,
+ * « De côté » de Valkyrie, pile Versions d'Ironheart, ouvrent le menu de leur carte du dessus).
+ */
+export const PILES_WITH_MENU = [...DECK_PILES, 'playerDiscard', 'encounterDiscard', 'invocationDiscard', 'scenarioDiscard', 'setAside', 'heroSetAside', 'heroSetAside2']
 
 /** Une ligne de menu : son libellé, l'action, et le raccourci clavier affiché à droite. */
 const menuItem = (label, run, shortcut) => ({ label, run, key: shortcut })
@@ -205,9 +209,6 @@ export function useCardMenu() {
     }
     const label = takeLabels[card.zone]
     const items = label ? [menuItem(label, () => gameStore.takeFromPile(card.id, card.zone))] : []
-    // un deck de l'identité face visible qu'un clic joue (Sens de Daredevil) : on peut le consulter, sans changer l'ordre
-    const heroPile = gameStore.heroPiles.find(pile => pile.zone === card.zone)
-    if (heroPile?.playsTop && !heroPile.faceDown) items.push(menuItem(`Voir le deck ${heroPile.label}`, () => ui.openModal('pile', { zone: card.zone })))
     return items.length ? [...items, null] : []
   }
 
@@ -238,7 +239,10 @@ export function useCardMenu() {
     return items
   }
 
-  /** Ouvre le menu d'une pile (pioche ou défausse) à la position (x, y). */
+  /**
+   * Ouvre le menu d'une pile (pioche, défausse, deck à part de l'identité) à la position (x, y). Rend false, sans rien
+   * ouvrir, pour une pile de l'identité qui n'est pas un deck : le clic droit y ouvre le menu de sa carte du dessus.
+   */
   function openPileMenu(zone, x, y) {
     const menus = {
       playerDeck: ['Paquet joueur', [
@@ -305,8 +309,32 @@ export function useCardMenu() {
         reshuffleItem('scenarioDiscard', `Remélanger dans le deck ${gameStore.scenarioDeck?.name ?? ''}…`)
       ]]
     }
-    const [title, items] = menus[zone]
+    const [title, items] = menus[zone] ?? heroDeckMenu(zone) ?? []
+    if (!items) return false
     ui.openContextMenu({ x, y, title, items: items.filter(Boolean) })
+    return true
+  }
+
+  /**
+   * Le menu d'un deck à part de l'identité (rules.js heroPiles : Climat de Tornade, Travaux et Dons d'Hercule, Sens de
+   * Daredevil, Ninja d'Elektra) : ce que fait son clic (mettre en jeu sa carte du dessus, ou la mélanger dans le paquet
+   * Rencontre), Mélanger, et Inspecter le deck (sa fenêtre, toutes ses cartes face visible ; un deck face cachée y est
+   * mélangé à la fermeture : PileModal). [titre, lignes], ou null pour une pile de l'identité qui n'est pas un deck.
+   */
+  function heroDeckMenu(zone) {
+    const pile = gameStore.heroPiles.find(heroPile => heroPile.zone === zone)
+    if (!pile?.isDeck) return null
+    const count = gameStore.pileOf(zone).length
+    let topItem = null
+    if (count && pile.playsTop) topItem = menuItem('Mettre en jeu la carte du dessus', () => gameStore.playTopOfHeroPile(zone))
+    else if (count && pile.toEncounter) {
+      topItem = menuItem('Mélanger la carte du dessus dans le paquet Rencontre', () => gameStore.shuffleTopOfHeroPileIntoEncounter(zone))
+    }
+    return [`Deck ${pile.label}`, [
+      topItem,
+      count > 1 ? menuItem('Mélanger', () => gameStore.shuffle(zone)) : null,
+      menuItem('Inspecter le deck…', () => ui.openModal('pile', { zone }))
+    ]]
   }
 
   /** Ligne « Remélanger dans le paquet » d'une défausse, qui ouvre sa fenêtre de confirmation ; rien si elle est vide. */

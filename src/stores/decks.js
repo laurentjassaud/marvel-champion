@@ -19,8 +19,8 @@
 
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { ref, computed } from 'vue'
-import { CARD_DEFINITIONS, addImportedDefinitions } from '../game/data.js'
-import { heroPileCodes, unavailableHeroOf } from '../game/rules.js'
+import { CARD_DEFINITIONS, addImportedDefinitions, deckListCodes } from '../game/data.js'
+import { heroPileCodes, unavailableHeroOf, linkedCardCodes } from '../game/rules.js'
 import * as AccountApi from '../api/account.js'
 import { useAccountStore } from './account.js'
 import { mergeRecords } from './syncMerge.js'
@@ -43,12 +43,13 @@ const writeDecks = decks => {
 /**
  * Les fiches lues sur MarvelCDB dont un deck a besoin : ses cartes, et pour un héros absent de la table les
  * cartes de son set et de son set Némésis (l'obligation, les cartes mises de côté), et celles qu'il met de côté
- * hors du deck (rules.js heroPiles : les Pris Dans la Glace d'Iceberg, le deck Climat de Tornade…) ; sans ce que la table leur ajoute
- * (pack, imageFolder), comme newGame les garde avec une partie.
+ * hors du deck (rules.js heroPiles : les Pris Dans la Glace d'Iceberg, le deck Climat de Tornade…), et les cartes liées
+ * qu'amènent des cartes du deck (rules.js LINKED_CARDS : les alliés Nouveau de New Recruits) ; sans ce que la table leur
+ * ajoute (pack, imageFolder), comme newGame les garde avec une partie.
  */
 export function importedDefinitionsOf(hero, deckList) {
   const ids = new Set(deckList.map(([definitionId]) => definitionId))
-  const setAsideCodes = heroPileCodes(hero)
+  const setAsideCodes = [...heroPileCodes(hero), ...linkedCardCodes(deckListCodes(deckList))]
   return CARD_DEFINITIONS
     .filter(definition => definition.pack === 'marvelcdb'
       && (ids.has(definition.id) || definition.set === hero || definition.set === `${hero}_nemesis` || setAsideCodes.includes(definition.code)))

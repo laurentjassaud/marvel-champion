@@ -98,7 +98,7 @@ export const useUiStore = defineStore('ui', () => {
    * entoure 0,6 s puis s'efface en 0,6 s (main.css, card-flash).
    */
   const flashedCardIds = ref([])
-  /** Cartes à allumer à la fin de la distribution de la mise en place (flashAfterDeal), hors de l'état réactif. */
+  /** Cartes à allumer à la fin de la distribution (flashAfterDeal), hors de l'état réactif. */
   let cardIdsToFlashAfterDeal = []
   /** Carte sous le pointeur. */
   const hoveredCardId = ref(null)
@@ -206,8 +206,9 @@ export const useUiStore = defineStore('ui', () => {
   }
   const flashCard = cardId => flashCards([cardId])
   /**
-   * Ces cartes s'allumeront à la fin de la distribution de la mise en place (useDealAnimation, flushFlashAfterDeal) :
-   * avant, elles sont encore en route depuis le paquet. Une nouvelle mise en place remplace les précédentes.
+   * Ces cartes s'allumeront à la fin de la distribution de la mise en place, ou de celle de la main de départ après
+   * le mulligan (useDealAnimation, flushFlashAfterDeal) : avant, elles sont encore en route depuis le paquet. Une
+   * nouvelle mise en place remplace les précédentes.
    */
   const flashAfterDeal = cardIds => { cardIdsToFlashAfterDeal = cardIds }
   const flushFlashAfterDeal = () => {

@@ -2640,6 +2640,51 @@ describe('règles spéciales (rules.js)', () => {
     expect(aside(game())).toEqual([])
   })
 
+  it('New Recruits dans le deck : ses 4 alliés Nouveau, liés à elle, commencent de côté, quel que soit le héros', () => {
+    const basics = PRECON_DECKS.spider_man.filter(([id]) => DEFINITION_BY_ID[id].faction !== 'hero')
+    const ally = (code, name) => ({ id: `cdb-${code}`, code, name, type: 'ally', faction: 'basic', set: '', quantity: 1 })
+    const NEW_ALLIES = ['cdb-49033', 'cdb-49034', 'cdb-49035', 'cdb-49036']
+    const linkedCards = [
+      { id: 'cdb-49020', code: '49020', name: 'New Recruits', type: 'side_scheme', faction: 'leadership', set: '', quantity: 1 },
+      ally('49033', 'Surge'), ally('49034', 'Anole'), ally('49035', 'Bling!'), ally('49036', 'Indra')
+    ]
+    const names = (s, zone) => E.cardsInZone(s, zone).map(c => E.cardName(c)).sort()
+
+    // Spider-Man, sans pile à lui : une pile « De côté », face visible, dans l'ordre
+    const spidey = game({ deckList: [...PRECON_DECKS.spider_man, ['cdb-49020', 1]], importedDefinitions: linkedCards })
+    expect(E.heroPilesOf(spidey)).toMatchObject([{ zone: 'heroSetAside', label: 'De côté', isDeck: false, shuffled: false, faceDown: false }])
+    expect(names(spidey, 'heroSetAside')).toEqual(['Anole', 'Bling!', 'Indra', 'Surge'])
+    expect(E.cardsInZone(spidey, 'heroSetAside').every(c => c.faceUp && c.owner === 'player')).toBe(true)
+    // ni dans le paquet ni dans la main ; New Recruits, elle, est dans le deck
+    expect(spidey.cards.filter(c => NEW_ALLIES.includes(c.definitionId))).toHaveLength(4)
+    expect(spidey.cards.filter(c => c.definitionId === 'cdb-49020').map(c => c.zone)).toEqual([expect.stringMatching(/^(playerDeck|hand)$/)])
+    expect(spidey.setup.importedDefinitions.map(d => d.id)).toEqual(expect.arrayContaining(NEW_ALLIES))
+    expect(logTexts(spidey).some(t => t.includes('« Surge », « Anole », « Bling! » et « Indra » de côté'))).toBe(true)
+    // un allié pris dans la pile, puis « Mettre de côté » (X) : il y revient
+    const surge = E.cardsInZone(spidey, 'heroSetAside').find(c => E.cardName(c) === 'Surge')
+    E.takeFromPile(spidey, L, surge, 'heroSetAside')
+    expect(surge.zone).toBe('table')
+    E.moveCard(spidey, surge, 'setAside')
+    expect(surge.zone).toBe('heroSetAside')
+    // sans New Recruits, rien de côté
+    expect(E.heroPilesOf(game())).toEqual([])
+
+    // Malicia : avec Touché, dans sa pile « De côté »
+    const identity = (set, code, name, backName) => ({ id: `cdb-${code}`, code, name, type: 'hero', faction: 'hero', set, quantity: 1, hitPoints: 12, handSize: 5, backName, backType: 'alter_ego', backHandSize: 6 })
+    const rogueCards = [identity('rogue', '38001a', 'Malicia', 'Anna Marie'), { id: 'cdb-38002', code: '38002', name: 'Touché', type: 'upgrade', faction: 'hero', set: 'test', quantity: 1 }]
+    const rogue = game({ hero: 'rogue', deckList: [['cdb-38001a', 1], ['cdb-38002', 1], ['cdb-49020', 1], ...basics], importedDefinitions: [...rogueCards, ...linkedCards] })
+    expect(E.heroPilesOf(rogue).map(pile => pile.label)).toEqual(['De côté'])
+    expect(names(rogue, 'heroSetAside')).toEqual(['Anole', 'Bling!', 'Indra', 'Surge', 'Touché'])
+
+    // Tornade : son deck Climat garde sa place, les alliés forment une pile de plus
+    const weather = (code, name) => ({ id: `cdb-${code}`, code, name, type: 'support', faction: 'hero', set: 'storm_weather_deck', quantity: 1 })
+    const stormCards = [identity('storm', '36001a', 'Tornade', 'Ororo Munroe'), weather('36002', 'Ciel Dégagé'), weather('36003', 'Ouragan'), weather('36004', 'Orage'), weather('36005', 'Blizzard')]
+    const storm = game({ hero: 'storm', deckList: [['cdb-36001a', 1], ['cdb-49020', 1], ...basics], importedDefinitions: [...stormCards, ...linkedCards] })
+    expect(E.heroPilesOf(storm).map(({ zone, label }) => ({ zone, label }))).toEqual([{ zone: 'heroSetAside', label: 'Climat' }, { zone: 'heroSetAside2', label: 'De côté' }])
+    expect(names(storm, 'heroSetAside')).toEqual(['Blizzard', 'Ciel Dégagé', 'Orage', 'Ouragan'])
+    expect(names(storm, 'heroSetAside2')).toEqual(['Anole', 'Bling!', 'Indra', 'Surge'])
+  })
+
   it('Tornade (lue sur MarvelCDB) : son deck Climat est sa pile du bandeau ; après le mulligan, elle choisit le soutien qui entre en jeu', () => {
     const basics = PRECON_DECKS.spider_man.filter(([id]) => DEFINITION_BY_ID[id].faction !== 'hero')
     const weather = (code, name) => ({ id: `cdb-${code}`, code, name, type: 'support', faction: 'hero', set: 'storm_weather_deck', quantity: 1 })
@@ -2650,6 +2695,9 @@ describe('règles spéciales (rules.js)', () => {
     // le deck Climat n'est pas dans la liste du deck : la mise en place crée ses 4 soutiens
     const storm = game({ hero: 'storm', deckList: [['cdb-36001a', 1], ...basics], importedDefinitions: stormCards })
     expect(E.heroPilesOf(storm).map(pile => pile.label)).toEqual(['Climat'])
+    // un deck à part, mélangé à la mise en place comme tous les autres (sans `shuffled` dans rules.js)
+    expect(E.heroPilesOf(storm)[0]).toMatchObject({ isDeck: true, shuffled: true })
+    expect(logTexts(storm).some(t => t.includes("et le deck Climat mélangé (4 cartes) (mise en place de Tornade)"))).toBe(true)
     const deck = E.cardsInZone(storm, 'heroSetAside')
     expect(deck.map(c => E.cardName(c)).sort()).toEqual(['Blizzard', 'Ciel Dégagé', 'Orage', 'Ouragan'])
     expect(E.identitySetupOf(storm)).toMatchObject({ alterEgoName: 'Ororo Munroe', label: 'un soutien Climat', fromText: 'du deck Climat', intoPlay: true, shufflesDeck: false })
@@ -2696,7 +2744,7 @@ describe('règles spéciales (rules.js)', () => {
     expect([...labors, ...gifts].every(c => !c.faceUp && c.owner === 'player')).toBe(true)
     // l'obligation des Travaux n'est pas une obligation du paquet Rencontre
     expect(E.cardsInZone(hercules, 'encounterDeck').some(c => c.definitionId === 'cdb-59004')).toBe(false)
-    expect(logTexts(hercules).some(t => t.includes("et le deck Travaux (3 cartes), le deck Dons (3 cartes) (mise en place d'Hercule)"))).toBe(true)
+    expect(logTexts(hercules).some(t => t.includes("et le deck Travaux mélangé (3 cartes), le deck Dons mélangé (3 cartes) (mise en place d'Hercule)"))).toBe(true)
     // Nouveaux Travaux d'Hercule : la carte du dessus est révélée, face visible, à côté de l'identité
     const topLabor = labors.at(-1)
     expect(E.playTopOfHeroPile(hercules, L, 'heroSetAside')).toBe(topLabor)
@@ -2735,6 +2783,14 @@ describe('règles spéciales (rules.js)', () => {
     expect(E.cardsInZone(daredevil, 'heroSetAside')[0]).toBe(second)
     // une pile qui ne joue pas sa carte du dessus (Valkyrie) ne fait rien au clic du moteur
     expect(E.playTopOfHeroPile(game(), L, 'heroSetAside')).toBeNull()
+    // le deck Sens est mélangé à chaque mise en place : son ordre change d'une partie à l'autre
+    const orders = new Set()
+    for (let seed = 1; seed <= 12; seed++) {
+      E.setRandomSource(seeded(seed))
+      const again = game({ hero: 'daredevil', deckList: [['cdb-60001a', 1], ...basics], importedDefinitions: daredevilCards })
+      orders.add(E.cardsInZone(again, 'heroSetAside').map(c => c.definitionId).join())
+    }
+    expect(orders.size).toBeGreaterThan(6)
   })
 
   it('Ironheart (lue sur MarvelCDB) : ses versions 2 et 3 attendent dans sa pile ; Level Up! remplace l\'identité par la suivante', () => {
@@ -2745,7 +2801,8 @@ describe('règles spéciales (rules.js)', () => {
     const ironheart = game({ hero: 'ironheart', deckList: [['cdb-29001a', 1], ...basics], importedDefinitions: ironheartCards })
     const v1 = E.identityCard(ironheart)
     expect(v1.definitionId).toBe('cdb-29001a')
-    expect(E.heroPilesOf(ironheart)).toMatchObject([{ label: 'Versions', isDeck: false }])
+    // une pile et non un deck : ses versions gardent leur ordre
+    expect(E.heroPilesOf(ironheart)).toMatchObject([{ label: 'Versions', isDeck: false, shuffled: false }])
     expect(logTexts(ironheart).some(t => t.includes("et la pile Versions (2 cartes) (mise en place d'Ironheart)"))).toBe(true)
     expect(E.zoneLabel(ironheart, 'heroSetAside')).toBe('pile Versions')
     expect(E.cardsInZone(ironheart, 'heroSetAside').map(c => c.definitionId).sort()).toEqual(['cdb-29002a', 'cdb-29003a'])

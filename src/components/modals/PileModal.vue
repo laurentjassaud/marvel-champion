@@ -4,8 +4,8 @@
 // même façon : un clic sélectionne la carte et l'agrandit dans la colonne de droite, visible par-dessus la
 // fenêtre (BaseModal ; sur téléphone, au-dessus des cartes), comme dans la main ; le clic droit ou l'appui
 // long ouvre son menu par-dessus la fenêtre, qui reste ouverte (la prendre en main, la mettre en jeu…).
-// Fouiller une pioche la mélange à la fermeture ; une défausse du joueur, Rencontre ou Piège se remélange
-// dans son paquet.
+// Fouiller une pioche, ou inspecter un deck à part face cachée de l'identité (Travaux, Dons, Ninja), la mélange à la
+// fermeture ; une défausse du joueur, Rencontre ou Piège se remélange dans son paquet.
 import { computed, onBeforeUnmount } from 'vue'
 import BaseModal from './BaseModal.vue'
 import GameCard, { printedCard } from '../GameCard.vue'
@@ -28,8 +28,8 @@ const TITLES = {
   playerDiscard: 'Défausse',
   encounterDiscard: 'Défausse Rencontre',
   setAside: 'Cartes mises de côté',
-  heroSetAside: 'Cartes mises de côté par votre identité',
-  heroSetAside2: 'Cartes mises de côté par votre identité',
+  heroSetAside: 'Vos cartes mises de côté',
+  heroSetAside2: 'Vos cartes mises de côté',
   invocationDeck: 'Chercher dans le deck Invocation',
   invocationDiscard: 'Défausse Invocation',
   captiveAllies: 'Deck Alliés captifs'
@@ -54,16 +54,21 @@ const HELP_START = {
   playerDeck: 'Du dessus vers le dessous.',
   encounterDeck: 'Du dessus vers le dessous.',
   setAside: 'Étapes suivantes du méchant et de la manigance, set Némésis, cartes mises de côté par le scénario.',
-  heroSetAside: "Hors jeu, jusqu'à ce qu'une capacité de votre identité les joue ; « Mettre de côté » (X) les y range.",
-  heroSetAside2: "Hors jeu, jusqu'à ce qu'une capacité de votre identité les joue ; « Mettre de côté » (X) les y range.",
+  // celles de l'identité (Aura de la Mort de Valkyrie…) et les cartes liées d'une carte du deck (alliés de New Recruits)
+  heroSetAside: "Hors jeu, jusqu'à ce qu'une capacité de votre identité ou d'une de vos cartes les joue ; « Mettre de côté » (X) les y range.",
+  heroSetAside2: "Hors jeu, jusqu'à ce qu'une capacité de votre identité ou d'une de vos cartes les joue ; « Mettre de côté » (X) les y range.",
   invocationDeck: 'Du dessus vers le dessous.',
   invocationDiscard: 'Invocations déjà lancées.',
   scenarioDeck: 'Du dessus vers le dessous.',
   captiveAllies: 'Les alliés Captifs encore aux mains d’Hydra : Capturé par Hydra en glisse un, tiré au hasard, sous elle ; déjouée, elle vous le donne.'
 }
+/** Le deck à part de l'identité montré, s'il en est un (rules.js heroPiles : Climat, Travaux, Dons, Sens, Ninja), ou null. */
+const heroDeck = gameStore.heroPiles.find(pile => pile.zone === props.zone && pile.isDeck) ?? null
+/** Une pioche, ou un deck à part face cachée (Travaux, Dons, Ninja) : le regarder le mélange à la fermeture. */
+const shufflesOnClose = DECK_PILES.includes(props.zone) || !!heroDeck?.faceDown
 const helpText = computed(() => {
-  const shuffled = DECK_PILES.includes(props.zone) ? ` ${props.zone === 'playerDeck' || props.zone === 'encounterDeck' ? 'Le paquet' : 'Le deck'} est mélangé à la fermeture.` : ''
-  const start = HELP_START[props.zone] ? `${HELP_START[props.zone]} ` : ''
+  const shuffled = shufflesOnClose ? ` ${props.zone === 'playerDeck' || props.zone === 'encounterDeck' ? 'Le paquet' : 'Le deck'} est mélangé à la fermeture.` : ''
+  const start = `${heroDeck ? 'Du dessus vers le dessous. ' : ''}${HELP_START[props.zone] ? `${HELP_START[props.zone]} ` : ''}`
   return `${start}Clic : agrandir la carte. Clic droit ou appui long : ${MENU_HINTS[props.zone] ?? 'ses actions'}, autres choix.${shuffled}`
 })
 
@@ -107,8 +112,9 @@ function openMenuOf(card, event) {
   openCardMenu(card, event.clientX, event.clientY, { inPileWindow: true })
 }
 
-// chercher dans une pioche se termine toujours par un mélange, quelle que soit la façon de fermer la fenêtre
-onBeforeUnmount(() => { if (DECK_PILES.includes(props.zone)) gameStore.shuffleAfterSearch(props.zone) })
+// chercher dans une pioche (ou inspecter un deck à part face cachée) se termine toujours par un mélange, quelle que
+// soit la façon de fermer la fenêtre
+onBeforeUnmount(() => { if (shufflesOnClose) gameStore.shuffleAfterSearch(props.zone) })
 </script>
 
 <template>

@@ -375,19 +375,21 @@ function onTabKey(event) {
 /**
  * « Lancer la partie » : la nouvelle partie, avec les trois choix et la difficulté. Un héros ou un méchant
  * « au hasard » est passé tel quel : le moteur le tire (engine/setup.js, drawRandomHeroAndScenario).
- * Un héros lu sur MarvelCDB a d'abord les fiches des cartes qu'il met de côté hors de son deck, si elles
- * manquent (gameStore.ensureHeroSetAsideCards : le deck Climat de Tornade d'un deck sauvegardé avant).
+ * Un héros lu sur MarvelCDB a d'abord les fiches des cartes qu'il met de côté hors de son deck, et des cartes liées
+ * qu'amènent des cartes du deck, si elles manquent (gameStore.ensureHeroSetAsideCards : le deck Climat de Tornade,
+ * les alliés Nouveau de New Recruits d'un deck sauvegardé avant).
  * La fenêtre et l'accueil (ou la partie en cours) s'en vont d'abord ; la partie est mise en place sur l'écran
  * vide, puis la table entre (ui.launchGame).
  */
 async function startGame() {
   if (!isReady.value) return
-  if (form.hero !== 'random') await gameStore.ensureHeroSetAsideCards(form.hero)
   const randomHero = form.hero === 'random'
   const { deck } = form
+  const deckList = randomHero ? null : deck ? deck.deckList : gameStore.preconDeck(form.hero)
+  if (!randomHero) await gameStore.ensureHeroSetAsideCards(form.hero, deckList)
   let options = {
     hero: form.hero,
-    deckList: randomHero ? null : deck ? deck.deckList : gameStore.preconDeck(form.hero),
+    deckList,
     scenario: form.scenario,
     modulars: isCrew.value ? [] : form.modulars === 'random' ? 'random' : [...form.modulars],
     expert: form.difficulty === 'random' ? 'random' : form.difficulty === 'expert',

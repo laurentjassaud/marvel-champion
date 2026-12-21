@@ -250,7 +250,7 @@ async function play(campaign, { heal = null } = {}) {
   error.value = ''
   try {
     const options = await campaignsStore.nextGameOptions(campaign, { heal: !!heal })
-    await gameStore.ensureHeroSetAsideCards(options.hero)
+    await gameStore.ensureHeroSetAsideCards(options.hero, options.deckList)
     ui.launchGame(() => gameStore.newGame(options))
   } catch (failure) {
     error.value = failure.message

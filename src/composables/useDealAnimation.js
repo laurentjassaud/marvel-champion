@@ -1,9 +1,13 @@
 // La distribution des cartes à la mise en place d'une partie (nouvelle partie, « Recommencer ») : chaque carte
 // part de son paquet et se pose à sa place, une à une. Le méchant, la manigance principale et les autres
 // cartes Rencontre de la table sortent du paquet Rencontre, de haut en bas ; puis l'identité et les autres
-// cartes du joueur, puis la main, de gauche à droite, sortent du paquet du joueur. Une carte couchée (une
-// manigance) se couche en arrivant. Une fois tout posé, les cartes que la mise en place de l'identité a mises en
-// jeu (Griffes de Wolverine…) s'entourent un instant d'un filet bleu (ui.flashAfterDeal).
+// cartes du joueur sortent du paquet du joueur. Une carte couchée (une manigance) se couche en arrivant. Une
+// fois tout posé, les cartes que la mise en place de l'identité a mises en jeu (Griffes de Wolverine…)
+// s'entourent un instant d'un filet bleu (ui.flashAfterDeal).
+//
+// La main de départ ne vient qu'après, une fois la fenêtre du mulligan finie (gameStore.handAwaitsMulligan :
+// jusque-là le bandeau de la main est vide, HandStrip) : ses cartes sortent alors du paquet du joueur, de gauche
+// à droite, puis la carte que la mise en place de l'identité a ajoutée (le Bouclier de Captain America) s'allume.
 //
 // Animations Web (element.animate) des propriétés translate, scale et rotate : elles s'ajoutent au transform
 // des cartes (carte inclinée, éventail de la main) sans le remplacer. Elles ne bloquent rien : une carte prise
@@ -47,6 +51,12 @@ export function useDealAnimation() {
   watch(() => ui.scene, (scene, before) => {
     if (before === 'in' && !scene) deal()
   }, { flush: 'post' })
+  // la fenêtre du mulligan est finie : la main de départ vient d'entrer dans le bandeau, elle sort du paquet
+  watch(() => gameStore.handAwaitsMulligan, (awaits, before) => {
+    if (!before || awaits || gameStore.isReplaying) return
+    stop()
+    deal({ handOnly: true })
+  }, { flush: 'post' })
 
   // une carte prise pendant qu'elle arrive (glisser, appui long) se pose aussitôt : elle suit le doigt
   function landOnPress(event) {
@@ -58,8 +68,9 @@ export function useDealAnimation() {
   onMounted(() => window.addEventListener('pointerdown', landOnPress, true))
   onBeforeUnmount(() => window.removeEventListener('pointerdown', landOnPress, true))
 
-  function deal() {
-    const tableCards = [...document.querySelectorAll('.table > .card[data-id]')]
+  /** Distribue les cartes de la table et de la main (handOnly : celles de la main seulement, après le mulligan). */
+  function deal({ handOnly = false } = {}) {
+    const tableCards = handOnly ? [] : [...document.querySelectorAll('.table > .card[data-id]')]
     const handCards = [...document.querySelectorAll('.hand-row .card[data-id]')]
     if (!tableCards.length && !handCards.length) {
       ui.flushFlashAfterDeal()

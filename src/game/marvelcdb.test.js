@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseMarvelCdbLink, marvelCdbDefinition, entryTokensFromCardText, carriesTokensFromCardText, fetchMarvelCdbDeck, readMissingSetAsideCards, IMPORT_REVISION } from './marvelcdb.js'
-import { DEFINITION_BY_ID, DEFINITION_BY_CODE, addImportedDefinitions } from './data.js'
+import { DEFINITION_BY_ID, DEFINITION_BY_CODE, PRECON_DECKS, addImportedDefinitions } from './data.js'
 import * as E from './engine.js'
 
 const SITE = 'https://fr.marvelcdb.com'
@@ -288,6 +288,75 @@ describe('MarvelCDB : import', () => {
     expect(game.log.at(-1).text).toBe('Vilenie : une carte de boost face cachée pour « Elektra Natchios ».')
   })
 
+  it('mot-clé Départ (Innate Reflexes) : proposé avant le mulligan ; ajouté, il est la première carte de la main et compte dans sa taille', () => {
+    const layout = { width: 1200, height: 700, cardWidth: 80 }
+    const startingText = 'Starting. <i>(You may add this card to your hand before drawing your starting hand.)</i> Your hero gets +1 DEF.'
+    const reflexes = marvelCdbDefinition(card('60038', 'upgrade', 'protection', null, 'Innate Reflexes', { text: startingText, real_text: startingText }))
+    expect(reflexes.starting).toBe(true)
+    // « Départ. » en tête de phrase est le mot-clé ; « … votre main de départ. » ne l'est pas
+    expect(marvelCdbDefinition(card('99002', 'upgrade', 'justice', null, 'Y', { text: 'Départ. <i>(…)</i> +1 RÉF.' })).starting).toBe(true)
+    expect(marvelCdbDefinition(card('99001', 'event', 'justice', null, 'X', { text: 'Ajoutez-la avant de piocher votre main de départ.' })).starting).toBeUndefined()
+    // une fiche lue avant que l'import ne connaisse le mot-clé (révision 8) : reconnue par son code
+    const { starting, ...oldReflexes } = reflexes
+    addImportedDefinitions([{ ...oldReflexes, revision: 8 }])
+    expect(E.isStartingCard({ definitionId: 'cdb-60038' })).toBe(true)
+    addImportedDefinitions([reflexes])
+    expect(DEFINITION_BY_ID['cdb-60038'].starting).toBe(true)
+
+    const newGame = seed => {
+      let state = seed
+      E.setRandomSource(() => (state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296)
+      return E.newGame({
+        hero: 'spider_man', deckList: [...PRECON_DECKS.spider_man, ['cdb-60038', 1]], importedDefinitions: [reflexes],
+        scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'test'
+      }, layout)
+    }
+    const isReflexes = c => c.definitionId === 'cdb-60038'
+    const seeds = Array.from({ length: 40 }, (_, index) => index + 1)
+    const deckSeed = seeds.find(seed => E.cardsInZone(newGame(seed), 'playerDeck').some(isReflexes))
+    const handSeed = seeds.find(seed => E.cardsInZone(newGame(seed), 'hand').some(isReflexes))
+
+    // dans le paquet : la question attend la réponse, avant le mulligan
+    const game = newGame(deckSeed)
+    expect(game.startingCardChoice).toBe(true)
+    const [proposed] = E.startingCardsOf(game)
+    expect(E.startingCardsOf(game)).toHaveLength(1)
+    expect(proposed).toMatchObject({ definitionId: 'cdb-60038', zone: 'playerDeck' })
+    const handBefore = E.cardsInZone(game, 'hand').map(c => c.id)
+    const deckSize = E.cardsInZone(game, 'playerDeck').length
+    expect(E.chooseStartingCards(game, layout, [proposed.id])).toEqual([proposed])
+    // la première carte de la main, qui garde sa taille : la dernière carte piochée retourne dans le paquet
+    const hand = E.cardsInZone(game, 'hand')
+    expect(hand.map(c => c.id)).toEqual([proposed.id, ...handBefore.slice(0, -1)])
+    expect(hand).toHaveLength(E.handSize(game))
+    expect(proposed.faceUp).toBe(true)
+    expect(E.cardsInZone(game, 'playerDeck')).toHaveLength(deckSize)
+    expect(E.cardById(game, handBefore.at(-1)).zone).toBe('playerDeck')
+    expect(game.startingCardChoice).toBeUndefined()
+    expect(game.mulliganTaken).toBe(false)
+    expect(game.log.at(-1).text).toBe('Départ : « Innate Reflexes » rejoint votre main de départ, à la place d\'une carte piochée, remise dans le paquet ; le paquet est mélangé.')
+    // une seule réponse
+    expect(E.chooseStartingCards(game, layout, [proposed.id])).toEqual([])
+    // le mulligan peut la défausser
+    E.mulligan(game, layout, [proposed.id])
+    expect(proposed.zone).toBe('playerDiscard')
+    expect(E.cardsInZone(game, 'hand')).toHaveLength(E.handSize(game))
+
+    // laissée dans le paquet : la main ne change pas
+    const declined = newGame(deckSeed)
+    const declinedHand = E.cardsInZone(declined, 'hand').map(c => c.id)
+    expect(E.chooseStartingCards(declined, layout, [])).toEqual([])
+    expect(E.cardsInZone(declined, 'hand').map(c => c.id)).toEqual(declinedHand)
+    expect(declined.log.at(-1).text).toBe('Départ : « Innate Reflexes » reste dans le paquet.')
+    // le mulligan fait sans répondre : la question tombe
+    const skipped = newGame(deckSeed)
+    E.mulligan(skipped, layout, [])
+    expect(skipped.startingCardChoice).toBeUndefined()
+    // piochée dans la main de départ : déjà en main, pas de question
+    expect(newGame(handSeed).startingCardChoice).toBeUndefined()
+    E.setRandomSource(Math.random)
+  })
+
   it('Iron Fist : jetons Chi (cartes jouées, Manque de Chi, fin de la phase du joueur) et cartes Technique Temporaires', () => {
     const layout = { width: 1200, height: 700, cardWidth: 80 }
     const ironFist = marvelCdbDefinition(card('64001a', 'hero', 'hero', 'iron_fist', 'Iron Fist', { health: 11, hand_size: 5, linked_card: { code: '64001b', type_code: 'alter_ego', name: 'Danny Rand', hand_size: 6, health: 11 } }))
@@ -402,6 +471,29 @@ describe('MarvelCDB : import', () => {
     E.playToTable(game, layout, third)
     expect(third.zone).toBe('hand')
     expect(game.log.at(-1).text).toBe('« Traqué » jouée : aucun sbire dans le paquet Rencontre ni dans sa défausse, son coût additionnel ne peut être payé ; elle revient dans la main.')
+  })
+
+  it('New Recruits : ses 4 alliés Nouveau, hors de la liste du deck, sont lus avec lui, ou avant la partie pour un deck gardé', async () => {
+    const newAlly = (code, name) => card(code, 'ally', 'basic', null, name, { traits: 'New. X-Men.', text: 'Linked (New Recruits).' })
+    const allies = [newAlly('49033', 'Surge'), newAlly('49034', 'Anole'), newAlly('49035', 'Bling!'), newAlly('49036', 'Indra')]
+    const newRecruits = card('49020', 'player_side_scheme', 'leadership', null, 'New Recruits', { base_threat: 2 })
+    // un deck gardé avant : New Recruits sans ses alliés ; les fiches manquantes sont lues, une seule fois
+    addImportedDefinitions([marvelCdbDefinition(newRecruits)])
+    const savedApi = fakeApi(Object.fromEntries(allies.slice(0, 2).map(apiCard => [`card/${apiCard.code}.json`, apiCard])))
+    const savedDeck = [['01001a', 1], ['cdb-49020', 1]]
+    expect((await readMissingSetAsideCards('spider_man', savedApi.fetchFn, savedDeck)).map(d => d.name)).toEqual(['Surge', 'Anole'])
+    expect(await readMissingSetAsideCards('spider_man', savedApi.fetchFn)).toEqual([])
+    // un deck lu par son lien : les deux autres sont lues avec lui, sans entrer dans sa liste
+    const api = fakeApi({
+      'decklist/12.json': { name: 'Recrues', hero_code: '01001a', hero_name: 'Spider-Man', slots: { 49020: 1, '01088': 2 } },
+      ...Object.fromEntries([newRecruits, ...allies].map(apiCard => [`card/${apiCard.code}.json`, apiCard]))
+    })
+    const r = await fetchMarvelCdbDeck('12', api.fetchFn)
+    expect(api.calls.sort()).toEqual(['card/49035.json', 'card/49036.json', 'decklist/12.json'])
+    expect(r.deckList.map(([id]) => id)).not.toContain('cdb-49035')
+    expect(DEFINITION_BY_CODE['49036']).toMatchObject({ id: 'cdb-49036', name: 'Indra', type: 'ally' })
+    const s = E.newGame({ hero: r.hero, deckList: r.deckList, scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'Recrues' }, { width: 1200, height: 700, cardWidth: 80 })
+    expect(E.cardsInZone(s, 'heroSetAside').map(c => c.definitionId).sort()).toEqual(['cdb-49033', 'cdb-49034', 'cdb-49035', 'cdb-49036'])
   })
 
   it('Tornade : un deck sauvegardé sans ses cartes Climat les fait lire sur MarvelCDB avant la partie', async () => {

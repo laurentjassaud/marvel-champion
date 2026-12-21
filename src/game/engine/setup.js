@@ -1,6 +1,7 @@
 // Mise en place d'une partie : le héros et son deck (et les cartes qui commencent en jeu, rules.js
 // startsInPlay, ou dans les piles de l'identité du bandeau du joueur, heroPiles : cartes de côté, decks à part), le scénario (méchant, manigances, paquet Rencontre, mise en place de la manigance 1A), la main
-// de départ, puis le mulligan, première décision de la partie, et seulement ensuite la mise en place de
+// de départ (et, avant le mulligan, les cartes au mot-clé Départ que le joueur y ajoute : chooseStartingCards), puis
+// le mulligan, première décision de la partie, et seulement ensuite la mise en place de
 // l'identité qui ajoute une carte à la main (Bouclier de Captain America ; au choix du joueur pour T'Challa) ou
 // la met en jeu (la manigance annexe de joueur de Cable, au choix).
 
@@ -12,7 +13,7 @@ import { heroRules, scenarioRules } from '../rules.js'
 import { SAVED_GAME_VERSION } from '../savedGame.js'
 import {
   definitionOf, cardName, cardsInZone, isInScenarioDeck, plural, listInFrench, logMessage, random, randomIndex,
-  uniqueId, shuffleZone, activeVillainCard, startingThreatOf, identityCard, heroPilesOf, ofName, inHeroRow, CAPTIVES_ZONE
+  uniqueId, shuffleZone, moveToBottom, activeVillainCard, startingThreatOf, identityCard, heroPilesOf, ofName, inHeroRow, CAPTIVES_ZONE
 } from './state.js'
 import { SPOTS, nextEncounterSpot, nextHeroSpot } from './layout.js'
 import { moveCard, entryTokensText } from './moves.js'
@@ -242,7 +243,8 @@ export function newGame(options, layout) {
   if (companionDefinition) cardsInPlayAtStart.unshift(`« ${companionDefinition.backName ?? companionDefinition.name} »`)
   const campaignNote = putCampaignCardsInPlay(game, layout, campaignCards, addCard)
   // les piles de l'identité (rules.js heroPiles : Aura de la Mort de Valkyrie, deck Climat de Tornade, decks
-  // Travaux et Dons d'Hercule, deck Sens de Daredevil…), dans le bandeau du joueur
+  // Travaux et Dons d'Hercule, deck Sens de Daredevil…), dans le bandeau du joueur, et les cartes liées d'une carte
+  // du deck, de côté (rules.js LINKED_CARDS : les 4 alliés Nouveau de New Recruits)
   const { texts: cardsAsideAtStart, missing: cardsAsideMissing } = putStartingCardsAside(game, addCard)
   // l'« Une fois révélé » de la première étape du méchant, une fois le paquet Rencontre prêt : en expert,
   // Rhino (II) commence la partie et révèle Casser et Emporter (rules.js villainStages)
@@ -263,6 +265,9 @@ export function newGame(options, layout) {
   // la mise en place a pu poser sur la table des cartes du paquet du joueur (moveCard ferme alors le
   // mulligan) : il reste à faire
   game.mulliganTaken = false
+  // une carte au mot-clé Départ restée dans le paquet (Innate Reflexes) : la fenêtre du mulligan demande d'abord si
+  // elle rejoint la main de départ (chooseStartingCards)
+  if (startingCardsOf(game).length) game.startingCardChoice = true
 
   logStartOfGame(game, {
     heroDefinition, scenario, firstVillain, startingHandSize, cardsInPlayAtStart, cardsAsideAtStart, cardsAsideMissing, setupReport,
@@ -378,10 +383,12 @@ function putStartingCardsInPlay(game, layout, entries) {
 /**
  * Remplit les piles de l'identité (rules.js heroPiles, heroPilesOf) : chaque exemplaire du deck, plus ceux qui
  * manquent pour en avoir `copies` (les 6 Pris Dans la Glace d'Iceberg, les decks Climat, Travaux, Dons et Sens,
- * hors du deck sur MarvelCDB) ; face cachée ou visible selon la pile, mélangée si elle l'est. Une carte hors du
- * deck que la table ne connaît pas (sa fiche n'a pas pu être lue sur MarvelCDB : stores/game.js,
- * ensureHeroSetAsideCards) est comptée dans `missing`. Rend {texts, missing} ; texts, pour le message de début
- * de partie : « « Aura de la Mort » de côté », « 6 « Pris Dans la Glace » de côté », « le deck Travaux (3 cartes) ».
+ * hors du deck sur MarvelCDB ; les alliés Nouveau de New Recruits, rules.js LINKED_CARDS) ; face cachée ou visible
+ * selon la pile, mélangée si elle l'est (tous les decks à part :
+ * state.js heroPilesOf). Une carte hors du deck que la table ne connaît pas (sa fiche n'a pas pu être lue sur
+ * MarvelCDB : stores/game.js, ensureHeroSetAsideCards) est comptée dans `missing`. Rend {texts, missing} ; texts,
+ * pour le message de début de partie : « « Aura de la Mort » de côté », « 6 « Pris Dans la Glace » de côté », « le
+ * deck Travaux mélangé (3 cartes) », « la pile Versions (2 cartes) ».
  */
 function putStartingCardsAside(game, addCard) {
   const texts = []
@@ -405,7 +412,7 @@ function putStartingCardsAside(game, addCard) {
     for (const card of cards) card.faceUp = !pile.faceDown
     if (pile.shuffled) shuffleZone(game, pile.zone)
     if (!cards.length) continue
-    const pileName = `${pile.isDeck ? 'le deck' : 'la pile'} ${pile.label}`
+    const pileName = `${pile.isDeck ? 'le deck' : 'la pile'} ${pile.label}${pile.shuffled && cards.length > 1 ? ' mélangé' : ''}`
     texts.push(pile.label === 'De côté' ? `${listInFrench(names)} de côté` : `${pileName} (${plural(cards.length, 'carte')})`)
   }
   return { texts, missing }
@@ -723,12 +730,75 @@ export function chooseIdentitySetupCard(game, layout, cardId) {
 }
 
 /**
+ * Les cartes au mot-clé Départ par leur code MarvelCDB, pour les fiches lues avant que l'import ne lise ce mot-clé
+ * (révision 9 de marvelcdb.js, champ `starting`) : Innate Reflexes (Fear No Evil), Innate Aggression, Innate
+ * Perception et Innate Inspiration (Jessica Jones).
+ */
+const STARTING_CODES = new Set(['60038', '61034', '61036', '61037'])
+/** La carte a le mot-clé Départ (« Starting. »). */
+export const isStartingCard = card => !!definitionOf(card).starting || STARTING_CODES.has(definitionOf(card).code)
+
+/**
+ * Les cartes au mot-clé Départ restées dans le paquet une fois la main de départ piochée, une par fiche : « vous
+ * pouvez ajouter cette carte à votre main avant de piocher votre main de départ » (Innate Reflexes). La fenêtre du
+ * mulligan les propose d'abord (startingCardChoice, chooseStartingCards). Une carte piochée est déjà dans la main.
+ */
+export function startingCardsOf(game) {
+  const candidates = []
+  for (const card of cardsInZone(game, 'playerDeck')) {
+    const isNewDefinition = !candidates.some(candidate => candidate.definitionId === card.definitionId)
+    if (isNewDefinition && isStartingCard(card)) candidates.push(card)
+  }
+  return candidates
+}
+
+/**
+ * La réponse à la question du mot-clé Départ, avant le mulligan (startingCardChoice) : les cartes choisies parmi
+ * startingCardsOf deviennent les premières cartes de la main de départ. Elles comptent dans la taille de main
+ * (livret de Fear No Evil : « That card does count against their hand size and can be discarded for the
+ * mulligan ») : autant de cartes piochées, les dernières, retournent dans le paquet, qui est mélangé (il a été
+ * fouillé). [] : aucune, elles restent dans le paquet. Le mulligan peut ensuite les défausser. Rend les cartes
+ * ajoutées.
+ */
+export function chooseStartingCards(game, layout, cardIds) {
+  if (!game.startingCardChoice) return []
+  delete game.startingCardChoice
+  const candidates = startingCardsOf(game)
+  const chosen = candidates.filter(card => cardIds.includes(card.id))
+  if (!chosen.length) {
+    const names = listInFrench(candidates.map(card => `« ${cardName(card)} »`))
+    if (candidates.length) logMessage(game, `Départ : ${names} ${candidates.length > 1 ? 'restent' : 'reste'} dans le paquet.`)
+    return []
+  }
+  // les cartes piochées en trop une fois les cartes Départ comptées (aucune si le paquet n'a pas pu remplir la main)
+  const hand = cardsInZone(game, 'hand')
+  const excess = Math.min(hand.length, Math.max(0, hand.length + chosen.length - handSize(game)))
+  const returned = hand.slice(hand.length - excess)
+  for (const card of returned) moveCard(game, card, 'playerDeck', {}, true)
+  // les premières cartes de la main, dans l'ordre proposé
+  for (const card of [...chosen].reverse()) {
+    moveCard(game, card, 'hand', {}, true)
+    moveToBottom(game, card)
+  }
+  shuffleZone(game, 'playerDeck')
+  const several = chosen.length > 1
+  const names = listInFrench(chosen.map(card => `« ${cardName(card)} »`))
+  const place = returned.length
+    ? `, à la place ${returned.length > 1 ? `de ${returned.length} cartes piochées, remises` : "d'une carte piochée, remise"} dans le paquet`
+    : ''
+  logMessage(game, `Départ : ${names} ${several ? 'rejoignent' : 'rejoint'} votre main de départ${place} ; le paquet est mélangé.`, true)
+  return chosen
+}
+
+/**
  * Mulligan officiel, la première décision de la partie : défausse les cartes choisies, puis complète la main
  * jusqu'à la taille de main ; garder sa main est aussi un choix de mulligan, il ne se fait qu'une fois. La
  * mise en place de l'identité vient ensuite (applyIdentitySetup) : la carte qu'elle met en main ne compte
- * pas dans la main de départ. Rend le nombre de cartes défaussées.
+ * pas dans la main de départ. Une question du mot-clé Départ restée sans réponse tombe. Rend le nombre de cartes
+ * défaussées.
  */
 export function mulligan(game, layout, cardIds) {
+  delete game.startingCardChoice
   const discarded = cardsInZone(game, 'hand').filter(card => cardIds.includes(card.id))
   if (discarded.length) {
     for (const card of discarded) moveCard(game, card, 'discard', {}, true)

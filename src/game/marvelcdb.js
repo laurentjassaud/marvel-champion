@@ -9,8 +9,8 @@
 // même format : seule change la façon de lire une carte (cardOf) et la provenance de sa fiche (origin).
 
 import { parseMarvelCdbDeck } from './engine.js'
-import { CARD_DEFINITIONS, DEFINITION_BY_CODE, addImportedDefinitions } from './data.js'
-import { heroPileCodes, unavailableHeroOf, heroRules } from './rules.js'
+import { CARD_DEFINITIONS, DEFINITION_BY_CODE, addImportedDefinitions, deckListCodes } from './data.js'
+import { heroPileCodes, unavailableHeroOf, heroRules, linkedCardCodes } from './rules.js'
 import { attachRuleOf } from './attachRules.js'
 import { HAS_MC4DB_RELAY, MC4DB_SITE_URL, askRelay, mc4dbFrenchPackOf, marvelCdbSetOf } from './mc4dbRelay.js'
 
@@ -21,10 +21,11 @@ const API_URL = `${SITE_URL}/api/public`
  * information (2 : le verso des cartes recto verso sous un seul code, Intangible / Dense ; 4 : la règle des cartes
  * qui s'attachent, attachTo et attachBonus ; 5 : les personnages qui reçoivent des jetons, carriesTokens ; 6 : les cartes
  * Temporaires, temporary ; 7 : les boîtes que MarvelCDB n'a qu'en anglais, lues en français sur MC4DB, Iron Fist ;
- * 8 : Elektra aussi). Une fiche plus ancienne, gardée avec un deck ou une partie, est relue sur l'API au prochain
- * import du deck, et remplacée (addImportedDefinitions, data.js). Sans `revision` : la version 1.
+ * 8 : Elektra aussi ; 9 : le mot-clé Départ, starting). Une fiche plus ancienne, gardée avec un deck ou une partie,
+ * est relue sur l'API au prochain import du deck, et remplacée (addImportedDefinitions, data.js). Sans `revision` :
+ * la version 1.
  */
-export const IMPORT_REVISION = 8
+export const IMPORT_REVISION = 9
 
 /** La table connaît cette carte, à jour : une carte de ses boîtes, ou lue sur MarvelCDB par cette version de l'import. */
 function isKnownCode(code) {
@@ -61,6 +62,8 @@ const ENGLISH_ENTRY_TOKENS = /(?:\bUses \(|enters? play with )(\d+)(?:\[per_hero
 // anglais : « When Revealed: Place an additional 1[per_hero] threat here » (pas un « When Revealed (Norman
 // Osborn) », qui pose une condition), ou le mot-clé « Hinder 2[per_hero] » (Entrave).
 const ENGLISH_EXTRA_THREAT = /<b>When Revealed<\/b>: Place an additional (\d+)\s*\[per_hero\] threat here|\bHinder (\d+)\s*\[per_hero\]/i
+/** Le mot-clé Départ (« Starting. »), au début du texte ou d'une phrase. */
+const STARTING_KEYWORD = /(?:^|[.>]\s*)(?:Starting|Départ)\./
 /** "3" → 3, "un" / "une" → 1. */
 const countFromWord = word => (/^une?$/i.test(word) ? 1 : Number(word))
 
@@ -142,6 +145,9 @@ export function marvelCdbDefinition(apiCard, origin = MARVELCDB_ORIGIN) {
   if (frenchToughness || englishToughness) definition.toughness = true
   // mot-clé Temporaire (« Temporary. » : les Technique d'Iron Fist) : défaussée à la fin du round (engine/heroAbilities.js)
   if (/(^|[\s.>])(Temporary|Temporaire)(?=[\s.,<]|$)/.test(`${apiCard.real_text ?? ''} ${apiCard.text ?? ''}`)) definition.temporary = true
+  // mot-clé Départ (« Starting. » : Innate Reflexes) : la carte peut rejoindre la main de départ (engine/setup.js) ;
+  // en tête d'une phrase, pour ne pas prendre « … votre main de départ. »
+  if ([apiCard.real_text, apiCard.text].some(text => STARTING_KEYWORD.test(text ?? ''))) definition.starting = true
   Object.assign(definition, entryTokensFromCardText(apiCard))
   // un allié ou un sbire qui reçoit des jetons pendant la partie (Bishop et ses jetons Énergie)
   Object.assign(definition, carriesTokensFromCardText(type, apiCard))
@@ -306,9 +312,11 @@ export async function readOnlineDeck(apiDeck, cards, onProgress = () => {}) {
     }
   }
 
-  // les autres cartes absentes de la table ; une réimpression est la carte qu'elle reproduit (la nôtre,
-  // sinon la première impression, qui a l'image)
-  const unknownCodes = Object.keys(apiDeck.slots).filter(code => !isKnownCode(code) && !definitionsByCode.has(code))
+  // les autres cartes absentes de la table, et les cartes liées que des cartes du deck amènent hors de sa liste
+  // (rules.js LINKED_CARDS : les 4 alliés Nouveau de New Recruits) ; une réimpression est la carte qu'elle reproduit
+  // (la nôtre, sinon la première impression, qui a l'image)
+  const deckCodes = Object.keys(apiDeck.slots)
+  const unknownCodes = [...new Set([...deckCodes, ...linkedCardCodes(deckCodes)])].filter(code => !isKnownCode(code) && !definitionsByCode.has(code))
   const readUnknownCard = async code => {
     const found = await cards.cardOf(code)
     if (!found) return
@@ -339,15 +347,17 @@ export async function readOnlineDeck(apiDeck, cards, onProgress = () => {}) {
 
 /**
  * Les cartes des piles d'un héros lu sur MarvelCDB qui ne sont pas dans son deck (rules.js heroPiles, entrées avec
- * `copies` : le deck Climat de Tornade, les Pris Dans la Glace d'Iceberg, les decks d'Hercule et de Daredevil), lues
+ * `copies` : le deck Climat de Tornade, les Pris Dans la Glace d'Iceberg, les decks d'Hercule et de Daredevil), et les
+ * cartes liées qu'amènent des cartes de son deck (rules.js LINKED_CARDS : les alliés Nouveau de New Recruits), lues
  * sur MarvelCDB quand la table ne les connaît pas encore : un deck sauvegardé, ou une partie, d'avant que l'import
  * ne les lise avec le deck.
  * Elles rejoignent les fiches de la table (addImportedDefinitions). Rend les fiches lues ([] sans réseau).
  *   fetchFunction  la fonction d'appel réseau (les tests en donnent une fausse)
+ *   deckList       la liste du deck ([identifiant de carte, exemplaires][]), pour ses cartes liées
  */
-export async function readMissingSetAsideCards(hero, fetchFunction = url => fetch(url)) {
+export async function readMissingSetAsideCards(hero, fetchFunction = url => fetch(url), deckList = []) {
   const cards = marvelCdbCards(fetchFunction)
-  const codes = heroPileCodes(hero, { outsideDeck: true }).filter(code => !DEFINITION_BY_CODE[code])
+  const codes = [...new Set([...heroPileCodes(hero, { outsideDeck: true }), ...linkedCardCodes(deckListCodes(deckList))])].filter(code => !DEFINITION_BY_CODE[code])
   const found = (await Promise.all(codes.map(code => cards.cardOf(code)))).filter(Boolean)
   const definitions = found.map(({ apiCard, origin }) => marvelCdbDefinition(apiCard, origin))
   addImportedDefinitions(definitions)

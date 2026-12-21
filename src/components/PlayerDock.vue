@@ -19,7 +19,8 @@ import { useUiStore } from '../stores/ui.js'
 
 const gameStore = useGameStore()
 const ui = useUiStore()
-const handCount = computed(() => gameStore.cardsIn('hand').length)
+// la main de départ, avant le mulligan, n'est pas encore dans le bandeau (HandStrip)
+const handCount = computed(() => (gameStore.handAwaitsMulligan ? 0 : gameStore.cardsIn('hand').length))
 // Les Démolisseurs : plusieurs méchants. Le début du libellé (« Phase du ») disparaît sur les écrans moins larges.
 const villainPhaseStart = computed(() => (gameStore.game?.crew ? 'Phase des ' : 'Phase du '))
 const villainPhaseNoun = computed(() => (gameStore.game?.crew ? 'méchants' : 'méchant'))
@@ -29,9 +30,12 @@ const atEnd = computed(() => !!gameStore.replay && gameStore.replay.position >= 
 
 /** La bulle d'aide d'une pile de l'identité : ce que fait un clic. */
 function heroPileTitle(pile) {
-  if (pile.toEncounter) return `Deck ${pile.label} · clic : mélanger la carte du dessus dans le paquet Rencontre`
-  if (!pile.playsTop) return 'Cartes mises de côté par votre identité · clic : voir · glissez la carte du dessus sur la table pour la jouer'
-  return `Deck ${pile.label} · clic : mettre en jeu la carte du dessus${pile.faceDown ? '' : ' · appui long ou clic droit : voir le deck'}`
+  // un deck à part (Climat, Travaux, Dons, Sens, Ninja) : son menu, au clic droit ou à l'appui long (useCardMenu)
+  const menu = ' · appui long ou clic droit : mélanger, inspecter le deck'
+  if (pile.toEncounter) return `Deck ${pile.label} · clic : mélanger la carte du dessus dans le paquet Rencontre${menu}`
+  if (pile.playsTop) return `Deck ${pile.label} · clic : mettre en jeu la carte du dessus${menu}`
+  if (pile.isDeck) return `Deck ${pile.label} · clic : voir · glissez la carte du dessus sur la table pour la jouer${menu}`
+  return 'Vos cartes mises de côté · clic : voir · glissez la carte du dessus sur la table pour la jouer'
 }
 
 /** Tire une carte de la main au hasard et, sur téléphone (la main y défile), la fait venir à l'écran. */

@@ -53,7 +53,10 @@
 //                                           Tornade), que l'import de MarvelCDB lit dans la boîte du héros
 //                            label          son nom (« De côté » par défaut ; « Climat », « Travaux », « Sens »)
 //                            faceDown       ses cartes sont face cachée (les decks d'Hercule)
-//                            shuffled       elle est mélangée à la mise en place (Hercule, Daredevil)
+//                            shuffled       false : un deck à part qui n'est pas mélangé à la mise en place ; tous
+//                                           les autres le sont (Climat, Travaux, Dons, Sens, Ninja), pas une pile
+//                                           (deck: false) ni « De côté » (engine/state.js heroPilesOf). Le clic droit
+//                                           sur un deck à part : son action, Mélanger, Inspecter le deck
 //                            playsTop       un clic met en jeu sa carte du dessus, à côté de l'identité (Travaux
 //                                           et Dons d'Hercule, Sens de Daredevil) ; sinon il ouvre la pile
 //                            returnsUnder   une de ses cartes qui quitte le jeu y retourne, dessous (Daredevil :
@@ -66,7 +69,8 @@
 //                            toEncounter    un clic mélange sa carte du dessus dans le paquet Rencontre (Ninja :
 //                                           « mélangez la carte du dessus du deck Ninja dans le paquet Rencontre »)
 //                          « Mettre de côté » (X) range une de ses cartes dans sa pile. Elles s'allument un instant
-//                          une fois les cartes distribuées.
+//                          une fois les cartes distribuées. Les cartes liées d'une carte du deck (LINKED_CARDS : les
+//                          alliés Nouveau de New Recruits) rejoignent la pile « De côté », quel que soit le héros.
 //   identity               l'identité d'un héros lu sur MarvelCDB, assemblée à l'import avec d'autres cartes de sa
 //                          boîte (marvelcdb.js assembleIdentity) :
 //                            thirdFace      sa troisième face, une autre forme héros (Archangel d'Angel : '42001c'),
@@ -228,7 +232,7 @@ export const IMPORTED_HERO_RULES = {
   // Tornade : son deck Climat (4 soutiens, hors de la liste du deck sur MarvelCDB, que l'import lit dans sa boîte)
   // est sa pile du bandeau ; après le mulligan, elle en met un en jeu, au choix
   storm: {
-    automated: ['Mise en place d\'Ororo Munroe : son deck Climat (Ciel Dégagé, Ouragan, Orage, Blizzard) est la pile « Climat » du bandeau du joueur ; après le mulligan, vous choisissez le soutien Climat qui entre en jeu. Contrôle Climatique : glissez un autre soutien de la pile sur la table, « Mettre de côté » (X) y range l\'ancien.'],
+    automated: ['Mise en place d\'Ororo Munroe : son deck Climat (Ciel Dégagé, Ouragan, Orage, Blizzard), mélangé, est la pile « Climat » du bandeau du joueur ; après le mulligan, vous choisissez le soutien Climat qui entre en jeu. Contrôle Climatique : glissez un autre soutien de la pile sur la table, « Mettre de côté » (X) y range l\'ancien.'],
     heroPiles: [{ label: 'Climat', cards: [{ code: '36002', copies: 1 }, { code: '36003', copies: 1 }, { code: '36004', copies: 1 }, { code: '36005', copies: 1 }] }],
     setupCard: { type: 'support', zones: ['heroSetAside'], fromText: 'du deck Climat', label: 'un soutien Climat', intoPlay: true }
   },
@@ -262,8 +266,8 @@ export const IMPORTED_HERO_RULES = {
   hercules: {
     automated: ['Mise en place d\'Hercule : ses decks Travaux et Dons, mélangés et face cachée, sont les piles « Travaux » et « Dons » du bandeau du joueur. Nouveaux Travaux d\'Hercule (clic sur « Travaux ») : révèle la carte du dessus ; Expiation (clic sur « Dons ») : met en jeu la carte du dessus.'],
     heroPiles: [
-      { label: 'Travaux', cards: [{ code: '59002', copies: 1 }, { code: '59003', copies: 1 }, { code: '59004', copies: 1 }], faceDown: true, shuffled: true, playsTop: true },
-      { label: 'Dons', cards: [{ code: '59005', copies: 1 }, { code: '59006', copies: 1 }, { code: '59007', copies: 1 }], faceDown: true, shuffled: true, playsTop: true }
+      { label: 'Travaux', cards: [{ code: '59002', copies: 1 }, { code: '59003', copies: 1 }, { code: '59004', copies: 1 }], faceDown: true, playsTop: true },
+      { label: 'Dons', cards: [{ code: '59005', copies: 1 }, { code: '59006', copies: 1 }, { code: '59007', copies: 1 }], faceDown: true, playsTop: true }
     ]
   },
   // Daredevil : son deck Sens (5 améliorations, hors de la liste du deck sur MarvelCDB), mélangé, face visible
@@ -271,7 +275,7 @@ export const IMPORTED_HERO_RULES = {
   daredevil: {
     automated: ['Mise en place de Matt Murdock : son deck Sens, mélangé et face visible, est la pile « Sens » du bandeau du joueur. Sens Surhumains (clic sur la pile) : met en jeu la carte du dessus (payez son coût) ; une amélioration Sens qui quitte le jeu retourne sous le deck.'],
     heroPiles: [
-      { label: 'Sens', cards: [{ code: '60002', copies: 1 }, { code: '60003', copies: 1 }, { code: '60004', copies: 1 }, { code: '60005', copies: 1 }, { code: '60006', copies: 1 }], shuffled: true, playsTop: true, returnsUnder: true }
+      { label: 'Sens', cards: [{ code: '60002', copies: 1 }, { code: '60003', copies: 1 }, { code: '60004', copies: 1 }, { code: '60005', copies: 1 }, { code: '60006', copies: 1 }], playsTop: true, returnsUnder: true }
     ]
   },
   // une manigance annexe de joueur est lue sur MarvelCDB comme une manigance annexe (type side_scheme) ; dans le
@@ -294,7 +298,7 @@ export const IMPORTED_HERO_RULES = {
     ],
     villainous: true,
     heroPiles: [
-      { label: 'Ninja', cards: [{ code: '63002', copies: 2 }, { code: '63003', copies: 2 }, { code: '63004', copies: 2 }], faceDown: true, shuffled: true, encounter: true, shufflesIn: true, toEncounter: true }
+      { label: 'Ninja', cards: [{ code: '63002', copies: 2 }, { code: '63003', copies: 2 }, { code: '63004', copies: 2 }], faceDown: true, encounter: true, shufflesIn: true, toEncounter: true }
     ]
   },
   // Iron Fist : ses jetons Chi, sur l'identité, et ses cartes Technique, Temporaires sauf sous forme d'alter ego
@@ -340,6 +344,23 @@ export const heroPileCodes = (heroId, { outsideDeck = false } = {}) => (heroRule
   .flatMap(pile => pile.cards ?? [])
   .filter(entry => !outsideDeck || (typeof entry !== 'string' && entry.copies))
   .map(entry => (typeof entry === 'string' ? entry : entry.code))
+
+/**
+ * Cartes de joueur qui amènent des cartes liées (mot-clé « Linked (…) » de ces cartes), par le code MarvelCDB de la
+ * carte qui les amène : quand le deck la contient, ses cartes liées commencent de côté, dans la pile « De côté » du
+ * bandeau du joueur (celle de l'identité si elle en a une : Malicia, Iceberg ; sinon une pile de plus, s'il reste
+ * une place). Chaque carte liée : {code, copies}, comme une entrée de heroPiles ; la mise en place crée les
+ * exemplaires que le deck n'a pas, et l'import de MarvelCDB les lit avec le deck (engine/state.js heroPilesOf).
+ */
+export const LINKED_CARDS = {
+  // New Recruits (Magneto, Commandement) : « Une fois vaincue : chaque joueur choisit 1 allié Nouveau mis de côté
+  // et l'ajoute à sa main » ; ses 4 alliés Nouveau, « Linked (New Recruits) »
+  49020: [{ code: '49033', copies: 1 }, { code: '49034', copies: 1 }, { code: '49035', copies: 1 }, { code: '49036', copies: 1 }]
+}
+/** Les cartes liées qu'amènent les cartes de ces codes MarvelCDB (LINKED_CARDS) : [{code, copies}], sans doublon. */
+export const linkedCardEntries = codes => [...new Set(codes)].flatMap(code => LINKED_CARDS[code] ?? [])
+/** Les codes MarvelCDB des cartes liées qu'amènent les cartes de ces codes (LINKED_CARDS). */
+export const linkedCardCodes = codes => linkedCardEntries(codes).map(entry => entry.code)
 
 /* ---------------------------------------------------------------------------------------------------- */
 /* Scénarios                                                                                             */
