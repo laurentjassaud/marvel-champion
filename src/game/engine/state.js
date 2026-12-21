@@ -262,8 +262,12 @@ export const revealHint = card => {
   if (isShadowOfThePast(card.definitionId)) return ' Clic droit sur la carte → Mettre en jeu la Némésis.'
   return REVEAL_HINTS[card.definitionId] ?? ''
 }
-/** Rappels d'autres cartes révélées, par identifiant : ce que leur « Une fois révélée » demande (The Hood, Le Lézard, Le Vautour). */
+/**
+ * Rappels d'autres cartes révélées, par identifiant : ce que leur « Une fois révélée » demande (The Hood, Vermine, Le
+ * Lézard, Le Vautour) ; aussi quand la table les met en jeu elle-même (villains.js revealCardFromEncounter).
+ */
 const REVEAL_HINTS = {
+  'vrm-21': ' Une fois révélée : placez sur elle autant de menaces de plus qu\'il y en a sur les sbires RAT en jeu (clic droit → Menace +1, ou la touche M).', // Porteur de Peste
   'hod-12': ' Une fois révélée : clic droit sur The Hood → Mélanger un set de côté, puis → Tricherie ; retirez ensuite cette carte de la partie.', // Opération de Recrutement
   'lez-25': ' Une fois révélée : placez 1 menace de plus sur elle pour chaque carte REPTILE en jeu (clic droit → Menace +1, ou la touche M).', // Recherches sur les Reptiles
   'vtr-17': ' Une fois révélée : placez 1 menace de plus sur elle pour chaque personnage qui a moins de la moitié de ses PV (clic droit → Menace +1, ou la touche M).' // Un Festin pour Vautours

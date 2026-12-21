@@ -347,6 +347,63 @@ describe('MarvelCDB : import', () => {
     expect(game.log.at(-1).text).toMatch(/1 jeton Chi sur « Manque de Chi » à la place ; à 4, elle est défaussée\.$/)
   })
 
+  it('Tigra : Traqué et Moon Knight, joués de la main, mettent en jeu un sbire du paquet Rencontre ou de sa défausse ; Traqué s\'attache à lui', () => {
+    const layout = { width: 1200, height: 700, cardWidth: 80 }
+    const tigra = marvelCdbDefinition(card('56001a', 'hero', 'hero', 'tigra', 'Tigra', { health: 11, hand_size: 5, linked_card: { code: '56001b', type_code: 'alter_ego', name: 'Greer Nelson', hand_size: 6, health: 11 } }))
+    const hunted = marvelCdbDefinition(card('56007', 'upgrade', 'hero', 'tigra', 'Traqué', {
+      real_name: 'Hunted', quantity: 3, traits: 'Condition.',
+      real_text: '[star] As an additional cost to play this upgrade, search the encounter deck and discard pile for a minion and put it into play engaged with you. Attach Hunted to that minion and stun it.\n<b>Interrupt</b>: When attached minion is defeated, ready Tigra.'
+    }))
+    const moonKnight = marvelCdbDefinition(card('56002', 'ally', 'hero', 'tigra', 'Moon Knight', {
+      health: 3, real_text: '<b>Forced Response</b>: After Moon Knight enters play, search the encounter deck and discard pile for a minion and put it into play engaged with you. Stun and confuse that minion.'
+    }))
+    // sa fiche ne dit pas « Attach to » : elle ne se lâche pas sur un sbire, c'est la table qui l'attache
+    expect(hunted.attachTo).toBeUndefined()
+    addImportedDefinitions([tigra, hunted, moonKnight])
+    const deck = E.newGame({ hero: 'spider_man', deckList: [['01001a', 1], ['01088', 3]], scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'x' }, layout).setup.deckList.slice(1)
+    const game = E.newGame({ hero: 'tigra', deckList: [['cdb-56001a', 1], ['cdb-56007', 3], ['cdb-56002', 1], ...deck], scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'Tigra' }, layout)
+    const knight = game.cards.find(c => c.definitionId === 'cdb-56002')
+    const [first, second, third] = game.cards.filter(c => c.definitionId === 'cdb-56007')
+    const isMinion = c => DEFINITION_BY_ID[c.definitionId].type === 'minion'
+    const toHand = c => E.moveCard(game, c, 'hand', {}, true)
+    // jouée (double-clic) : le sbire du dessus du paquet Rencontre, sonné, porte Traqué
+    const top = E.cardsInZone(game, 'encounterDeck').filter(isMinion).at(-1)
+    toHand(first)
+    E.playToTable(game, layout, first)
+    expect(top).toMatchObject({ zone: 'table', faceUp: true, stunned: true })
+    expect(first).toMatchObject({ zone: 'table', faceUp: true, attachedToId: top.id })
+    expect(game.log.at(-1).text).toBe(`« Traqué » jouée : « ${E.cardName(top)} » (sbire), pris dans le paquet Rencontre, entre en jeu engagé avec vous, avec une carte d'état Sonné ; « Traqué » lui est attachée ; paquet Rencontre mélangé.`)
+    // le sbire vaincu emmène Traqué dans la défausse du joueur
+    E.moveCard(game, top, 'discard', { layout })
+    expect(top.zone).toBe('encounterDiscard')
+    expect(first.zone).toBe('playerDiscard')
+    // plus de sbire dans le paquet : glissée sur la table, elle prend celui de la défausse Rencontre
+    for (const minion of E.cardsInZone(game, 'encounterDeck').filter(isMinion)) E.moveCard(game, minion, 'setAside', {}, true)
+    toHand(second)
+    E.moveCard(game, second, 'table', { x: 500, y: 500, layout })
+    expect(top).toMatchObject({ zone: 'table', stunned: true })
+    expect(second.attachedToId).toBe(top.id)
+    expect(game.log.at(-1).text).toMatch(/\(sbire\), pris dans la défausse Rencontre, entre en jeu/)
+    // Moon Knight, réponse forcée : le sbire entre en jeu sonné et désorienté, sans rien d'attaché
+    E.moveCard(game, top, 'discard', { layout })
+    toHand(knight)
+    E.playToTable(game, layout, knight)
+    expect(top).toMatchObject({ zone: 'table', stunned: true, confused: true })
+    expect(E.cardsInZone(game, 'table').filter(c => c.attachedToId === top.id)).toEqual([])
+    expect(game.log.at(-1).text).toBe(`« Moon Knight » jouée : « ${E.cardName(top)} » (sbire), pris dans la défausse Rencontre, entre en jeu engagé avec vous, avec les cartes d'état Sonné et Désorienté ; paquet Rencontre mélangé.`)
+    // sans sbire, Moon Knight reste en jeu : ce n'est pas un coût
+    E.moveCard(game, top, 'setAside', {}, true)
+    toHand(knight)
+    E.playToTable(game, layout, knight)
+    expect(knight.zone).toBe('table')
+    expect(game.log.at(-1).text).toBe('« Moon Knight » jouée : aucun sbire dans le paquet Rencontre ni dans sa défausse.')
+    // Traqué, sans sbire : son coût ne se paie pas, elle revient dans la main
+    toHand(third)
+    E.playToTable(game, layout, third)
+    expect(third.zone).toBe('hand')
+    expect(game.log.at(-1).text).toBe('« Traqué » jouée : aucun sbire dans le paquet Rencontre ni dans sa défausse, son coût additionnel ne peut être payé ; elle revient dans la main.')
+  })
+
   it('Tornade : un deck sauvegardé sans ses cartes Climat les fait lire sur MarvelCDB avant la partie', async () => {
     const storm = { id: 'cdb-36001a', code: '36001a', name: 'Tornade', type: 'hero', faction: 'hero', set: 'storm', quantity: 1, hitPoints: 10, handSize: 5, backName: 'Ororo Munroe', backType: 'alter_ego', backHandSize: 6 }
     addImportedDefinitions([storm])

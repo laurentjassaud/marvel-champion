@@ -15,7 +15,8 @@ import { octgnKeyHandler } from './octgnKeys.js'
  * Un groupe sélectionné au lasso : T, F (révéler ses cartes face cachée), H, X et Suppr agissent sur toutes ses
  * cartes, sauf si la souris est sur une carte qui n'en fait pas partie ; Échap le désélectionne.
  * Ctrl+Z (⌘Z sur Mac) annule la dernière action (stores/game.js undoLastAction).
- * Rien pendant la saisie dans un champ, quand une fenêtre est ouverte, ou avant la première partie.
+ * Rien pendant la saisie dans un champ, quand une fenêtre est ouverte, ou avant la première partie ; avec une carte en
+ * plein écran, seul Échap compte (il la referme).
  * Pendant la lecture d'une partie chargée (stores/gameReplay.js), seules ces touches comptent : ← et → (étape
  * précédente, suivante), Espace (lecture, pause), Origine et Fin (début, fin de la partie), Échap et ?.
  */
@@ -40,6 +41,11 @@ export function useKeyboard() {
   function onKeyDown(event) {
     // pendant le changement de scène de « Lancer la partie », la fenêtre s'en va d'elle-même : rien à faire
     if (ui.scene) return
+    // la carte en plein écran (CardFullscreen) : Échap la referme, les autres raccourcis ne font rien
+    if (ui.fullscreenCardId) {
+      if (event.key === 'Escape') ui.closeFullscreenCard()
+      return
+    }
     // les raccourcis d'OCTGN, cochés dans la fenêtre d'aide : une touche qu'ils prennent s'arrête là (pas pendant la
     // lecture d'une partie chargée : elle ne se joue pas)
     if (ui.octgnShortcuts && !gameStore.isReplaying && handleOctgnKey(event)) return

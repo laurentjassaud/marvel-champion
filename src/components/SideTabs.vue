@@ -66,7 +66,7 @@ function moveToNextTab(event) {
     <!-- sans onglets (tablette), le panneau n'est plus un panneau d'onglet -->
     <div class="pane" data-zoom-anchor>
       <CardPreview v-if="shownTab === 'card'" id="pane-card" :role="isTablet ? undefined : 'tabpanel'"
-        :aria-labelledby="isTablet ? undefined : 'tab-card'" />
+        :aria-labelledby="isTablet ? undefined : 'tab-card'" expandable />
       <GameLog v-else id="pane-log" :role="isTablet ? undefined : 'tabpanel'" :aria-labelledby="isTablet ? undefined : 'tab-log'" />
     </div>
   </section>

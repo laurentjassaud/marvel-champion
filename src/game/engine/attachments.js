@@ -4,8 +4,9 @@
 // lâche sur sa cible.
 //
 // Le moteur n'attache lui-même que ce que les règles nomment : la carte d'une mise en place (rules.js setupSteps
-// attachToVillain : la Queue du Scorpion), celle que révèle une étape du méchant (revealCardId), et la Queue du
-// Scorpion qui revient à la fin de la phase du méchant (returnCardToVillain).
+// attachToVillain : la Queue du Scorpion), celle que révèle une étape du méchant (revealCardId), la Queue du
+// Scorpion qui revient à la fin de la phase du méchant (returnCardToVillain), et Traqué de Tigra, attachée au sbire
+// que son coût met en jeu (rules.js searchesMinion, heroAbilities.js).
 //
 // Ensuite (moves.js, villains.js) : elle suit sa cible quand celle-ci bouge ; elle est défaussée quand sa cible
 // quitte le jeu ; elle passe à l'étape suivante du méchant ou au stade suivant de la manigance principale, qui

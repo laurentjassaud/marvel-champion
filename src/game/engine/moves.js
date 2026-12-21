@@ -15,7 +15,7 @@ import { unlinkAttachment } from './attachments.js'
 import { refillInvocationDeck } from './piles.js'
 import { runScenarioEffects, runRevealEffects } from './theHood.js'
 import { syncThresholdWithVillain } from './ageOfApocalypse.js'
-import { chiAfterCardPlayed } from './heroAbilities.js'
+import { chiAfterCardPlayed, searchMinionAfterCardPlayed } from './heroAbilities.js'
 import {
   crewVillainLeftTable, revealVillainStage, defeatVillain, villainHitPointsChanged, villainHitPointsBonus, villainHitPointsBonusNote
 } from './villains.js'
@@ -34,7 +34,8 @@ const MULLIGAN_ENDING_ZONES = ['hand', 'playerDeck']
  *   options     {x, y} position sur la table ; faceDown : posée face cachée ; bottom : sous la pioche ;
  *               layout : la disposition de la table, pour garder la carte entière sur la table
  *               (keepCardOnTable) et placer ce qu'amène la défaite du méchant ; effectsLayout : la même, seulement
- *               pour ce que fait la carte en arrivant (les cartes que vous attribue un stade de The Hood), sans
+ *               pour ce que fait la carte en arrivant (les cartes que vous attribue un stade de The Hood, le sbire
+ *               que met en jeu Traqué ou Moon Knight), sans
  *               ramener la carte sur la table
  *   quiet       ne rien écrire au journal (l'appelant écrit son propre message)
  * Un pion qui quitte la table disparaît. Ce que fait la carte en arrivant :
@@ -144,8 +145,12 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
     logMessage(game, `« ${cardName(card)} » ${detached.text}.`)
   }
   if (leavesPlay) discardAttachmentsOf(game, card)
-  // Maître des Arts Martiaux (Iron Fist) : une carte jouée de la main sur la table pose un jeton Chi (heroAbilities.js)
-  if (fromZone === 'hand' && zone === 'table' && card.faceUp) chiAfterCardPlayed(game, card)
+  // Maître des Arts Martiaux (Iron Fist) : une carte jouée de la main sur la table pose un jeton Chi ; Traqué et Moon
+  // Knight (Tigra) mettent en jeu un sbire, et Traqué s'attache à lui (heroAbilities.js)
+  if (fromZone === 'hand' && zone === 'table' && card.faceUp) {
+    chiAfterCardPlayed(game, card)
+    searchMinionAfterCardPlayed(game, card, options.layout ?? options.effectsLayout ?? DEFAULT_LAYOUT)
+  }
   if (game.crew && fromZone === 'table' && zone !== 'table' && definitionOf(card).type === 'villain') crewVillainLeftTable(game, card, options.layout ?? DEFAULT_LAYOUT)
   if (fromZone === 'invocationDeck' && zone !== 'invocationDeck' && !cardsInZone(game, 'invocationDeck').length) refillInvocationDeck(game)
   if (detached?.result) return detached.result
@@ -203,8 +208,9 @@ function resetCard(card) {
 
 /**
  * Une nouvelle étape du méchant ou une nouvelle manigance principale arrive de « De côté » : son compteur
- * prend ses valeurs, et le journal rappelle son « Une fois révélée » quand il se joue à la main (rules.js), ou
- * dit ce que la table en a fait (rules.js schemeEffects, onRevealA : les stades 2A et 3A de The Hood).
+ * prend ses valeurs, et le journal rappelle ce qui de son « Une fois révélée » se joue à la main (rules.js
+ * mainSchemes), puis dit ce que la table en a fait (rules.js schemeEffects, onRevealA : les stades 2A et 3A de The
+ * Hood, la manigance annexe que met en jeu le stade 2A de Kraven, de Vermine et du Lézard).
  * Avec les Démolisseurs, le compteur du méchant suit le méchant actif : il n'est pas touché ici.
  */
 function updateCountersForNewStage(game, card, layout) {
@@ -221,9 +227,11 @@ function updateCountersForNewStage(game, card, layout) {
   if (definition.type === 'main_scheme') {
     Object.assign(game.counters[2], { value: definition.startingThreat ?? 0, label: `Menace /${definition.threshold ?? '?'}` })
     const note = MAIN_SCHEME_NOTES[definition.id]?.onRevealA
-    let advice = note ? `Une fois révélée : ${note}. Puis retournez-la.` : 'Lisez la face A puis retournez-la.'
     const done = card.side ? '' : runScenarioEffects(game, card, 'onRevealA', layout)
-    if (done) advice = `Une fois révélée, fait par la table : ${done}. Retournez-la (F).`
+    let advice = 'Lisez la face A puis retournez-la.'
+    if (note && done) advice = `Une fois révélée : ${note} ; fait par la table : ${done}. Retournez-la (F).`
+    else if (note) advice = `Une fois révélée : ${note}. Puis retournez-la.`
+    else if (done) advice = `Une fois révélée, fait par la table : ${done}. Retournez-la (F).`
     logMessage(game, `Nouvelle manigance : « ${definition.name} » (${definition.stage}). ${advice}`, true)
   }
   // Apocalypse : le seuil de la manigance est la valeur imprimée des PV de l'étape d'Apocalypse en jeu
@@ -292,10 +300,13 @@ export function discardOtherEnvironments(game, card) {
 /* Jouer, prendre, ranger                                                                                */
 /* ---------------------------------------------------------------------------------------------------- */
 
-/** Joue une carte sur la table, à la prochaine place libre de sa rangée (layout.js), face visible ou cachée. */
+/**
+ * Joue une carte sur la table, à la prochaine place libre de sa rangée (layout.js), face visible ou cachée ; ce
+ * qu'elle fait en arrivant se place sur cette table (effectsLayout : le sbire de Traqué ou de Moon Knight).
+ */
 export function playToTable(game, layout, card, faceDown = false) {
   const spot = isEncounterCard(card) ? nextEncounterSpot(game, layout, card, { faceDown }) : nextHeroSpot(game, layout, card, { faceDown })
-  moveCard(game, card, 'table', { ...spot, faceDown })
+  moveCard(game, card, 'table', { ...spot, faceDown, effectsLayout: layout })
 }
 
 /**

@@ -38,6 +38,7 @@ decks » n'y est plus proposé. Les retirer de cette liste une fois leurs règle
 | Hulk | Enragé : main défaussée en fin de tour | `discardsHandAtTurnEnd` |
 | Deadpool | sous forme de héros, tombé à 0 PV, il n'est pas battu : 1 PV, alter ego, 1 pion Accélération ; la fenêtre « Pas mort ! » l'explique (« Annuler » ou « Continuer ») ; en alter ego, il est battu normalement | `regeneratesAtZero` |
 | Magik, Faucon | sous forme de héros, la carte du dessus de leur pioche est face visible (Magik : son paquet, et glissée sur la table elle y arrive face visible ; Faucon : le paquet Rencontre, pendant la phase du joueur) ; seul l'affichage change, l'aperçu la montre aussi | `showsTopCard` |
+| Tigra | Traqué (`56007`), jouée de la main sur la table : le premier sbire trouvé dans le paquet Rencontre, sinon dans sa défausse, entre en jeu engagé et sonné, Traqué s'attache à lui, le paquet Rencontre est mélangé ; sans sbire, Traqué revient dans la main. Moon Knight (`56002`), joué de la main : de même un sbire, sonné et désorienté, sans rien d'attaché ; sans sbire, il reste en jeu. À la main : la perte de Garde, Tigra redressée quand le sbire est vaincu | `searchesMinion` (`statuses`, `attach`, `cost`) |
 
 ## 1. Une carte commence en jeu
 

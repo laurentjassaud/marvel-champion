@@ -8,7 +8,7 @@ import {
   definitionOf, cardName, cardLabel, cardsInZone, identityCard, isAlterEgo, counterKindOf, plural, logMessage,
   randomIndex, moveToTop, shuffleZone, encounterPile, activeVillainCard, activeVillainName, sideSchemeOfSet,
   scenarioRulesOf, scenarioDeckOf, mainSchemesInPlay, attachmentBonus, attachmentsOf, characterHitPoints, listInFrench,
-  damageCardRuleOf, woundCardRuleOf
+  damageCardRuleOf, woundCardRuleOf, revealHint
 } from './state.js'
 import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot } from './layout.js'
 import { moveCard, entryTokensNote, setIdentityForm } from './moves.js'
@@ -653,7 +653,9 @@ export function revealVillainStage(game, villain, layout, { quiet = false } = {}
  * jetons), un sbire mis en jeu, engagé avec vous ; le paquet est ensuite mélangé. Si elle est déjà en jeu et que
  * les règles le prévoient (dealIfAlreadyInPlay), une carte Rencontre vous est attribuée à la place. revealCardId peut
  * aussi être une liste : un exemplaire d'une carte dont chaque exemplaire a sa fiche (les Esclaves du Lézard, que
- * Réveillez le Lézard en Vous met en jeu : rules.js SCHEME_EFFECTS). Rend la phrase du journal.
+ * Réveillez le Lézard en Vous met en jeu : rules.js SCHEME_EFFECTS). Ce qui reste à faire de son propre « Une fois
+ * révélée » (state.js revealHint : Recherches sur les Reptiles, Porteur de Peste) est ajouté à la phrase du journal,
+ * qu'elle rend.
  */
 export function revealCardFromEncounter(game, stageRules, layout) {
   const ids = [stageRules.revealCardId].flat()
@@ -673,7 +675,8 @@ export function revealCardFromEncounter(game, stageRules, layout) {
   if (villain && canAttach(game, card, villain)) attachCard(game, card, villain, layout, { quiet: true })
   shuffleZone(game, 'encounterDeck')
   const how = { attachment: 'attachée au méchant', minion: 'mis en jeu, engagé avec vous' }[definitionOf(card).type] ?? 'révélée'
-  return `${name} ${how} (${TYPE_LABELS[definitionOf(card).type] ?? definitionOf(card).type}${details}), paquet Rencontre mélangé`
+  const todo = revealHint(card).trim().replace(/^Une fois révélée : /, '').replace(/\.$/, '')
+  return `${name} ${how} (${TYPE_LABELS[definitionOf(card).type] ?? definitionOf(card).type}${details}${todo ? ` ; à faire : ${todo}` : ''}), paquet Rencontre mélangé`
 }
 
 /** « Sonnez chaque héros » : votre identité, si elle est sous forme de héros. Rend la phrase du journal. */

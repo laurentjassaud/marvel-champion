@@ -16,6 +16,7 @@ import PlayerDock from './components/PlayerDock.vue'
 import SideTabs from './components/SideTabs.vue'
 import SideResizer from './components/SideResizer.vue'
 import ContextMenu from './components/ContextMenu.vue'
+import CardFullscreen from './components/CardFullscreen.vue'
 import PawnTray from './components/PawnTray.vue'
 import SetupModal from './components/modals/SetupModal.vue'
 import PileModal from './components/modals/PileModal.vue'
@@ -125,6 +126,8 @@ const encounterPileCount = computed(() => 3 + (gameStore.scenarioDeck ? 1 : 0) +
     </Transition>
     <ContextMenu />
     <PawnTray />
+    <!-- la carte agrandie en plein écran (loupe de la carte agrandie), par-dessus tout -->
+    <CardFullscreen />
     <SetupModal v-if="ui.modal?.type === 'setup'" />
     <PileModal v-else-if="ui.modal?.type === 'pile'" :key="ui.modal.zone" :zone="ui.modal.zone" />
     <MulliganModal v-else-if="ui.modal?.type === 'mulligan' && gameStore.isReady" />

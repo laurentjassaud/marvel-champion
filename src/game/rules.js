@@ -98,6 +98,11 @@
 //   keepsTemporary         {trait} : sous forme d'alter ego, ses cartes de ce trait ne sont pas Temporaires (Danny Rand :
 //                          ses Technique). Les autres cartes Temporaires (« Temporary » de MarvelCDB, fiche `temporary`)
 //                          sont défaussées à la fin du round, quel que soit le héros (heroAbilities.js)
+//   searchesMinion         [{code, statuses?, attach?, cost?}] : la carte de ce code, jouée de la main sur la table face
+//                          visible, met en jeu le premier sbire trouvé dans le paquet Rencontre, sinon dans sa défausse,
+//                          engagé avec vous, avec ces cartes d'état ('stunned', 'confused') ; attach : elle s'attache à
+//                          lui (Traqué de Tigra) ; cost : c'est son coût additionnel, et sans sbire, il ne se paie pas :
+//                          elle revient dans la main (sinon elle reste en jeu : Moon Knight) (heroAbilities.js)
 // Le deck Invocation (Docteur Strange) vient du set "<héros>_invocation" de ses cartes ; la troisième face
 // (Ant-Man, La Guêpe) des champs thirdName / thirdHandSize / forms de sa carte d'identité.
 
@@ -304,6 +309,23 @@ export const IMPORTED_HERO_RULES = {
     ],
     chi: { tokenName: 'Chi', keep: 4, redirectTo: '64026' },
     keepsTemporary: { trait: 'technique' }
+  },
+  // Tigra : le coût additionnel de Traqué (« cherchez un sbire dans le paquet Rencontre et sa défausse, mettez-le en
+  // jeu engagé avec vous ; attachez-lui Traqué et sonnez-le ») et la réponse forcée de Moon Knight, son allié (« après
+  // l'entrée en jeu de Moon Knight, cherchez un sbire… ; sonnez-le et désorientez-le »)
+  tigra: {
+    automated: [
+      'Traqué, jouée de la main sur la table : la table paie son coût additionnel. Le premier sbire trouvé dans le paquet Rencontre, sinon dans sa défausse, entre en jeu engagé avec vous et sonné, Traqué s\'attache à lui et le paquet Rencontre est mélangé ; sans sbire, Traqué revient dans la main.',
+      'Moon Knight, joué de la main sur la table : le premier sbire trouvé dans le paquet Rencontre, sinon dans sa défausse, entre en jeu engagé avec vous, sonné et désorienté, et le paquet Rencontre est mélangé ; sans sbire, Moon Knight reste en jeu.'
+    ],
+    byHand: [
+      'Tigra (héros) : les sbires qui portent un exemplaire de Traqué perdent Garde.',
+      'Traqué, interruption : quand le sbire attaché est vaincu, redressez Tigra.'
+    ],
+    searchesMinion: [
+      { code: '56007', statuses: ['stunned'], attach: true, cost: true },
+      { code: '56002', statuses: ['stunned', 'confused'] }
+    ]
   }
 }
 
@@ -651,16 +673,16 @@ export const SCENARIO_RULES = {
   kraven: {
     automated: [
       'Mise en place : le deck Piège mélangé, à côté du paquet Rencontre (pile Pièges), avec sa propre défausse ; « attribuez-vous une carte PIÈGE » : clic droit sur la pile → Carte face cachée pour vous.',
-      'Kraven le Chasseur (II) révélé : le Collier de Dents est cherché dans le paquet Rencontre et sa défausse, et attaché au méchant ; Kraven le Chasseur (III) révélé : une carte Piège pour vous, face cachée devant votre identité.'
+      'Kraven le Chasseur (II) révélé : le Collier de Dents est cherché dans le paquet Rencontre et sa défausse, et attaché au méchant ; Kraven le Chasseur (III) révélé : une carte Piège pour vous, face cachée devant votre identité.',
+      'Stade 2A révélé : la manigance annexe Le Sérum de Calypso est cherchée dans le paquet Rencontre puis sa défausse, et révélée avec sa menace de départ.'
     ],
     byHand: [
       'Quand un de vos personnages attaque Kraven le Chasseur : une carte Piège pour vous, puis révélez (F) chaque carte Piège attribuée, une fois par round.',
-      'Stade 1B : 2 menaces quand vous passez sous forme de héros, 1 de moins quand vous repassez en alter ego ; stade 2B : 1 menace après chaque carte Piège révélée, une fois par round.',
-      'Stade 2A révélé : Le Sérum de Calypso (le journal le rappelle).'
+      'Stade 1B : 2 menaces quand vous passez sous forme de héros, 1 de moins quand vous repassez en alter ego ; stade 2B : 1 menace après chaque carte Piège révélée, une fois par round.'
     ],
     scenarioDeck: { set: 'kraven_traps', name: 'Piège', shortName: 'Pièges', dealsToPlayer: true, discard: true },
-    mainSchemes: {
-      'krv-05': { onRevealA: 'cherchez la manigance annexe Le Sérum de Calypso dans le paquet Rencontre ou sa défausse, révélez-la et mélangez le paquet Rencontre' } // La Grande Chasse
+    schemeEffects: {
+      'krv-05': { onRevealA: [{ revealCardId: 'krv-12' }] } // La Grande Chasse : Le Sérum de Calypso
     },
     villainStages: {
       'krv-02': { revealCardId: 'krv-11' }, // Kraven le Chasseur (II) : Collier de Dents
@@ -672,22 +694,23 @@ export const SCENARIO_RULES = {
   vermine: {
     automated: [
       'Mise en place : l\'environnement Encore Plus de Rats en jeu, et un sbire Rats Ordinaires engagé avec vous.',
-      'Les sbires RAT (Rats Ordinaires, Rats Sauvages, Clone de Vermine) reçoivent de la menace : clic droit → Menace +1, ou la touche M.'
+      'Les sbires RAT (Rats Ordinaires, Rats Sauvages, Clone de Vermine) reçoivent de la menace : clic droit → Menace +1, ou la touche M.',
+      'Stade 2A révélé : la manigance annexe Porteur de Peste est cherchée dans le paquet Rencontre puis sa défausse, et révélée avec sa menace de départ.'
     ],
     byHand: [
       'Rats Ordinaires et Rats Sauvages : leurs PV valent le nombre de sbires RAT engagés avec vous (3 au plus) ; défaussez-les quand ils sont vaincus.',
       'Après que Vermine s\'est activé contre vous : la carte du dessus du paquet Rencontre défaussée (les 2 du dessus pour Vermine II et III), et le sbire RAT défaussé mis en jeu, engagé avec vous (le premier pour Vermine II, chacun pour Vermine III, qui résout aussi le « Spécial » d\'Encore Plus de Rats).',
       `Encore Plus de Rats : la menace sur les sbires RAT ne peut pas être contrée ; « Spécial » : ${RATS_SPECIAL}.`,
-      'Stades 1B et 2B : après l\'étape 1 de la phase du méchant, 1 menace sur chaque sbire RAT, puis le « Spécial » ; stade 2A révélé : Porteur de Peste (le journal les rappelle).',
-      'Porteur de Peste révélée : autant de menaces en plus que sur les sbires RAT en jeu ; Clonage de Vermine révélée : un Clone de Vermine engagé avec vous.'
+      'Stades 1B et 2B : après l\'étape 1 de la phase du méchant, 1 menace sur chaque sbire RAT, puis le « Spécial » (le journal le rappelle).',
+      'Porteur de Peste révélée : autant de menaces en plus que sur les sbires RAT en jeu (le journal le rappelle) ; Clonage de Vermine révélée : un Clone de Vermine engagé avec vous.'
     ],
     setupSteps: [{ cardId: 'vrm-06' }, { cardId: 'vrm-07' }], // Encore Plus de Rats, Rats Ordinaires
     mainSchemes: {
       'vrm-04': { eachVillainPhase: RATS_THREAT }, // Des Rats et Encore des Rats
-      'vrm-05': { // Des Rats, des Rats et Encore des Rats
-        onRevealA: 'cherchez la manigance annexe Porteur de Peste dans le paquet Rencontre ou sa défausse, révélez-la (avec autant de menaces en plus que sur les sbires RAT en jeu) et mélangez le paquet Rencontre',
-        eachVillainPhase: RATS_THREAT
-      }
+      'vrm-05': { eachVillainPhase: RATS_THREAT } // Des Rats, des Rats et Encore des Rats
+    },
+    schemeEffects: {
+      'vrm-05': { onRevealA: [{ revealCardId: 'vrm-21' }] } // Des Rats, des Rats et Encore des Rats : Porteur de Peste
     }
   },
   // fan-made : J. Jonah Jameson à protéger (ses jetons Blessure), la Queue du Scorpion qui prend des dégâts à la place
@@ -729,6 +752,7 @@ export const SCENARIO_RULES = {
     automated: [
       'Mise en place : l\'environnement Rage Reptilienne en jeu ; le méchant commence sur sa face Curtis Connors.',
       'La Rage Reptilienne reçoit les jetons Honte (boutons + et −, clic droit → Jeton +1, ou la touche J).',
+      'Stade 2A révélé : un exemplaire de la manigance annexe Recherches sur les Reptiles est cherché dans le paquet Rencontre puis sa défausse, et révélé avec sa menace de départ.',
       'Set modulaire Esclaves du Lézard : Réveillez le Lézard en Vous entre en jeu avec 1 menace de plus ; tant qu\'elle est en jeu, au début de chaque phase du méchant, un Esclave du Lézard est cherché dans le paquet Rencontre puis sa défausse et mis en jeu, engagé avec vous.'
     ],
     byHand: [
@@ -736,7 +760,7 @@ export const SCENARIO_RULES = {
       'Le Lézard gagne +1 ATQ par jeton Honte (3 au plus), et Déferlement tant qu\'il en reste un ; après son attaque, retirez 2 jetons Honte (stade I), 1 (stade II) ou aucun (stade III).',
       'Fin de chaque phase du méchant, avec le Lézard en jeu : défaussez les cartes du dessus du paquet Rencontre (1 aux stades I et II, 2 au stade III) ; au stade I, révélez chaque attachement REPTILE ainsi défaussé ; aux stades II et III, révélez l\'attachement REPTILE le plus proche du dessus de la défausse Rencontre.',
       'Attachements REPTILE révélés : Curtis Connors manigance avec +1 MNG, puis ils s\'attachent au Lézard ; leurs Actions de héros les placent sous la pile de défausse Rencontre. L\'Étreinte du Boa s\'attache à votre identité et se défausse à la fin de la phase des joueurs.',
-      'Stade 1B achevé et stade 3A révélé : des jetons Honte sur la Rage Reptilienne jusqu\'à 3, et Curtis Connors retourné si le Lézard n\'est pas en jeu ; stade 2A révélé : un exemplaire de Recherches sur les Reptiles cherché et révélé (le journal les rappelle).',
+      'Stade 1B achevé et stade 3A révélé : des jetons Honte sur la Rage Reptilienne jusqu\'à 3, et Curtis Connors retourné si le Lézard n\'est pas en jeu (le journal les rappelle).',
       'Stade 2B : sa menace de départ et son accélération valent X, le nombre de cartes REPTILE en jeu (le Lézard compris). Stade 3B : le Lézard ne peut plus être retourné, et les menaces ne peuvent pas être retirées de la manigance.',
       'Recherches sur les Reptiles révélée : 1 menace de plus par carte REPTILE en jeu. L\'Iguane gagne +1 MNG et +1 ATQ par carte REPTILE en jeu (+4 au plus) ; le Caméléon a la MNG et l\'ATQ du méchant.',
       'Esclave du Lézard : quand il est censé manigancer, il attaque à la place, et quand il est censé attaquer, il manigance à la place.'
@@ -744,13 +768,16 @@ export const SCENARIO_RULES = {
     setupSteps: [{ cardId: 'lez-07' }], // Rage Reptilienne
     mainSchemes: {
       'lez-05': { // Le Cerveau Reptilien Prend le Dessus
-        onRevealA: 'le stade 1B achevé, placez des jetons Honte sur la Rage Reptilienne jusqu\'à ce qu\'elle en ait 3 et, si le Lézard n\'est pas en jeu, retournez Curtis Connors (F) ; puis cherchez un exemplaire de Recherches sur les Reptiles dans le paquet Rencontre ou sa défausse et révélez-le',
+        onRevealA: 'le stade 1B achevé, placez des jetons Honte sur la Rage Reptilienne jusqu\'à ce qu\'elle en ait 3 et, si le Lézard n\'est pas en jeu, retournez Curtis Connors (F)',
         onRevealB: 'placez X menaces sur cette manigance, X étant le nombre de cartes REPTILE en jeu (le Lézard compris) ; son accélération vaut aussi X'
       },
       'lez-06': { // Plus Rien d'Humain
         onRevealA: 'si le Lézard n\'est pas en jeu, retournez Curtis Connors (F), puis placez des jetons Honte sur la Rage Reptilienne jusqu\'à ce qu\'elle en ait 3',
         onRevealB: 'le Lézard ne peut plus être retourné, et les menaces ne peuvent pas être retirées de cette manigance'
       }
+    },
+    schemeEffects: {
+      'lez-05': { onRevealA: [{ revealCardId: 'lez-25' }] } // Le Cerveau Reptilien Prend le Dessus : Recherches sur les Reptiles
     }
   },
   // fan-made : le trait AÉRIEN, que gagnent et perdent le Vautour, les identités et les alliés, se suit à la main ; les

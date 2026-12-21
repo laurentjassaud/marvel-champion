@@ -104,6 +104,16 @@ export const useUiStore = defineStore('ui', () => {
   const hoveredCardId = ref(null)
   /** Carte montrée en grand : {cardId, showFace} ; showFace : montrer sa face même si elle est cachée (sa propre main…). */
   const preview = ref(null)
+  /**
+   * La carte montrée en plein écran (bouton loupe de la carte agrandie, CardFullscreen) : son identifiant, ou null.
+   * Ouverte, les raccourcis du clavier se taisent, sauf Échap qui la referme (useKeyboard).
+   */
+  const fullscreenCardId = ref(null)
+  /**
+   * Vrai de l'ouverture du plein écran jusqu'à la fin de son retour : la carte agrandie du panneau, qui s'envole en
+   * plein écran puis y revient, s'efface de sa place pendant ce temps (CardPreview).
+   */
+  const fullscreenCardAway = ref(false)
   /** Menu contextuel ouvert : {x, y, title, items: [{label, key, run, checked?} | null (séparateur)], cardId?}. */
   const contextMenu = ref(null)
   /** La liste des pions (PawnTray), ouverte par l'onglet « Pions » de la barre. */
@@ -205,6 +215,9 @@ export const useUiStore = defineStore('ui', () => {
     cardIdsToFlashAfterDeal = []
   }
   const showPreview = (cardId, showFace = false) => { preview.value = { cardId, showFace } }
+  /** Montre la carte en plein écran (et ferme le menu contextuel et la liste des pions). */
+  const openFullscreenCard = cardId => { contextMenu.value = null; pawnTrayOpen.value = false; fullscreenCardId.value = cardId }
+  const closeFullscreenCard = () => { fullscreenCardId.value = null }
   const openContextMenu = menu => { contextMenu.value = menu }
   const closeContextMenu = () => { contextMenu.value = null }
   /** Ouvre une fenêtre (et ferme le menu contextuel et la liste des pions) ; `extra` : ses paramètres (zone de la pile, résultat…). */
@@ -257,8 +270,9 @@ export const useUiStore = defineStore('ui', () => {
 
   return {
     cardWidth, resetCardWidth, sideTab, deckTab, sideColumnWidth, octgnShortcuts, tableWidth, tableHeight, heroInset, selectedCardId, selectedCardIds, randomlyPickedCardId, flashedCardIds, hoveredCardId,
-    preview, contextMenu, pawnTrayOpen, modal, introOpen, setupCount, isDealing, scene, sceneCount, layout, setTableSize, setHeroInset, selectCard, selectCards,
-    flashCard, flashCards, flashAfterDeal, flushFlashAfterDeal, showPreview, openContextMenu, closeContextMenu,
+    preview, fullscreenCardId, fullscreenCardAway, contextMenu, pawnTrayOpen, modal, introOpen, setupCount, isDealing, scene, sceneCount, layout, setTableSize, setHeroInset, selectCard, selectCards,
+    flashCard, flashCards, flashAfterDeal, flushFlashAfterDeal, showPreview, openFullscreenCard, closeFullscreenCard,
+    openContextMenu, closeContextMenu,
     openModal, closeModal, openIntro, openNewGame, closeIntro, launchGame, togglePawnTray, closePawnTray
   }
 })

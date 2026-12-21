@@ -25,6 +25,8 @@ const game = (over = {}) =>
 const qty = pred => CARD_DEFINITIONS.filter(pred).reduce((n, d) => n + d.quantity, 0)
 // the log, as text
 const logTexts = s => s.log.map(e => e.text)
+/** Assez de menace sur la manigance principale pour l'achever : le stade suivant arrive. */
+const advanceMainScheme = s => E.addThreat(s, null, Number(s.counters[2].label.split('/')[1]) - s.counters[2].value)
 // puts back in the deck the starting-hand cards that match `pred`, each replaced by another card of the deck
 const keepOutOfHand = (s, pred) => {
   for (const c of E.cardsInZone(s, 'hand').filter(pred)) {
@@ -1830,6 +1832,15 @@ describe('Kraven le Chasseur (fan-made)', () => {
     expect(s.cards.filter(c => c.dealtToPlayer && E.definitionOf(c).set === 'kraven_traps')).toHaveLength(1)
     expect(logTexts(s)).toContain('« Kraven le Chasseur » III, une fois révélé : vous recevez une carte Piège face cachée, posée devant votre identité.')
   })
+
+  it('stade 2A (La Grande Chasse) révélé : Le Sérum de Calypso cherché (paquet ou défausse) et révélé avec sa menace de départ', () => {
+    const s = kraven()
+    const serum = s.cards.find(c => c.definitionId === 'krv-12')
+    E.moveCard(s, serum, 'discard', {}, true)
+    expect(advanceMainScheme(s)).toMatchObject({ kind: 'schemeAdvance' })
+    expect(serum).toMatchObject({ zone: 'table', faceUp: true, threat: 4 })
+    expect(logTexts(s)).toContain('Nouvelle manigance : « La Grande Chasse » (2A). Une fois révélée, fait par la table : « Le Sérum de Calypso » révélée (Manigance annexe, 4 menaces), paquet Rencontre mélangé. Retournez-la (F).')
+  })
 })
 
 describe('Vermine (fan-made)', () => {
@@ -1884,13 +1895,15 @@ describe('Vermine (fan-made)', () => {
     expect(minion.threat).toBe(0)
   })
 
-  it('le journal rappelle la menace sur les sbires RAT après l\'étape 1 de la phase du méchant, et Porteur de Peste au stade 2A', () => {
+  it('le journal rappelle la menace sur les sbires RAT après l\'étape 1 de la phase du méchant ; au stade 2A, Porteur de Peste est révélé', () => {
     const s = vermine()
     E.flipCard(s, E.cardsInZone(s, 'table').find(c => E.definitionOf(c).type === 'main_scheme')) // stade 1B
     E.startVillainPhase(s, L)
     expect(logTexts(s).join('\n')).toContain('« Des Rats et Encore des Rats », après la menace : placez 1 menace sur chaque sbire RAT')
     E.addThreat(s, null, 5)
-    expect(logTexts(s).join('\n')).toContain('Nouvelle manigance : « Des Rats, des Rats et Encore des Rats » (2A). Une fois révélée : cherchez la manigance annexe Porteur de Peste')
+    // Porteur de Peste, cherché dans le paquet Rencontre, révélé avec sa menace de départ ; ses menaces en plus, à la main
+    expect(s.cards.find(c => c.definitionId === 'vrm-21')).toMatchObject({ zone: 'table', faceUp: true, threat: 3 })
+    expect(logTexts(s)).toContain('Nouvelle manigance : « Des Rats, des Rats et Encore des Rats » (2A). Une fois révélée, fait par la table : « Porteur de Peste » révélée (Manigance annexe, 3 menaces ; à faire : placez sur elle autant de menaces de plus qu\'il y en a sur les sbires RAT en jeu (clic droit → Menace +1, ou la touche M)), paquet Rencontre mélangé. Retournez-la (F).')
   })
 })
 
@@ -2131,7 +2144,9 @@ describe('Le Lézard (fan-made)', () => {
   it('le journal rappelle les stades 2A, 2B, 3A et 3B, et la menace en plus des Recherches sur les Reptiles', () => {
     const s = lizard()
     expect(E.addThreat(s, null, 4)).toMatchObject({ kind: 'schemeAdvance' })
-    expect(logTexts(s).join('\n')).toContain('Nouvelle manigance : « Le Cerveau Reptilien Prend le Dessus » (2A). Une fois révélée : le stade 1B achevé, placez des jetons Honte')
+    // les jetons Honte, à la main ; un exemplaire de Recherches sur les Reptiles, révélé par la table
+    expect(logTexts(s)).toContain('Nouvelle manigance : « Le Cerveau Reptilien Prend le Dessus » (2A). Une fois révélée : le stade 1B achevé, placez des jetons Honte sur la Rage Reptilienne jusqu\'à ce qu\'elle en ait 3 et, si le Lézard n\'est pas en jeu, retournez Curtis Connors (F) ; fait par la table : « Recherches sur les Reptiles » révélée (Manigance annexe, 2 menaces ; à faire : placez 1 menace de plus sur elle pour chaque carte REPTILE en jeu (clic droit → Menace +1, ou la touche M)), paquet Rencontre mélangé. Retournez-la (F).')
+    expect(s.cards.filter(c => c.definitionId === 'lez-25' && c.zone === 'table')).toHaveLength(1)
     expect(s.counters[2]).toMatchObject({ value: 0, label: 'Menace /10' })
     E.flipCard(s, E.mainSchemesInPlay(s)[0], L)
     expect(logTexts(s).join('\n')).toContain('« Le Cerveau Reptilien Prend le Dessus » (2B), une fois révélée : placez X menaces sur cette manigance')
@@ -2500,7 +2515,7 @@ describe('règles spéciales (rules.js)', () => {
     // les héros lus sur MarvelCDB ne sont pas ceux de la table ; leurs cartes, connues après l'import, ont un code valide
     expect(Object.keys(IMPORTED_HERO_RULES).filter(id => HEROES.some(hero => hero.id === id))).toEqual([])
     for (const r of Object.values(IMPORTED_HERO_RULES)) {
-      for (const code of [...startingCodes(r), ...(r.setupCard?.code ? [r.setupCard.code] : [])]) expect(code).toMatch(/^\d{5}[a-z]?$/)
+      for (const code of [...startingCodes(r), ...(r.setupCard?.code ? [r.setupCard.code] : []), ...(r.searchesMinion ?? []).map(entry => entry.code)]) expect(code).toMatch(/^\d{5}[a-z]?$/)
     }
     // every text is a sentence of its own
     const texts = [...Object.values(HERO_RULES), ...Object.values(IMPORTED_HERO_RULES), ...Object.values(SCENARIO_RULES)]
