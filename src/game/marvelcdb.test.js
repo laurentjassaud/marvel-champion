@@ -289,6 +289,42 @@ describe('MarvelCDB : import', () => {
     expect(game.log.at(-1).text).toBe('Vilenie : une carte de boost face cachée pour « Elektra Natchios ».')
   })
 
+  it('Elektra : un deck gardé sans son set Némésis (« elektra_by_ffg_nemesis » chez MC4DB) le fait relire dans sa boîte avant la partie', async () => {
+    const layout = { width: 1200, height: 700, cardWidth: 80 }
+    // un deck gardé avant : l'identité et le deck Ninja, ni l'obligation ni le set Némésis
+    addImportedDefinitions([
+      marvelCdbDefinition(card('63001a', 'hero', 'hero', 'elektra', 'Elektra', { health: 10, hand_size: 5, linked_card: { code: '63001b', type_code: 'alter_ego', name: 'Elektra Natchios', hand_size: 6, health: 10 } })),
+      ...['63002', '63003', '63004'].map(code => marvelCdbDefinition(card(code, 'treachery', 'hero', 'elektra_ninja_deck', `Ninja ${code}`, { quantity: 2 })))
+    ])
+    // la boîte comme MC4DB la donne (abrégée), par le relais
+    const french = (code, type, faction, set, name, extra = {}) => ({
+      ...card(code, type, faction, set, name, extra), pack_code: 'elektra_by_ffg', creator: 'FFG', imagesrc: `/bundles/cards/FR/elektra_by_ffg/${code}.webp`
+    })
+    const relayPack = '/api/mc4db.php?pack=elektra_by_ffg'
+    const api = fakeApi({
+      [relayPack]: [
+        french('63001a', 'hero', 'hero', 'elektra_by_ffg', 'Elektra', { health: 10, hand_size: 5, linked_to_code: '63001b' }),
+        french('63001b', 'alter_ego', 'hero', 'elektra_by_ffg', 'Elektra Natchios', { health: 10, hand_size: 6 }),
+        ...['63002', '63003', '63004'].map(code => french(code, 'treachery', 'encounter', 'ninja_by_ffg', `Ninja ${code}`, { quantity: 2 })),
+        french('63007', 'event', 'hero', 'elektra_by_ffg', 'Coup Fatal', { quantity: 2 }),
+        french('63028', 'obligation', 'encounter', 'elektra_by_ffg', 'Endoctrinée par la Main'),
+        french('63029', 'minion', 'encounter', 'elektra_by_ffg_nemesis', 'Aka', { health: 6 }),
+        french('63030', 'side_scheme', 'encounter', 'elektra_by_ffg_nemesis', 'Le Poing Logé dans la Main', { base_threat: 3 })
+      ]
+    })
+    // l'obligation et le set Némésis, rangés dans les sets de MarvelCDB, en une demande ; une seule fois
+    expect((await readMissingSetAsideCards('elektra', api.fetchFn)).map(d => d.id).sort()).toEqual(['cdb-63028', 'cdb-63029', 'cdb-63030'])
+    expect(DEFINITION_BY_ID['cdb-63029']).toMatchObject({ name: 'Aka', set: 'elektra_nemesis' })
+    expect(await readMissingSetAsideCards('elektra', api.fetchFn)).toEqual([])
+    expect(api.calls).toEqual([relayPack])
+    // la partie : le set Némésis de côté, l'obligation dans le paquet Rencontre
+    const deck = E.newGame({ hero: 'spider_man', deckList: [['01001a', 1], ['01088', 3]], scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'x' }, layout).setup.deckList.slice(1)
+    const game = E.newGame({ hero: 'elektra', deckList: [['cdb-63001a', 1], ...deck], scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'Elektra' }, layout)
+    const ofZone = zone => E.cardsInZone(game, zone).map(c => c.definitionId).filter(id => id.startsWith('cdb-'))
+    expect(ofZone('setAside').sort()).toEqual(['cdb-63029', 'cdb-63030'])
+    expect(ofZone('encounterDeck')).toEqual(['cdb-63028'])
+  })
+
   it('mot-clé Victoire : sa valeur, lue en tête du texte ou d\'une phrase, en anglais ou en français', () => {
     const victoryOf = (realText, text = realText) => marvelCdbDefinition(card('99003', 'player_side_scheme', 'leadership', null, 'Z', { real_text: realText, text })).victory
     expect(victoryOf('Victory 0.\nPlay only if your identity has the [[X-Men]] trait.')).toBe(0)
@@ -511,7 +547,9 @@ describe('MarvelCDB : import', () => {
 
   it('Tornade : un deck sauvegardé sans ses cartes Climat les fait lire sur MarvelCDB avant la partie', async () => {
     const storm = { id: 'cdb-36001a', code: '36001a', name: 'Tornade', type: 'hero', faction: 'hero', set: 'storm', quantity: 1, hitPoints: 10, handSize: 5, backName: 'Ororo Munroe', backType: 'alter_ego', backHandSize: 6 }
-    addImportedDefinitions([storm])
+    // gardé avec son set Némésis, comme tout deck lu par son lien : seules les cartes Climat manquent
+    const nemesis = { id: 'cdb-36031', code: '36031', name: 'Callisto', type: 'minion', faction: 'encounter', set: 'storm_nemesis', quantity: 1, hitPoints: 6 }
+    addImportedDefinitions([storm, nemesis])
     const deckList = [['cdb-36001a', 1], ...E.newGame({ hero: 'spider_man', deckList: [['01001a', 1], ['01088', 3]], scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'x' }, { width: 1200, height: 700, cardWidth: 80 }).setup.deckList.slice(1)]
     const options = { hero: 'storm', deckList, scenario: 'rhino', modulars: ['bomb_scare'], expert: false, deckLabel: 'Tornade' }
     const layout = { width: 1200, height: 700, cardWidth: 80 }

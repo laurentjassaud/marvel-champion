@@ -122,7 +122,7 @@ describe('Précons lus sur MarvelCDB', () => {
         ...['63002', '63003', '63004'].map(code => french(code, 'treachery', 'encounter', 'ninja_by_ffg', `Ninja ${code}`, { quantity: 2, traits: 'Ninja.' })),
         french('63007', 'event', 'hero', 'elektra_by_ffg', 'Coup Fatal', { real_name: 'Killer Blow', quantity: 2 }),
         french('63028', 'obligation', 'encounter', 'elektra_by_ffg', 'Endoctrinée par la Main'),
-        french('63029', 'minion', 'encounter', 'elektra_nemesis_by_ffg', 'Aka', { health: 6 })
+        french('63029', 'minion', 'encounter', 'elektra_by_ffg_nemesis', 'Aka', { health: 6 })
       ]
     })
     const precon = ONLINE_PRECONS.find(candidate => candidate.id === 'elektra')

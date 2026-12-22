@@ -134,7 +134,7 @@ describe('MC4DB : import', () => {
         ...['63002', '63003', '63004'].map(code => elektraCard(code, 'treachery', 'encounter', 'ninja_by_ffg', `Ninja ${code}`, { quantity: 2 })),
         elektraCard('63007', 'event', 'hero', 'elektra_by_ffg', 'Coup Fatal', { quantity: 2 }),
         elektraCard('63028', 'obligation', 'encounter', 'elektra_by_ffg', 'Endoctrinée par la Main'),
-        elektraCard('63029', 'minion', 'encounter', 'elektra_nemesis_by_ffg', 'Aka', { health: 6 })
+        elektraCard('63029', 'minion', 'encounter', 'elektra_by_ffg_nemesis', 'Aka', { health: 6 })
       ]
     })
     const deck = await fetchMc4dbDeck('https://mc4db.merlindumesnil.net/decklist/view/59', network.fetchFunction)

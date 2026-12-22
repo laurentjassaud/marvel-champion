@@ -22,7 +22,8 @@ export const HAS_MC4DB_RELAY = import.meta.env?.MODE !== 'artifact'
  * filigrane.
  */
 export const MC4DB_FRENCH_PACKS = {
-  63: { pack: 'elektra_by_ffg', sets: { elektra_by_ffg: 'elektra', elektra_nemesis_by_ffg: 'elektra_nemesis', ninja_by_ffg: 'elektra_ninja_deck' } },
+  // les noms de sets de MC4DB tels que son API les donne : « elektra_by_ffg_nemesis », et non « elektra_nemesis_by_ffg »
+  63: { pack: 'elektra_by_ffg', sets: { elektra_by_ffg: 'elektra', elektra_by_ffg_nemesis: 'elektra_nemesis', ninja_by_ffg: 'elektra_ninja_deck' } },
   64: { pack: 'iron_fist' }
 }
 

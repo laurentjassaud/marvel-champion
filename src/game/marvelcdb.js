@@ -277,6 +277,14 @@ export function marvelCdbCards(fetchFunction = url => fetch(url)) {
 }
 
 /**
+ * Une carte Rencontre de la boîte d'un héros qui part avec lui : son obligation (le set du héros) ou une carte de son
+ * set Némésis (`<set du héros>_nemesis`, mis de côté par la mise en place). Les autres cartes Rencontre de la boîte
+ * (un set modulaire, le deck Ninja d'Elektra) n'en sont pas.
+ */
+const isHeroEncounterCard = (apiCard, heroSet) => apiCard.faction_code === 'encounter'
+  && (apiCard.card_set_code === heroSet || apiCard.card_set_code === `${heroSet}_nemesis`)
+
+/**
  * Reconnaît les cartes d'un deck lu en ligne (le format de MarvelCDB, que MC4DB reprend) : le résultat de
  * parseMarvelCdbDeck, plus `heroName` (le nom que le site donne à l'identité). Les cartes absentes de la table
  * sont demandées une à une (`cards.cardOf(code)` : {apiCard, origin} ou null) ; pour un héros absent, sa boîte
@@ -310,10 +318,8 @@ export async function readOnlineDeck(apiDeck, cards, onProgress = () => {}) {
       definitionsByCode.set(heroCard.code, heroDefinition)
       const setAsideCodes = heroPileCodes(heroSet)
       for (const packCard of packCards) {
-        const isHeroEncounterCard = packCard.faction_code === 'encounter'
-          && (packCard.card_set_code === heroSet || packCard.card_set_code === `${heroSet}_nemesis`)
         const isSetAsideCard = setAsideCodes.includes(packCard.code) && !isKnownCode(packCard.code)
-        if (isHeroEncounterCard || isSetAsideCard) definitionsByCode.set(packCard.code, marvelCdbDefinition(packCard, origin))
+        if (isHeroEncounterCard(packCard, heroSet) || isSetAsideCard) definitionsByCode.set(packCard.code, marvelCdbDefinition(packCard, origin))
       }
     }
   }
@@ -356,7 +362,9 @@ export async function readOnlineDeck(apiDeck, cards, onProgress = () => {}) {
  * `copies` : le deck Climat de Tornade, les Pris Dans la Glace d'Iceberg, les decks d'Hercule et de Daredevil), et les
  * cartes liées qu'amènent des cartes de son deck (rules.js LINKED_CARDS : les alliés Nouveau de New Recruits), lues
  * sur MarvelCDB quand la table ne les connaît pas encore : un deck sauvegardé, ou une partie, d'avant que l'import
- * ne les lise avec le deck.
+ * ne les lise avec le deck. De même son set Némésis s'il n'en a aucune carte (avec son obligation, si elle manque
+ * aussi), relu dans sa boîte : un deck d'Elektra gardé avant que la table traduise le nom que MC4DB donne à ce set
+ * (mc4dbRelay.js MC4DB_FRENCH_PACKS).
  * Elles rejoignent les fiches de la table (addImportedDefinitions). Rend les fiches lues ([] sans réseau).
  *   fetchFunction  la fonction d'appel réseau (les tests en donnent une fausse)
  *   deckList       la liste du deck ([identifiant de carte, exemplaires][]), pour ses cartes liées
@@ -367,9 +375,18 @@ export async function readMissingSetAsideCards(hero, fetchFunction = url => fetc
   const found = (await Promise.all(codes.map(code => cards.cardOf(code)))).filter(Boolean)
   const definitions = found.map(({ apiCard, origin }) => marvelCdbDefinition(apiCard, origin))
   addImportedDefinitions(definitions)
+  const heroDefinition = CARD_DEFINITIONS.find(definition => definition.pack === 'marvelcdb' && definition.type === 'hero' && definition.set === hero)
+  // le set Némésis qui manque à un deck gardé avant : relu dans la boîte du héros (toute la boîte en une demande)
+  if (heroDefinition && !CARD_DEFINITIONS.some(definition => definition.set === `${hero}_nemesis`)) {
+    const heroCard = await cards.cardOf(heroDefinition.code)
+    const packCards = heroCard ? await cards.packCardsOf(heroCard.apiCard.pack_code, heroCard.origin) : []
+    const encounterCards = packCards.filter(packCard => isHeroEncounterCard(packCard, hero) && !DEFINITION_BY_CODE[packCard.code])
+      .map(packCard => marvelCdbDefinition(packCard, heroCard.origin))
+    addImportedDefinitions(encounterCards)
+    definitions.push(...encounterCards)
+  }
   // l'identité assemblée (rules.js identity) qui manque à une fiche gardée avant : complétée sur place
   const identityRule = heroRules(hero).identity
-  const heroDefinition = CARD_DEFINITIONS.find(definition => definition.pack === 'marvelcdb' && definition.type === 'hero' && definition.set === hero)
   if (identityRule && heroDefinition && !isIdentityAssembled(heroDefinition, identityRule)) {
     const { companion } = identityRule
     const identityCodes = [identityRule.thirdFace, identityRule.alterEgo, companion?.code, companion?.backCode].filter(Boolean)
