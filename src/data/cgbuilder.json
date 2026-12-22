@@ -1,5 +1,5 @@
 {
- "_": "Scans français de cgbuilder (https://mc-src.cgbuilder.fr/images/carte/<folder>/<carte>.jpg) des cartes lues sur MarvelCDB, par préfixe de code MarvelCDB ; « 17=17A » : la carte 17 est le fichier 17A ; « 2B » après « 2=2A » : le verso de la carte recto verso 2 (code MarvelCDB + b) ; « 1A=1B 1B=1A » : faces A et B inversées sur cgbuilder par rapport à MarvelCDB (Tornade). Généré par scripts/cgbuilder-images.py le 2026-11-25.",
+ "_": "Scans français de cgbuilder (https://mc-src.cgbuilder.fr/images/carte/<folder>/<carte>.jpg) des cartes lues sur MarvelCDB, par préfixe de code MarvelCDB ; « 17=17A » : la carte 17 est le fichier 17A ; « 2B » après « 2=2A » : le verso de la carte recto verso 2 (code MarvelCDB + b) ; « 1A=1B 1B=1A » : faces A et B inversées sur cgbuilder par rapport à MarvelCDB (Tornade). Généré par scripts/cgbuilder-images.py le 2026-12-22.",
  "packs": {
   "01": {
    "folder": 1,

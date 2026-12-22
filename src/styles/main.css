@@ -387,6 +387,14 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 /* cartes d'état (sonné, désorienté, tenace) empilées sur l'illustration, elles peuvent se cumuler */
 .card .status { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--w) * .02); pointer-events: none; }
 .card .status img { width: calc(var(--w) * 1.04); height: auto; flex: none; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .6)); }
+/* sur un personnage de la table, une carte d'état se saisit (usePointer) : glissée hors de la carte, elle est
+   retirée ; la carte elle-même se glisse en la prenant ailleurs */
+[data-zone="table"] > .card[data-id] .status img { pointer-events: auto; }
+/* la carte d'état qu'on glisse : debout, à sa taille ; hors de sa carte elle pâlit, lâchée là elle s'efface */
+.status-ghost { transition: opacity 120ms var(--ease-out); }
+.status-ghost img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 8px 10px rgb(0 0 0 / .45)); }
+.status-ghost.leaving { opacity: .5; }
+.status-ghost.vanishing { opacity: 0; transition-duration: 160ms; }
 .card.token { width: calc(var(--cw) * .4); height: calc(var(--cw) * .4); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff6, transparent 50%), var(--tok); border: 2px solid #0006; }
 /* un pion de la liste « Pions » (PawnTray) : son image, à sa taille (en largeurs de carte : --pawn-w, --pawn-h,
    GameCard), avec une ombre qui suit sa forme ; sélectionné, un halo jaune qui la suit aussi (un cadre carré

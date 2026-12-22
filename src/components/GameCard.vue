@@ -219,8 +219,12 @@ const accessibleLabel = computed(() => {
       <div v-else-if="isFaceShown" class="face plain"><span>{{ cardName(card) }}</span></div>
       <div v-else class="back" :style="{ backgroundImage: `url('${cardBackUrl(card)}')` }" />
     </template>
+    <!-- sur la table, une carte d'état se glisse hors de la carte pour la retirer (usePointer : data-status) -->
     <div v-if="statuses.length" class="status">
-      <img v-for="status in statuses" :key="status.id" :src="statusImageUrl(status.id)" alt="" draggable="false">
+      <img
+        v-for="status in statuses" :key="status.id" :src="statusImageUrl(status.id)" alt="" draggable="false"
+        :data-status="inert ? undefined : status.id"
+      >
     </div>
     <span v-for="token in tokens" :key="token.kind" class="chip" :class="token.kind" :style="token.style" :title="token.label">
       <span class="chip-face" :style="token.faceStyle"><span class="chip-value">{{ token.value }}</span></span>

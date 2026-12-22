@@ -8,6 +8,8 @@
 // Attacher : une carte qui s'attache, glissée au-dessus d'une carte de la table qui peut la recevoir, lui donne un
 // contour orange (.attach-target) ; lâchée là, elle s'y attache et glisse dessous (engine/attachments.js). Une
 // carte qui porte des cartes attachées les emmène : leurs fantômes la suivent pendant le glisser.
+// Cartes d'état : une carte d'état (sonné, désorienté, tenace) d'un personnage de la table se saisit (data-status) ;
+// glissée hors de sa carte, elle est retirée. Un simple appui, le double-clic et le menu restent ceux de la carte.
 // Pendant la lecture d'une partie chargée (stores/gameReplay.js), on regarde sans jouer : une carte se sélectionne et
 // s'affiche en grand (survol, toucher), mais rien ne se glisse, le lasso ne se trace pas et les menus ne s'ouvrent pas.
 
@@ -43,8 +45,10 @@ export function usePointer() {
   /** Appui du pointeur principal, pas encore devenu un glisser. */
   let press = null
   /**
-   * Glisser en cours : {cardElement, card, ghost, offsetX, offsetY, pointerId, followers…}, ou pour un nouveau pion
-   * {pawnId, ghost…}. followers : les autres cartes du groupe glissé, [{element, ghost, dx, dy}] ([] pour une carte seule).
+   * Glisser en cours : {cardElement, card, ghost, offsetX, offsetY, pointerId, followers…}, pour un nouveau pion
+   * {pawnId, ghost…}, ou pour une carte d'état {statusId, statusElement, holder, holderElement, ghost…} (holder :
+   * le personnage qui la porte). followers : les autres cartes du groupe glissé, [{element, ghost, dx, dy}] ([] pour
+   * une carte seule).
    */
   let drag = null
   /** Lasso en cours : {table, element (le rectangle), tableRect, startX, startY, pointerId}. */
@@ -141,6 +145,8 @@ export function usePointer() {
     const rect = hit?.element.getBoundingClientRect()
     press = {
       hit,
+      // une carte d'état d'un personnage de la table : un glisser l'emporte (startStatusDrag), pas la carte
+      statusElement: hit?.card.zone === 'table' ? event.target.closest('[data-status]') : null,
       scrollRow: scrollableHandUnder(event.target), isScrolling: false, scrollStart: 0,
       pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
       // où l'on a saisi la carte, pour qu'elle suive le pointeur sans sauter
@@ -238,6 +244,37 @@ export function usePointer() {
     ignoreNextClick = true
   }
 
+  /**
+   * Une carte d'état saisie sur un personnage de la table : son image, debout et à sa taille, suit le pointeur, là
+   * où on l'a prise (par son milieu sur une carte inclinée, donc tournée) ; celle posée sur la carte s'estompe.
+   */
+  function startStatusDrag() {
+    clearTimeout(press.longPressTimer)
+    const { statusElement, hit } = press
+    clearRandomMark(hit.card)
+    const width = statusElement.offsetWidth
+    const height = statusElement.offsetHeight
+    const rect = statusElement.getBoundingClientRect()
+    const ghost = document.createElement('div')
+    ghost.className = 'ghost status-ghost'
+    Object.assign(ghost.style, { width: `${width}px`, height: `${height}px` })
+    ghost.append(statusElement.cloneNode())
+    document.body.appendChild(ghost)
+    statusElement.style.opacity = '.25'
+    drag = {
+      pointerId: press.pointerId, statusId: statusElement.dataset.status, statusElement, holder: hit.card, holderElement: hit.element, ghost,
+      offsetX: hit.card.exhausted ? width / 2 : press.startX - rect.left,
+      offsetY: hit.card.exhausted ? height / 2 : press.startY - rect.top
+    }
+    press = null
+  }
+
+  /** Le point du pointeur est sur cet élément (son rectangle à l'écran : celui d'une carte inclinée est couché). */
+  const isOverElement = (element, event) => {
+    const rect = element.getBoundingClientRect()
+    return event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom
+  }
+
   /** Un pion de la liste « Pions » quitte la liste : son image, à sa taille sur la table, suit le pointeur par son milieu. */
   function startPawnDrag() {
     const pawnId = press.pawnSource.dataset.pawn
@@ -269,6 +306,7 @@ export function usePointer() {
       // une pile, une carte dans une fenêtre de pile ou la main ne se glissent pas, ni rien pendant la lecture d'une
       // partie chargée : bouger annule seulement l'appui long
       else if (!press.hit || gameStore.isReplaying) { clearTimeout(press.longPressTimer); press = null; return }
+      else if (press.statusElement) startStatusDrag()
       else startDrag()
     }
     if (lasso && event.pointerId === lasso.pointerId) {
@@ -280,6 +318,11 @@ export function usePointer() {
     const y = event.clientY - drag.offsetY
     drag.ghost.style.transform = `translate(${x}px, ${y}px)`
     for (const follower of drag.followers ?? []) follower.ghost.style.transform = `translate(${x + follower.dx}px, ${y + follower.dy}px)`
+    // une carte d'état hors de sa carte pâlit : lâchée là, elle sera retirée
+    if (drag.statusId) {
+      drag.ghost.classList.toggle('leaving', !isOverElement(drag.holderElement, event))
+      return
+    }
     clearDropHighlight()
     // une carte seule au-dessus d'une carte de la table qui peut la recevoir : contour orange, elle s'y attachera
     drag.attachHostId = null
@@ -308,11 +351,11 @@ export function usePointer() {
     if (drag && event.pointerId === drag.pointerId) finishDrag(event)
   }
 
-  /** Efface les fantômes d'un glisser et rend leur opacité aux cartes glissées. */
+  /** Efface les fantômes d'un glisser et rend leur opacité aux cartes (ou à la carte d'état) glissées. */
   function clearGhosts(finished) {
     for (const moved of [finished, ...(finished.followers ?? [])]) {
       moved.ghost.remove()
-      const element = moved.cardElement ?? moved.element
+      const element = moved.cardElement ?? moved.statusElement ?? moved.element
       if (element) element.style.opacity = ''
     }
     clearDropHighlight()
@@ -340,9 +383,14 @@ export function usePointer() {
     ignoreNextClick = true
     const finished = drag
     drag = null
-    clearGhosts(finished)
+    // une carte d'état retirée : son image s'efface là où on l'a lâchée (dropStatus), pas d'un coup
+    if (!finished.statusId) clearGhosts(finished)
     if (finished.pawnId) {
       dropPawn(finished, event)
+      return
+    }
+    if (finished.statusId) {
+      dropStatus(finished, event)
       return
     }
     if (finished.attachHostId) {
@@ -413,6 +461,23 @@ export function usePointer() {
       y: event.clientY - tableRect.top - finished.offsetY
     })
     if (pawn) ui.selectCard(pawn.id)
+  }
+
+  /**
+   * Fin du glisser d'une carte d'état : lâchée hors de sa carte, elle est retirée (le journal le dit) et son image
+   * s'efface sur place ; lâchée sur sa carte, elle y reste.
+   */
+  function dropStatus(finished, event) {
+    const { holder, statusId, ghost } = finished
+    const removed = !isOverElement(finished.holderElement, event) && holder[statusId]
+    if (!removed) {
+      clearGhosts(finished)
+      return
+    }
+    finished.statusElement.style.opacity = ''
+    gameStore.toggleStatus(holder.id, statusId)
+    ghost.classList.add('vanishing')
+    setTimeout(() => ghost.remove(), 180)
   }
 
   function onPointerCancel() {

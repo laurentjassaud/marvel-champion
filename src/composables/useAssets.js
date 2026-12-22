@@ -1,10 +1,11 @@
 // Adresses des images : la face d'une carte (et ses faces B et C), le dos des cartes, les cartes d'état,
 // le décor de la table (la ville de nuit, l'illustration du méchant). Les cartes de nos boîtes ont leurs scans
-// dans public/cards/ ; celles lues sur MarvelCDB, les scans français de cgbuilder quand il les a (liste
-// src/data/cgbuilder.json), ceux de MC4DB pour les boîtes que MarvelCDB n'a qu'en anglais (Elektra, Iron Fist),
-// sinon les scans anglais de MarvelCDB ; les cartes de fans lues sur MC4DB, ses scans anglais. Les sets modulaires des
-// paquets héros et Fanatique Kree (data.js hero_modulars), sans scans dans public/cards/, sont lus en ligne de même
-// (Fanatique Kree : les scans français de MC4DB, l'image de sa fiche, par le relais du site).
+// dans public/cards/ ; celles lues sur MarvelCDB, les quelques scans français gardés dans public/cards/ pour elles
+// (Archangel), ceux de cgbuilder quand il les a (liste src/data/cgbuilder.json), ceux de MC4DB pour les boîtes que
+// MarvelCDB n'a qu'en anglais (Elektra, Iron Fist), sinon les scans anglais de MarvelCDB ; les cartes de fans lues
+// sur MC4DB, ses scans anglais. Les sets modulaires des paquets héros et Fanatique Kree (data.js hero_modulars), sans
+// dossier de boîte dans public/cards/, sont lus en ligne de même (Fanatique Kree : les scans français de MC4DB,
+// l'image de sa fiche, par le relais du site).
 
 import { definitionOf, isEncounterCard } from '../game/engine.js'
 import { DEFINITION_BY_ID, PAWN_KIND_BY_ID } from '../game/data.js'
@@ -65,12 +66,27 @@ export function cgbuilderImageUrl(code, side = '') {
 }
 
 /**
- * Le scan français d'une carte officielle, d'après son code MarvelCDB (side comme cgbuilderImageUrl) : celui de
- * cgbuilder, sinon celui de MC4DB pour une boîte que MarvelCDB n'a qu'en anglais (game/mc4dbRelay.js
- * MC4DB_FRENCH_PACKS : Elektra, Iron Fist), par le relais du site ; null si ni l'un ni l'autre ne l'a. Trouvé depuis
- * le code : une fiche gardée d'avant, avec l'image de MarvelCDB, en profite aussi.
+ * Les scans français gardés dans public/cards/ pour des cartes lues en ligne, que cgbuilder n'a pas et dont la boîte
+ * n'est pas dans MC4DB_FRENCH_PACKS : code MarvelCDB → dossier sous cards/, où l'image s'appelle <code>.jpg. Archangel,
+ * troisième face d'Angel (42001c) : la reconstitution française de MC4DB, réduite à 394 × 560 comme nos scans.
  */
-export const frenchImageUrl = (code, side = '') => cgbuilderImageUrl(code, side) ?? mc4dbFrenchImageUrl(code, side)
+const LOCAL_SCAN_FOLDERS = { '42001c': 'angel' }
+
+/** Le scan français d'une carte lue en ligne gardé dans public/cards/ (LOCAL_SCAN_FOLDERS), ou null. */
+export function localScanUrl(code, side = '') {
+  const faceCode = side ? (code ?? '').replace(/[a-z]?$/, side) : code
+  const folder = LOCAL_SCAN_FOLDERS[faceCode]
+  return folder ? `${BASE_URL}cards/${encodeURIComponent(folder)}/${faceCode}.jpg` : null
+}
+
+/**
+ * Le scan français d'une carte officielle, d'après son code MarvelCDB (side comme cgbuilderImageUrl) : celui gardé
+ * dans public/cards/ (localScanUrl : Archangel), sinon celui de cgbuilder, sinon celui de MC4DB pour une boîte que
+ * MarvelCDB n'a qu'en anglais (game/mc4dbRelay.js MC4DB_FRENCH_PACKS : Elektra, Iron Fist), par le relais du site ;
+ * null si aucun ne l'a. Trouvé depuis le code : une fiche gardée d'avant, avec l'image de MarvelCDB, en profite aussi.
+ */
+export const frenchImageUrl = (code, side = '') =>
+  localScanUrl(code, side) ?? cgbuilderImageUrl(code, side) ?? mc4dbFrenchImageUrl(code, side)
 
 /**
  * Image de la face en jeu d'une carte : "<id>.jpg" pour la face A, "<id>.b.jpg" pour la face B (verso

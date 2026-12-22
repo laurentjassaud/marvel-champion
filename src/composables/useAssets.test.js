@@ -1,9 +1,10 @@
 // Les images des cartes lues sur MarvelCDB : le scan français de cgbuilder quand il l'a (src/data/cgbuilder.json),
 // sinon celui de MC4DB par le relais pour les boîtes qu'il a en français (Elektra, Iron Fist), sinon le scan
-// anglais de MarvelCDB.
+// anglais de MarvelCDB ; avant tout, le scan gardé dans public/cards/ (Archangel).
+import { existsSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { addImportedDefinitions } from '../game/data.js'
-import { cardImageUrl, cgbuilderImageUrl, imageUrlOfDefinition, CGBUILDER_IMAGES_URL } from './useAssets.js'
+import { cardImageUrl, cgbuilderImageUrl, frenchImageUrl, imageUrlOfDefinition, localScanUrl, CGBUILDER_IMAGES_URL } from './useAssets.js'
 
 const MARVELCDB = 'https://fr.marvelcdb.com/bundles/cards'
 
@@ -67,5 +68,24 @@ describe('scans français de cgbuilder', () => {
     expect(cardImageUrl({ definitionId: 'cdb-63001a', side: 1 })).toBe('/api/mc4db.php?image=fr/elektra_by_ffg/63001b')
     expect(cardImageUrl({ definitionId: 'cdb-65001a', side: 0 })).toBe(`${MARVELCDB}/65001a.png`)
     expect(cardImageUrl({ definitionId: 'cdb-65001a', side: 1 })).toBe(`${MARVELCDB}/65001b.png`)
+  })
+})
+
+describe('scans français gardés dans public/cards/', () => {
+  it('Archangel, troisième face d\'Angel que cgbuilder n\'a pas : le scan de cards/angel, avant l\'image de MarvelCDB', () => {
+    const archangel = `${import.meta.env.BASE_URL}cards/angel/42001c.jpg`
+    expect(existsSync(new URL('../../public/cards/angel/42001c.jpg', import.meta.url))).toBe(true)
+    expect(localScanUrl('42001c')).toBe(archangel)
+    expect(frenchImageUrl('42001c')).toBe(archangel)
+    expect(localScanUrl('42001a')).toBeNull()
+    addImportedDefinitions([{
+      id: 'cdb-42001a', code: '42001a', name: 'Angel', type: 'hero', faction: 'hero', set: 'angel', quantity: 1,
+      backName: 'Warren Worthington III', backType: 'alter_ego', thirdName: 'Archangel', thirdCode: '42001c',
+      imageUrl: `${MARVELCDB}/42001a.png`, backImageUrl: `${MARVELCDB}/42001b.png`, thirdImageUrl: `${MARVELCDB}/42001c.png`
+    }])
+    // ses faces A et B restent celles de cgbuilder ; Archangel, sa face C, le scan gardé
+    expect(cardImageUrl({ definitionId: 'cdb-42001a', side: 0 })).toBe(`${CGBUILDER_IMAGES_URL}/41/1A.jpg`)
+    expect(cardImageUrl({ definitionId: 'cdb-42001a', side: 1 })).toBe(`${CGBUILDER_IMAGES_URL}/41/1B.jpg`)
+    expect(cardImageUrl({ definitionId: 'cdb-42001a', side: 2 })).toBe(archangel)
   })
 })
