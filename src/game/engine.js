@@ -15,6 +15,7 @@
 //   theHood.js     The Hood : sets modulaires de côté, Tricherie, effets des cartes du scénario (rules.js schemeEffects)
 //   ageOfApocalypse.js  L'Ère d'Apocalypse : Cavaliers, Apocalypse et Devenu Digne, formes d'En Sabah Nur, Standard III
 //   heroAbilities.js    capacités de héros faites par la table : jetons Chi d'Iron Fist, cartes Temporaires
+//   encounterTop.js     cartes de joueur qui font regarder les X cartes du dessus du paquet Rencontre (Chasser les Ombres…)
 //   deckImport.js  lecture des decks importés (OCTGN, texte et API MarvelCDB)
 
 export * from './engine/state.js'
@@ -28,4 +29,5 @@ export * from './engine/setup.js'
 export * from './engine/theHood.js'
 export * from './engine/ageOfApocalypse.js'
 export * from './engine/heroAbilities.js'
+export * from './engine/encounterTop.js'
 export * from './engine/deckImport.js'

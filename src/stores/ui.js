@@ -120,8 +120,10 @@ export const useUiStore = defineStore('ui', () => {
   const pawnTrayOpen = ref(false)
   /**
    * Fenêtre ouverte : {type: 'setup' | 'pile' | 'mulligan' | 'help' | 'signup' | 'legal' | 'about' | 'thanks' | 'bug' | 'restart' | 'villain'
-   * | 'scheme' | 'defeat' | 'reshuffle', zone?, result?, fromPile?, required?}. required : elle attend une
-   * réponse, ni le fond ni Échap ne la ferment (le mulligan du début de partie).
+   * | 'scheme' | 'defeat' | 'reshuffle' | 'topCard' | 'encounterTop', zone?, result?, fromPile?, required?,
+   * sourceCardId?}. required : elle attend une réponse, ni le fond ni Échap ne la ferment (le mulligan du début de
+   * partie). sourceCardId : la carte qui fait regarder les cartes du dessus du paquet Rencontre (Chasser les Ombres,
+   * Heimdall… : EncounterTopModal).
    */
   const modal = ref(null)
   /** La page d'accueil est affichée, par-dessus la table : au lancement, puis par le titre de la barre. */

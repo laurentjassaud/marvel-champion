@@ -397,6 +397,80 @@ export const linkedCardEntries = codes => [...new Set(codes)].flatMap(code => LI
 /** Les codes MarvelCDB des cartes liées qu'amènent les cartes de ces codes (LINKED_CARDS). */
 export const linkedCardCodes = codes => linkedCardEntries(codes).map(entry => entry.code)
 
+/**
+ * Cartes de joueur dont la table fait l'effet une fois sur la table, face visible : une ligne de plus à leur menu (clic
+ * droit ou appui long), par le code MarvelCDB de la carte, quel que soit le héros (ce sont souvent des cartes de base).
+ *   encounterTop  « regardez (cherchez parmi) les X cartes du dessus du deck Rencontre » : la ligne « Regarder les X
+ *                 cartes du paquet Rencontre » ouvre la fenêtre de ces cartes (EncounterTopModal) ; ce qu'on y choisit
+ *                 est fait une fois validé (engine/encounterTop.js resolveEncounterTop) :
+ *     count       X : un nombre ; 'sideSchemesInVictory', les manigances annexes de la pile Victoire ; 'chosen', donné
+ *                 dans la fenêtre (countLabel : ce qu'il compte ; au moins minCount)
+ *     pick        la carte qu'on choisit : 'onTop' posée sur le paquet mélangé, 'discard' défaussée, 'minion' un sbire
+ *                 mis en jeu engagé avec vous, 'tuck' glissée sous la carte, 'victory' ajoutée à la pile Victoire (pas
+ *                 une carte du set du méchant), 'none' aucune
+ *     optional    « vous pouvez » : Valider sans carte choisie
+ *     rest        les autres : 'sameOrder' remises dans le même ordre, 'anyOrder' dans l'ordre choisi, 'topOrBottom'
+ *                 dessus ou dessous dans l'ordre choisi, 'shuffle' mélangées dans le paquet
+ *     afterwards  'discard' : la carte est ensuite défaussée (un événement ; une manigance de joueur au mot-clé Victoire
+ *                 va dans la pile Victoire)
+ *     withoutPick 'discardSource' : sans carte choisie (aucun sbire), la carte est défaussée
+ *     forced      réponse forcée : la fenêtre s'ouvre d'elle-même quand la carte est jouée de la main (stores/game.js)
+ *     whenDefeated  « une fois vaincue » : la ligne n'est au menu que quand la manigance n'a plus de menace
+ *     countsTreacheries   le journal compte les traîtrises regardées (Le Faucon : 1 menace retirée par traîtrise)
+ *     readiesPerBoostIcon le journal rappelle de redresser 1 personnage par icône du champ de boost du sbire
+ */
+export const PLAYER_CARD_ACTIONS = {
+  // Le Faucon (Captain America, Commandement) : « Réponse : après que Le Faucon est entré en jeu, regardez les 3 cartes
+  // du dessus du deck de Rencontre. Pour chaque traîtrise ainsi regardée, retirez 1 menace d'une manigance. »
+  '03011': { encounterTop: { count: 3, pick: 'none', rest: 'sameOrder', countsTreacheries: true } },
+  // Heimdall (Thor, Basique) : « Réponse : après que Heimdall est entré en jeu, regardez les 3 cartes du dessus du deck
+  // Rencontre. Défaussez 1 de ces cartes et remettez les autres sur le deck dans l'ordre de votre choix. »
+  '06020': { encounterTop: { count: 3, pick: 'discard', rest: 'anyOrder' } },
+  // Angela (Gamora, Agressivité) : « Réponse forcée : après qu'Angela est entrée en jeu sous votre contrôle, cherchez un
+  // sbire parmi les 10 cartes du dessus du deck Rencontre et mettez-le en jeu engagé avec vous. Mélangez le deck
+  // Rencontre. Si aucun sbire n'a été mis en jeu par cet effet, défaussez Angela. »
+  18011: { encounterTop: { count: 10, pick: 'minion', rest: 'shuffle', withoutPick: 'discardSource', forced: true } },
+  // Posture de Combat Élancée (Nebula) : « Spécial : regardez les 3 premières cartes du deck Rencontre. Défaussez-en 1
+  // et remettez les autres sur le deck dans l'ordre de votre choix. »
+  22008: { encounterTop: { count: 3, pick: 'discard', rest: 'anyOrder' } },
+  // Blindfold (Cyclope, Justice) : « Réponse : après que Blindfold est entrée en jeu, regardez les 5 cartes du dessus du
+  // deck Rencontre. Défaussez 1 de ces cartes et remettez les autres dans le même ordre. »
+  33014: { encounterTop: { count: 5, pick: 'discard', rest: 'sameOrder' } },
+  // Précognition (Cable) : « Action de héros : regardez les X cartes du dessus du deck Rencontre, X étant le nombre de
+  // manigances annexes dans la pile de victoire. Vous pouvez défausser 1 de ces cartes consultées. Remettez les autres
+  // dans l'ordre de votre choix. »
+  40004: { encounterTop: { count: 'sideSchemesInVictory', pick: 'discard', optional: true, rest: 'anyOrder', afterwards: 'discard' } },
+  // Gambit (allié du paquet Diablo, Basique) : « X est le nombre d'icônes de boost de la carte qui se trouve sous
+  // Gambit. Réponse : après que Gambit est entré en jeu, regardez les 3 cartes du dessus du deck Rencontre et intercalez
+  // l'une d'elles sous Gambit de telle sorte que seul son champ de boost soit visible. »
+  48021: { encounterTop: { count: 3, pick: 'tuck', rest: 'sameOrder' } },
+  // Going Undercover (Black Panther, Justice, manigance annexe de joueur, Victoire 0) : « Une fois vaincue : le joueur
+  // qui l'a vaincue regarde les 5 cartes du dessus du deck Rencontre. Il peut en ajouter 1 qui n'est pas propre au
+  // scénario à la pile de victoire, puis remet les autres sur le dessus et/ou le dessous du deck, dans l'ordre de son
+  // choix. »
+  51016: { encounterTop: { count: 5, pick: 'victory', optional: true, rest: 'topOrBottom', afterwards: 'discard', whenDefeated: true } },
+  // Madame Web (Silk, Basique) : « Réponse : après que Madame Web est entrée en jeu, regardez les X cartes du dessus du
+  // deck Rencontre, X étant le nombre de cartes Web-Warrior que vous contrôlez. Vous pouvez défausser 1 de ces cartes et
+  // remettre les autres dans l'ordre de votre choix. » La table ne connaît pas les traits des alliés : X se donne dans
+  // la fenêtre
+  52021: {
+    encounterTop: {
+      count: 'chosen', minCount: 1, countLabel: 'cartes Web-Warrior que vous contrôlez, Madame Web comprise',
+      pick: 'discard', optional: true, rest: 'anyOrder'
+    }
+  },
+  // Hugin & Munin (Falcon, Commandement) : « Réponse : après que Hugin & Munin sont entrés en jeu, cherchez un sbire
+  // parmi les 10 cartes du dessus du deck Rencontre et mettez-le en jeu engagé avec vous → redressez 1 personnage que
+  // vous contrôlez par icône (étoile et boost) du champ de boost de ce sbire. » Une recherche : le paquet est mélangé
+  // ensuite (FAQ de MarvelCDB, « anytime you Search, you always shuffle »)
+  53017: { encounterTop: { count: 10, pick: 'minion', rest: 'shuffle', readiesPerBoostIcon: true } },
+  // Chasser les Ombres (Elektra, Basique) : « Action de héros : cherchez une carte parmi les 8 cartes du dessus du deck
+  // Rencontre et mettez-la de côté. Mélangez le deck Rencontre et mettez la carte mise de côté au-dessus. »
+  63023: { encounterTop: { count: 8, pick: 'onTop', rest: 'shuffle', afterwards: 'discard' } }
+}
+/** L'effet que la table fait pour cette carte de joueur (PLAYER_CARD_ACTIONS), d'après sa fiche, ou null. */
+export const playerCardActionOf = definition => (definition?.code ? PLAYER_CARD_ACTIONS[definition.code] ?? null : null)
+
 /* ---------------------------------------------------------------------------------------------------- */
 /* Scénarios                                                                                             */
 /* ---------------------------------------------------------------------------------------------------- */

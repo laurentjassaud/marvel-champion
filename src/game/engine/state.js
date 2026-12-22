@@ -61,6 +61,8 @@
 //   underSchemeId?     posée face cachée sous cette manigance (allié Captif, allié de Prison d'Hydra)
 //   attachedToId?      attachée à cette carte de la table, glissée dessous (engine/attachments.js) ; parmi les
 //                      cartes attachées à une même carte, la plus haute dans l'empilement est la plus proche d'elle
+//   tucked?            attachée en dépassant par le bas, seul son champ de boost visible (la carte Rencontre sous
+//                      Gambit : engine/encounterTop.js)
 //   dealtToPlayer?     carte Rencontre reçue face cachée, posée devant l'identité
 //   isBoost?           carte posée face cachée comme boost : retournée, elle n'entre pas en jeu
 // }

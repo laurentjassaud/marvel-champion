@@ -399,12 +399,18 @@ export function keepCardsOnTable(game, layout) {
 const ATTACHED_SHIFT_X = 0.14
 const ATTACHED_SHIFT_Y = 0.13
 
+/** Ce qui dépasse sous sa cible d'une carte glissée dessous (`tucked`), en hauteurs de sa cible : son champ de boost. */
+const TUCKED_SHIFT_Y = 0.2
+
 /**
  * Place de la carte attachée n° `index` sous sa cible (0 : la plus proche) : décalée vers la gauche et vers le
  * bas, pour qu'on voie son nom (écrit à la verticale sur le bord gauche des attachements et des améliorations)
  * et son bas ; les suivantes s'étagent un cran plus loin chacune. Jamais au-delà du bord gauche de la table.
+ * Une carte glissée dessous (`card.tucked` : la carte Rencontre sous Gambit) dépasse seulement par le bas, où est
+ * son champ de boost.
  */
-export function attachmentSpot(host, index, layout) {
+export function attachmentSpot(host, index, layout, card = null) {
+  if (card?.tucked) return { x: host.x, y: host.y + cardSize(host, layout.cardWidth).height * TUCKED_SHIFT_Y }
   const shift = (index + 1) * layout.cardWidth
   return { x: Math.max(0, host.x - shift * ATTACHED_SHIFT_X), y: host.y + shift * ATTACHED_SHIFT_Y }
 }
@@ -416,7 +422,7 @@ export function attachmentSpot(host, index, layout) {
 export function placeAttachments(game, host, layout, { restack = true } = {}) {
   const attachments = attachmentsOf(game, host)
   if (!attachments.length) return
-  attachments.forEach((card, index) => Object.assign(card, attachmentSpot(host, index, layout)))
+  attachments.forEach((card, index) => Object.assign(card, attachmentSpot(host, index, layout, card)))
   if (!restack) return
   for (const card of [...attachments].reverse()) card.zIndex = ++game.topZIndex
   host.zIndex = ++game.topZIndex

@@ -6,7 +6,7 @@ import {
   AVAILABLE_HEROES, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, AVAILABLE_STANDARD_SETS, AVAILABLE_EXPERT_SETS, modularCountOf,
   modularOriginOf
 } from './data.js'
-import { HERO_RULES, IMPORTED_HERO_RULES, SCENARIO_RULES, SHADOW_OF_THE_PAST_ID, LINKED_CARDS, linkedCardCodes } from './rules.js'
+import { HERO_RULES, IMPORTED_HERO_RULES, SCENARIO_RULES, SHADOW_OF_THE_PAST_ID, LINKED_CARDS, linkedCardCodes, PLAYER_CARD_ACTIONS, playerCardActionOf } from './rules.js'
 import { migrateSavedGame, SAVED_GAME_VERSION } from './savedGame.js'
 import { attachRuleOf, ATTACH_TARGETS } from './attachRules.js'
 import ATTACHMENTS from '../data/attachments.json'
@@ -2959,6 +2959,239 @@ describe('règles spéciales (rules.js)', () => {
     E.moveCard(t, scheme, 'discard')
     expect(E.cardsInZone(t, 'encounterDeck')).toHaveLength(7)
     expect(logTexts(t).at(-1)).toContain('sont mélangées dans tout le paquet Rencontre (4 cartes avant elles).')
+  })
+
+  describe('cartes qui font regarder les cartes du dessus du paquet Rencontre (rules.js PLAYER_CARD_ACTIONS, engine/encounterTop.js)', () => {
+    /** Une carte de joueur lue sur MarvelCDB, reconnue par son code. */
+    const playerCard = (code, name, type, extra = {}) => ({ id: `cdb-${code}`, code, name, type, faction: 'basic', set: '', quantity: 1, ...extra })
+    /** Une partie avec cette carte, jouée de la main sur la table. */
+    function withPlayed(definition) {
+      const s = game({ deckList: [...PRECON_DECKS.spider_man, [definition.id, 1]], importedDefinitions: [definition] })
+      const source = s.cards.find(c => c.definitionId === definition.id)
+      if (source.zone !== 'hand') E.moveCard(s, source, 'hand', {}, true)
+      E.playToTable(s, L, source)
+      expect(source.zone).toBe('table')
+      return { s, source }
+    }
+    const deckIds = s => E.cardsInZone(s, 'encounterDeck').map(c => c.id)
+    const typeOf = c => E.definitionOf(c).type
+    /** Pose sur le paquet Rencontre la première carte de ce type qui y est (pour l'avoir parmi les cartes regardées). */
+    const putOnTop = (s, type) => {
+      const card = E.cardsInZone(s, 'encounterDeck').find(c => typeOf(c) === type)
+      E.moveToTop(s, card)
+      return card
+    }
+
+    it('les cartes de la table, par leur code MarvelCDB, quel que soit le héros', () => {
+      expect(Object.keys(PLAYER_CARD_ACTIONS).sort()).toEqual(['03011', '06020', '18011', '22008', '33014', '40004', '48021', '51016', '52021', '53017', '63023'])
+      expect(playerCardActionOf({ code: '63023' }).encounterTop).toEqual({ count: 8, pick: 'onTop', rest: 'shuffle', afterwards: 'discard' })
+      expect(playerCardActionOf({ code: '03011' }).encounterTop.count).toBe(3)
+      expect(playerCardActionOf(DEFINITION_BY_CODE['01088'])).toBeNull()
+      expect(playerCardActionOf({})).toBeNull()
+      expect(E.encounterTopRuleOf(null)).toBeNull()
+    })
+
+    it('Chasser les Ombres : la carte choisie parmi les 8 du dessus est posée sur le paquet, mélangé ; elle est défaussée', () => {
+      const { s, source } = withPlayed(playerCard('63023', 'Chasser les Ombres', 'event'))
+      const deckBefore = E.cardsInZone(s, 'encounterDeck')
+      expect(deckBefore.length).toBeGreaterThan(8)
+      // les 8 du dessus, du dessus (la dernière carte de la pile) vers le dessous
+      expect(E.encounterTopCount(s, source)).toBe(8)
+      const top = E.encounterTopCards(s, 8)
+      expect(top).toEqual(deckBefore.slice(-8).reverse())
+      // il faut en choisir une, parmi les 8
+      expect(E.resolveEncounterTop(s, source, {})).toBeNull()
+      expect(E.resolveEncounterTop(s, source, { chosenId: deckBefore[0].id })).toBeNull()
+      expect(deckIds(s)).toEqual(deckBefore.map(c => c.id))
+      // la 6e choisie : le paquet est mélangé (les mêmes cartes, dans un autre ordre), puis elle est posée dessus, face cachée
+      const chosen = top[5]
+      expect(E.resolveEncounterTop(s, source, { chosenId: chosen.id })).toEqual({ looked: top, chosen })
+      const deckAfter = E.cardsInZone(s, 'encounterDeck')
+      expect(deckAfter.at(-1)).toBe(chosen)
+      expect(chosen.faceUp).toBe(false)
+      expect(deckAfter.map(c => c.id).sort()).toEqual(deckBefore.map(c => c.id).sort())
+      const others = cards => cards.filter(c => c !== chosen).map(c => c.id)
+      expect(others(deckAfter)).not.toEqual(others(deckBefore))
+      // la carte jouée, son effet résolu, est défaussée
+      expect(source.zone).toBe('playerDiscard')
+      expect(logTexts(s).at(-1)).toBe(`« Chasser les Ombres » : « ${E.cardName(chosen)} », choisie parmi les 8 cartes du dessus du paquet Rencontre, est posée sur le paquet, mélangé ; la carte jouée est défaussée.`)
+      // un paquet de moins de 8 cartes : toutes ; une seule carte : elle y reste (la carte jouée, déjà défaussée, ne bouge pas)
+      for (const c of E.cardsInZone(s, 'encounterDeck').slice(3)) E.moveCard(s, c, 'discard', {}, true)
+      expect(E.encounterTopCards(s, 8)).toHaveLength(3)
+      for (const c of E.cardsInZone(s, 'encounterDeck').slice(1)) E.moveCard(s, c, 'discard', {}, true)
+      const [last] = E.encounterTopCards(s, 8)
+      expect(E.resolveEncounterTop(s, source, { chosenId: last.id }).chosen).toBe(last)
+      expect(logTexts(s).at(-1)).toBe(`« Chasser les Ombres » : « ${E.cardName(last)} », seule carte du paquet Rencontre, y reste.`)
+      expect(source.zone).toBe('playerDiscard')
+      // un paquet vide : aucune carte à regarder
+      E.moveCard(s, last, 'discard', {}, true)
+      expect(E.encounterTopCards(s, 8)).toEqual([])
+      expect(E.encounterTopCards(s, 0)).toEqual([])
+      expect(E.resolveEncounterTop(s, source, {})).not.toBeNull()
+      expect(logTexts(s).at(-1)).toBe('« Chasser les Ombres » : le paquet Rencontre est vide, aucune carte à regarder.')
+    })
+
+    it('Heimdall : 1 des 3 cartes du dessus défaussée, les autres remises dans l’ordre choisi ; il reste en jeu', () => {
+      const { s, source } = withPlayed(playerCard('06020', 'Heimdall', 'ally'))
+      const top = E.encounterTopCards(s, 3)
+      const before = deckIds(s)
+      // il faut en défausser une ; l'ordre donné reprend exactement les deux autres
+      expect(E.resolveEncounterTop(s, source, { top: [top[0].id, top[2].id] })).toBeNull()
+      expect(E.resolveEncounterTop(s, source, { chosenId: top[1].id, top: [top[2].id] })).toBeNull()
+      expect(E.resolveEncounterTop(s, source, { chosenId: top[1].id, top: [top[2].id, top[2].id] })).toBeNull()
+      expect(E.resolveEncounterTop(s, source, { chosenId: top[1].id, top: [top[2].id, top[1].id] })).toBeNull()
+      expect(deckIds(s)).toEqual(before)
+      expect(E.resolveEncounterTop(s, source, { chosenId: top[1].id, top: [top[2].id, top[0].id] })).not.toBeNull()
+      expect(top[1].zone).toBe('encounterDiscard')
+      expect(E.encounterTopCards(s, 2)).toEqual([top[2], top[0]])
+      expect(source.zone).toBe('table')
+      expect(logTexts(s).at(-1)).toBe(`« Heimdall » : parmi les 3 cartes du dessus du paquet Rencontre, « ${E.cardName(top[1])} » est défaussée, les 2 autres sont remises sur le paquet dans l'ordre choisi.`)
+    })
+
+    it('Blindfold : 1 des 5 cartes du dessus défaussée, les autres restent dans le même ordre', () => {
+      const { s, source } = withPlayed(playerCard('33014', 'Blindfold', 'ally'))
+      const top = E.encounterTopCards(s, 5)
+      expect(E.resolveEncounterTop(s, source, { chosenId: top[2].id, top: [top[4].id, top[3].id, top[1].id, top[0].id] })).not.toBeNull()
+      expect(top[2].zone).toBe('encounterDiscard')
+      // l'ordre donné ne compte pas : elles restent comme elles étaient
+      expect(E.encounterTopCards(s, 4)).toEqual([top[0], top[1], top[3], top[4]])
+      expect(logTexts(s).at(-1)).toBe(`« Blindfold » : parmi les 5 cartes du dessus du paquet Rencontre, « ${E.cardName(top[2])} » est défaussée, les 4 autres restent sur le paquet dans le même ordre.`)
+    })
+
+    it('Précognition : X = les manigances annexes de la pile Victoire ; vous pouvez en défausser une ; elle est défaussée', () => {
+      const precognition = playerCard('40004', 'Précognition', 'event', { faction: 'hero', set: 'cable' })
+      const empty = withPlayed(precognition)
+      expect(E.encounterTopCount(empty.s, empty.source)).toBe(0)
+      expect(E.resolveEncounterTop(empty.s, empty.source, {})).not.toBeNull()
+      expect(empty.source.zone).toBe('playerDiscard')
+      expect(logTexts(empty.s).at(-1)).toBe('« Précognition » : aucune manigance annexe dans la pile Victoire (X = 0), aucune carte à regarder ; la carte jouée est défaussée.')
+      // deux manigances annexes dans la pile Victoire Rencontre : X = 2
+      const { s, source } = withPlayed(precognition)
+      const schemes = E.cardsInZone(s, 'encounterDeck').filter(c => typeOf(c) === 'side_scheme').slice(0, 2)
+      expect(schemes).toHaveLength(2)
+      for (const c of schemes) E.moveCard(s, c, 'encounterVictory', {}, true)
+      expect(E.sideSchemesInVictory(s)).toBe(2)
+      expect(E.encounterTopCount(s, source)).toBe(2)
+      const top = E.encounterTopCards(s, 2)
+      // aucune défaussée, l'ordre inversé
+      expect(E.resolveEncounterTop(s, source, { top: [top[1].id, top[0].id] })).not.toBeNull()
+      expect(E.encounterTopCards(s, 2)).toEqual([top[1], top[0]])
+      expect(source.zone).toBe('playerDiscard')
+      expect(logTexts(s).at(-1)).toBe("« Précognition » : les 2 cartes du dessus du paquet Rencontre regardées, aucune défaussée, les 2 autres sont remises sur le paquet dans l'ordre choisi ; la carte jouée est défaussée.")
+    })
+
+    it('Madame Web : X se donne (au moins 1) ; vous pouvez en défausser une, les autres dans l’ordre choisi', () => {
+      const { s, source } = withPlayed(playerCard('52021', 'Madame Web', 'ally'))
+      expect(E.encounterTopCount(s, source)).toBe(1)
+      expect(E.encounterTopCount(s, source, 0)).toBe(1)
+      expect(E.encounterTopCount(s, source, 3)).toBe(3)
+      const top = E.encounterTopCards(s, 3)
+      expect(E.resolveEncounterTop(s, source, { count: 3, chosenId: top[0].id, top: [top[2].id, top[1].id] })).not.toBeNull()
+      expect(top[0].zone).toBe('encounterDiscard')
+      expect(E.encounterTopCards(s, 2)).toEqual([top[2], top[1]])
+      expect(source.zone).toBe('table')
+    })
+
+    it('Le Faucon : les 3 cartes du dessus regardées, le journal compte les traîtrises ; rien ne bouge', () => {
+      const { s, source } = withPlayed(playerCard('03011', 'Le Faucon', 'ally', { faction: 'leadership' }))
+      putOnTop(s, 'treachery')
+      const before = deckIds(s)
+      const top = E.encounterTopCards(s, 3)
+      const treacheries = top.filter(c => typeOf(c) === 'treachery').length
+      expect(treacheries).toBeGreaterThan(0)
+      // rien à choisir
+      expect(E.resolveEncounterTop(s, source, { chosenId: top[0].id })).toBeNull()
+      expect(E.resolveEncounterTop(s, source, {})).not.toBeNull()
+      expect(deckIds(s)).toEqual(before)
+      const counted = treacheries > 1 ? `${treacheries} traîtrises, retirez 1 menace d'une manigance pour chacune` : "1 traîtrise, retirez 1 menace d'une manigance"
+      expect(logTexts(s).at(-1)).toBe(`« Le Faucon » : les 3 cartes du dessus du paquet Rencontre regardées : ${counted}.`)
+    })
+
+    it('Angela : un sbire des 10 du dessus entre en jeu engagé avec vous, paquet mélangé ; sans sbire, Angela est défaussée', () => {
+      const angela = playerCard('18011', 'Angela', 'ally', { faction: 'aggression' })
+      expect(E.encounterTopRuleOf({ definitionId: 'cdb-18011' })).toBeNull() // une fiche inconnue
+      const { s, source } = withPlayed(angela)
+      expect(E.encounterTopRuleOf(source).forced).toBe(true)
+      const minion = putOnTop(s, 'minion')
+      const top = E.encounterTopCards(s, 10)
+      const other = top.find(c => typeOf(c) !== 'minion')
+      // un sbire, et pas une autre carte ; il en faut un quand il y en a
+      expect(E.canPickFromEncounterTop(s, E.encounterTopRuleOf(source), other)).toBe(false)
+      expect(E.resolveEncounterTop(s, source, { chosenId: other.id })).toBeNull()
+      expect(E.resolveEncounterTop(s, source, {})).toBeNull()
+      const before = deckIds(s).filter(id => id !== minion.id)
+      expect(E.resolveEncounterTop(s, source, { chosenId: minion.id }, L)).not.toBeNull()
+      expect(minion.zone).toBe('table')
+      expect(minion.faceUp).toBe(true)
+      expect(deckIds(s).sort()).toEqual([...before].sort())
+      expect(deckIds(s)).not.toEqual(before)
+      expect(source.zone).toBe('table')
+      expect(logTexts(s).at(-1)).toMatch(new RegExp(`^« Angela » : « ${E.cardName(minion)} » \\(sbire\\), trouvé parmi les 10 cartes du dessus du paquet Rencontre, entre en jeu engagé avec vous.* ; paquet Rencontre mélangé\\.$`))
+      // aucun sbire parmi les 10 du dessus : Angela est défaussée
+      const none = withPlayed(angela)
+      for (const c of E.cardsInZone(none.s, 'encounterDeck').filter(c => typeOf(c) === 'minion')) E.moveCard(none.s, c, 'discard', {}, true)
+      expect(E.resolveEncounterTop(none.s, none.source, {})).not.toBeNull()
+      expect(none.source.zone).toBe('playerDiscard')
+      expect(logTexts(none.s).at(-1)).toBe('« Angela » : aucun sbire parmi les 10 cartes du dessus du paquet Rencontre ; paquet Rencontre mélangé ; « Angela » est défaussée.')
+    })
+
+    it('Hugin & Munin : un sbire des 10 du dessus entre en jeu ; le journal rappelle de redresser vos personnages ; sans sbire, ils restent', () => {
+      const hugin = playerCard('53017', 'Hugin & Munin', 'ally', { faction: 'leadership' })
+      const { s, source } = withPlayed(hugin)
+      const minion = putOnTop(s, 'minion')
+      expect(E.resolveEncounterTop(s, source, { chosenId: minion.id }, L)).not.toBeNull()
+      expect(minion.zone).toBe('table')
+      expect(logTexts(s).at(-1)).toContain(' : redressez 1 personnage que vous contrôlez par icône (étoile et boost) de son champ de boost ; paquet Rencontre mélangé.')
+      const none = withPlayed(hugin)
+      for (const c of E.cardsInZone(none.s, 'encounterDeck').filter(c => typeOf(c) === 'minion')) E.moveCard(none.s, c, 'discard', {}, true)
+      expect(E.resolveEncounterTop(none.s, none.source, {})).not.toBeNull()
+      expect(none.source.zone).toBe('table')
+    })
+
+    it('Gambit : la carte choisie parmi les 3 du dessus est glissée sous lui, face visible, sans entrer en jeu ; elle part avec lui', () => {
+      const { s, source } = withPlayed(playerCard('48021', 'Gambit', 'ally'))
+      const scheme = putOnTop(s, 'side_scheme')
+      const top = E.encounterTopCards(s, 3)
+      expect(top[0]).toBe(scheme)
+      expect(E.resolveEncounterTop(s, source, {})).toBeNull()
+      expect(E.resolveEncounterTop(s, source, { chosenId: scheme.id }, L)).not.toBeNull()
+      expect(scheme.zone).toBe('table')
+      expect(scheme.faceUp).toBe(true)
+      expect(scheme.attachedToId).toBe(source.id)
+      expect(scheme.threat || 0).toBe(0) // une manigance glissée sous Gambit ne prend pas sa menace de départ
+      expect(E.attachmentsOf(s, source)).toEqual([scheme])
+      // elle dépasse par le bas de Gambit, sans décalage à gauche : seul son champ de boost se voit
+      expect(scheme.tucked).toBe(true)
+      expect(scheme.x).toBe(source.x)
+      expect(scheme.y).toBeGreaterThan(source.y)
+      expect(E.encounterTopCards(s, 2)).toEqual([top[1], top[2]])
+      expect(logTexts(s).at(-1)).toBe(`« Gambit » : « ${E.cardName(scheme)} », choisie parmi les 3 cartes du dessus du paquet Rencontre, est glissée sous « Gambit », seul son champ de boost visible, les 2 autres restent sur le paquet dans le même ordre.`)
+      // Gambit quitte le jeu : la carte glissée sous lui va dans la défausse Rencontre
+      E.moveCard(s, source, 'discard', {}, true)
+      expect(scheme.zone).toBe('encounterDiscard')
+      expect(scheme.tucked).toBeUndefined()
+    })
+
+    it('Going Undercover vaincue : 1 des 5 du dessus (pas du set du méchant) dans la pile Victoire, les autres dessus ou dessous ; elle va dans la pile Victoire', () => {
+      const undercover = playerCard('51016', 'Going Undercover', 'side_scheme', { faction: 'justice', startingThreat: 4, victory: 0 })
+      const { s, source } = withPlayed(undercover)
+      const rule = E.encounterTopRuleOf(source)
+      expect(rule.whenDefeated).toBe(true)
+      // une carte du set du méchant (propre au scénario) ne se choisit pas
+      const villainSetCard = s.cards.find(c => c.owner === 'encounter' && E.definitionOf(c).set === s.setup.scenario)
+      expect(E.canPickFromEncounterTop(s, rule, villainSetCard)).toBe(false)
+      const top = E.encounterTopCards(s, 5)
+      const chosen = top.find(c => E.canPickFromEncounterTop(s, rule, c))
+      const rest = top.filter(c => c !== chosen)
+      // une sur le paquet, trois dessous : la dernière tout au fond
+      expect(E.resolveEncounterTop(s, source, { chosenId: chosen.id, top: [rest[0].id], bottom: [rest[1].id, rest[2].id, rest[3].id] })).not.toBeNull()
+      expect(chosen.zone).toBe('encounterVictory')
+      const deck = E.cardsInZone(s, 'encounterDeck')
+      expect(deck.at(-1)).toBe(rest[0])
+      expect(deck.slice(0, 3)).toEqual([rest[3], rest[2], rest[1]])
+      expect(source.zone).toBe('playerVictory')
+      expect(logTexts(s).at(-1)).toBe(`« Going Undercover » : parmi les 5 cartes du dessus du paquet Rencontre, « ${E.cardName(chosen)} » va dans la pile Victoire Rencontre, 1 carte remise sur le paquet et 3 dessous, dans l'ordre choisi ; « Going Undercover » va dans votre pile Victoire.`)
+    })
   })
 
   it('Tornade (lue sur MarvelCDB) : son deck Climat est sa pile du bandeau ; après le mulligan, elle choisit le soutien qui entre en jeu', () => {

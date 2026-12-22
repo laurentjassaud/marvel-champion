@@ -2,7 +2,7 @@
 
 import {
   definitionOf, isCharacter, counterKindOf, discardZoneOf, deckZoneOf, zoneLabel, cardName, takesTokens, characterTakesThreat, isAlterEgo, kangStage3Scheme,
-  hasFoulPlay, asideModularSets
+  hasFoulPlay, asideModularSets, encounterTopRuleOf, encounterTopCount
 } from '../game/engine.js'
 import { STATUS_CARDS } from '../game/data.js'
 import { isShadowOfThePast, scenarioRules, heroRules } from '../game/rules.js'
@@ -25,6 +25,19 @@ export const PILES_WITH_MENU = [
 const menuItem = (label, run, shortcut) => ({ label, run, key: shortcut })
 /** Une ligne à cocher, montrée avec une coche quand elle est active. */
 const checkItem = (label, isChecked, run) => ({ label, run, checked: isChecked })
+
+/**
+ * La ligne d'une carte qui fait regarder les cartes du dessus du paquet Rencontre (rules.js PLAYER_CARD_ACTIONS,
+ * encounterTop) : « Regarder les 3 cartes du paquet Rencontre » ; « les X cartes » quand X se donne dans la fenêtre
+ * (Madame Web) ; « Vaincue : … » pour une manigance qui le fait une fois vaincue (Going Undercover).
+ */
+function encounterTopLabel(game, card, rule) {
+  const count = rule.count === 'chosen' ? 'X' : encounterTopCount(game, card)
+  let label = `regarder les ${count} cartes du paquet Rencontre`
+  if (count === 1) label = 'regarder la carte du dessus du paquet Rencontre'
+  else if (count === 0) label = 'regarder les X cartes du paquet Rencontre (X = 0)'
+  return rule.whenDefeated ? `Vaincue : ${label}` : label.charAt(0).toUpperCase() + label.slice(1)
+}
 
 /** Retire les séparateurs (null) en tête, en fin, et ceux qui se suivent. */
 function withoutExtraSeparators(items) {
@@ -135,12 +148,20 @@ export function useCardMenu() {
     const nemesisItem = card.faceUp && isShadowOfThePast(card.definitionId)
       ? menuItem('Mettre en jeu la Némésis', () => gameStore.putNemesisIntoPlay(cardId))
       : null
+    // une carte de joueur dont la table fait l'effet (rules.js PLAYER_CARD_ACTIONS, encounterTop : Chasser les Ombres,
+    // Heimdall, Angela…) ouvre la fenêtre des cartes du dessus du paquet Rencontre (EncounterTopModal) ; une manigance
+    // qui le fait une fois vaincue (Going Undercover) ne l'a qu'une fois sa menace retirée
+    const encounterTop = card.faceUp && !card.isBoost ? encounterTopRuleOf(card) : null
+    const playerActionItem = encounterTop && (!encounterTop.whenDefeated || !card.threat)
+      ? menuItem(encounterTopLabel(gameStore.game, card, encounterTop), () => ui.openModal('encounterTop', { sourceCardId: cardId }))
+      : null
     // cartes attachées : « Détacher » sur la carte attachée ; sur sa cible, une ligne par carte qui lui est attachée
     const detachItems = card.attachedToId
       ? [menuItem('Détacher', () => gameStore.detachCard(cardId))]
       : gameStore.attachmentsOf(cardId).map(attached => menuItem(`Détacher « ${cardName(attached)} »`, () => gameStore.detachCard(attached.id)))
     const items = [
       nemesisItem,
+      playerActionItem,
       null,
       menuItem(card.exhausted ? 'Redresser' : 'Incliner', () => gameStore.toggleExhausted(cardId), 'T'),
       menuItem(flipLabel, () => gameStore.flipCard(cardId), 'F'),

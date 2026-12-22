@@ -271,6 +271,15 @@ export const useGameStore = defineStore('game', () => {
   }
   /** La disposition actuelle de la table (le décor du méchant dépend du scénario en cours). */
   const layout = () => ui.layout(game.value?.setup?.scenario)
+  /**
+   * Une carte jouée de la main sur la table, face visible, dont l'effet est une réponse forcée (rules.js
+   * PLAYER_CARD_ACTIONS, encounterTop.forced : Angela) ouvre d'elle-même la fenêtre des cartes du dessus du paquet
+   * Rencontre (EncounterTopModal), si aucune autre fenêtre n'est ouverte ; les autres l'ouvrent par leur menu.
+   */
+  function offerForcedEncounterTop(card, fromZone) {
+    if (fromZone !== 'hand' || card.zone !== 'table' || !card.faceUp || ui.modal) return
+    if (Engine.encounterTopRuleOf(card)?.forced) ui.openModal('encounterTop', { sourceCardId: card.id })
+  }
 
   /**
    * Le groupe sélectionné au lasso (ui.selectedCardIds) : ses cartes encore sur la table, de la plus basse à la
@@ -528,6 +537,12 @@ export const useGameStore = defineStore('game', () => {
     dealVillainousBoost: () => {
       if (!run(Engine.dealVillainousBoost, layout())) offerReshuffle('encounterDiscard', { thenEncounter: 'dealVillainousBoost' })
     },
+    /**
+     * La fenêtre des cartes du dessus du paquet Rencontre (rules.js PLAYER_CARD_ACTIONS, encounterTop : Chasser les
+     * Ombres, Heimdall, Angela…), validée : `choice` ({count, chosenId, top, bottom}, engine/encounterTop.js
+     * resolveEncounterTop) est fait pour la carte `sourceCardId`.
+     */
+    resolveEncounterTop: (sourceCardId, choice) => withCard(sourceCardId, card => run(Engine.resolveEncounterTop, card, choice, layout())),
     /** « Attribuez-vous une carte Rencontre » : face cachée devant l'identité, à révéler pendant la phase du méchant. */
     dealEncounterCardToPlayer: () => {
       if (run(Engine.dealEncounterCardToPlayer, layout())) run(Engine.logMessage, 'Vous recevez une carte Rencontre face cachée, posée devant votre identité.')
@@ -569,8 +584,16 @@ export const useGameStore = defineStore('game', () => {
     keepCardsOnTable: () => { if (game.value) Engine.keepCardsOnTable(game.value, layout()) },
     // une manigance qui sort du jeu peut reprendre au méchant des PV qui le gardaient en vie (Klaw
     // « l'Immortel ») : sa défaite est présentée
-    moveCard: (cardId, zone, options) => withCard(cardId, card => runAndPresentChange(() => run(Engine.moveCard, card, zone, { ...options, layout: layout() }))),
-    playToTable: (cardId, faceDown) => withCard(cardId, card => run(Engine.playToTable, layout(), card, faceDown)),
+    moveCard: (cardId, zone, options) => withCard(cardId, card => {
+      const fromZone = card.zone
+      runAndPresentChange(() => run(Engine.moveCard, card, zone, { ...options, layout: layout() }))
+      offerForcedEncounterTop(card, fromZone)
+    }),
+    playToTable: (cardId, faceDown) => withCard(cardId, card => {
+      const fromZone = card.zone
+      run(Engine.playToTable, layout(), card, faceDown)
+      offerForcedEncounterTop(card, fromZone)
+    }),
     takeFromPile: (cardId, zone) => withCard(cardId, card => run(Engine.takeFromPile, layout(), card, zone)),
     reorderHand: (cardId, beforeCardId) => run(Engine.reorderHand, cardId, beforeCardId),
     // inclinée, une carte pivote ; retournée, une manigance se couche : elle reste entière sur la table
@@ -760,7 +783,7 @@ export const useGameStore = defineStore('game', () => {
   const UNDOABLE_ACTIONS = [
     'playTopOfHeroPile', 'shuffleTopOfHeroPileIntoEncounter', 'drawCard', 'drawCards', 'discardTopOfDeck', 'shuffle', 'shuffleDiscardIntoDeck', 'shuffleAfterSearch',
     'pickRandomHandCard', 'castInvocation', 'castInvocationAndKeep', 'discardInvocation', 'revealEncounterCard',
-    'revealScenarioDeckCard', 'dealScenarioDeckCardToPlayer', 'dealBoostCard', 'dealVillainousBoost', 'dealEncounterCardToPlayer',
+    'revealScenarioDeckCard', 'dealScenarioDeckCardToPlayer', 'dealBoostCard', 'dealVillainousBoost', 'resolveEncounterTop', 'dealEncounterCardToPlayer',
     'startVillainPhase', 'startHeroPhase', 'mulligan', 'chooseIdentitySetupCard', 'chooseStartingCards',
     'addPawn', 'moveCard', 'playToTable', 'takeFromPile', 'reorderHand', 'toggleExhausted', 'flipCard', 'attachCard', 'detachCard',
     'putNemesisIntoPlay', 'setIdentityForm', 'levelUpIdentity', 'toggleStatus', 'readyPlayerCards', 'addAccelerationTokens',

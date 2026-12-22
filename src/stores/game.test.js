@@ -118,4 +118,29 @@ describe('annuler la dernière action', () => {
     await nextAction()
     expect(gameStore.canUndo).toBe(false)
   })
+
+  it('Angela (réponse forcée) jouée de la main ouvre d’elle-même la fenêtre du paquet Rencontre ; Heimdall non ; validée, elle s’annule', async () => {
+    const { useUiStore } = await import('./ui.js')
+    const { addImportedDefinitions } = await import('../game/data.js')
+    const ui = useUiStore()
+    const ally = (code, name) => ({ id: `cdb-${code}`, code, name, type: 'ally', faction: 'basic', set: '', quantity: 1 })
+    addImportedDefinitions([ally('18011', 'Angela'), ally('06020', 'Heimdall')])
+    const [first, second] = gameStore.cardsIn('hand')
+    first.definitionId = 'cdb-06020'
+    second.definitionId = 'cdb-18011'
+    gameStore.playToTable(first.id)
+    await nextAction()
+    expect(ui.modal).toBeNull()
+    gameStore.moveCard(second.id, 'table', { x: 300, y: 300 })
+    await nextAction()
+    expect(ui.modal).toMatchObject({ type: 'encounterTop', sourceCardId: second.id })
+    ui.closeModal()
+    // la fenêtre validée : une étape d'annulation
+    const before = JSON.stringify(gameStore.cardsIn('encounterDeck').map(card => card.id))
+    gameStore.resolveEncounterTop(first.id, { chosenId: gameStore.cardsIn('encounterDeck').at(-1).id, top: gameStore.cardsIn('encounterDeck').slice(-3, -1).map(card => card.id) })
+    await nextAction()
+    expect(gameStore.game.log.at(-1).text).toMatch(/^« Heimdall » : parmi les 3 cartes du dessus du paquet Rencontre/)
+    gameStore.undoLastAction()
+    expect(JSON.stringify(gameStore.cardsIn('encounterDeck').map(card => card.id))).toBe(before)
+  })
 })

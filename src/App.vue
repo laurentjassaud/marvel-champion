@@ -33,6 +33,7 @@ import SchemeModal from './components/modals/SchemeModal.vue'
 import DefeatModal from './components/modals/DefeatModal.vue'
 import ReshuffleModal from './components/modals/ReshuffleModal.vue'
 import TopCardModal from './components/modals/TopCardModal.vue'
+import EncounterTopModal from './components/modals/EncounterTopModal.vue'
 import AccountModal from './components/modals/AccountModal.vue'
 import CampaignsModal from './components/modals/CampaignsModal.vue'
 import StatsModal from './components/modals/StatsModal.vue'
@@ -149,6 +150,7 @@ const encounterPileCount = computed(() => 3 + (gameStore.scenarioDeck ? 1 : 0) +
     <DefeatModal v-else-if="ui.modal?.type === 'defeat' && gameStore.isReady" />
     <ReshuffleModal v-else-if="ui.modal?.type === 'reshuffle' && gameStore.isReady" />
     <TopCardModal v-else-if="ui.modal?.type === 'topCard' && gameStore.isReady" />
+    <EncounterTopModal v-else-if="ui.modal?.type === 'encounterTop' && gameStore.isReady" />
     <AccountModal v-else-if="ui.modal?.type === 'account' && accountStore.available" />
     <CampaignsModal v-else-if="ui.modal?.type === 'campaigns'" />
     <StatsModal v-else-if="ui.modal?.type === 'stats'" />

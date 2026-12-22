@@ -245,6 +245,7 @@ function resetCard(card) {
   Object.assign(card, { exhausted: false, damage: 0, threat: 0, tokens: 0, side: card.isIdentity ? 1 : 0 })
   delete card.underSchemeId
   delete card.attachedToId
+  delete card.tucked
   delete card.dealtToPlayer
   delete card.isBoost
   for (const status of STATUS_CARDS) delete card[status.id]

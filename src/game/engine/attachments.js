@@ -145,6 +145,7 @@ export function returnCardToVillain(game, layout = DEFAULT_LAYOUT) {
 export function unlinkAttachment(game, card, layout = DEFAULT_LAYOUT) {
   const host = hostOf(game, card)
   delete card.attachedToId
+  delete card.tucked
   if (!host) return { host: null, text: '' }
   const hitPoints = changeHitPoints(game, card, host, -1, layout)
   const threshold = changeThreshold(game, card, host, -1)
