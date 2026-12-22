@@ -162,6 +162,8 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
 .encrow.x4 { --sw: min(max(52px, calc(80 * var(--u))), calc((100cqw - 3 * var(--pile-gap)) / 4 - 8px)); }
 /* + sa défausse (deck Piège de Kraven) : cinq piles */
 .encrow.x5 { --sw: min(max(52px, calc(80 * var(--u))), calc((100cqw - 4 * var(--pile-gap)) / 5 - 8px)); }
+/* + la pile Victoire Rencontre : jusqu'à six piles */
+.encrow.x6 { --sw: min(max(48px, calc(80 * var(--u))), calc((100cqw - 5 * var(--pile-gap)) / 6 - 8px)); }
 
 /* ---------- boutons et libellés ---------- */
 /* bouton ordinaire (fenêtres, menus de la table) */
@@ -760,7 +762,7 @@ input, textarea { -webkit-user-select: text; user-select: text; } /* sinon iOS n
   .mid { --side: clamp(280px, 31vw, 400px); }
   .side { padding-bottom: 12px; }
   .encrow { justify-content: flex-end; }
-  .encrow:not(.x4, .x5) { padding-right: 7px; }
+  .encrow:not(.x4, .x5, .x6) { padding-right: 7px; }
   .zone-label { font-size: 17px; }
   .encrow .zone-label { font-size: min(17px, calc((var(--pw) + 8px + var(--pile-gap)) / 5.2)); }
   .pile .count { font-size: 12px; }

@@ -490,7 +490,6 @@ export function usePointer() {
       if (event.target.closest?.('.card, [data-zone]')) event.preventDefault()
       return
     }
-    // (une pile de l'identité qui n'est pas un deck à part, « De côté » de Valkyrie, n'a pas de menu : celui de sa carte)
     const pileElement = event.target.closest?.(PILE_SELECTOR)
     if (pileElement && !isInsideOverlay(pileElement) && openPileMenu(pileElement.dataset.zone, event.clientX, event.clientY)) {
       event.preventDefault()

@@ -1,6 +1,6 @@
 <script setup>
-// La fenêtre du challenge (maquette Figma « Frame 74 »), ouverte par « Challenge » du menu de l'accueil
-// (IntroScreen) : un challenge enchaîne plusieurs scénarios, et la fenêtre présente celui à jouer. Dans un cadre
+// La fenêtre du challenge (maquette Figma « Frame 74 »), qu'ouvrira « Challenge » du menu de l'accueil
+// (IntroScreen ; pour l'instant « Bientôt disponible », la fenêtre n'ouvre plus) : un challenge enchaîne plusieurs scénarios, et la fenêtre présente celui à jouer. Dans un cadre
 // jaune, l'illustration du méchant à gauche, qui s'assombrit jusqu'au noir sur sa moitié droite ; par-dessus, le
 // nom du challenge en grand (jaune), le méchant (rouge) et, en haut à droite, la place du scénario (« Scénario
 // 1/5 ») ; à droite, le récit du scénario en Komika Text Italic (fonts.css), en capitales, comme le texte d'une

@@ -203,6 +203,16 @@ export const useGameStore = defineStore('game', () => {
   const scenarioDeck = computed(() => (game.value ? Engine.scenarioDeckOf(game.value) : null))
   /** Le deck Alliés captifs est sur la table (Taskmaster), à côté de la défausse Rencontre. */
   const hasCaptiveAllies = computed(() => !!game.value && Engine.hasCaptiveAllies(game.value))
+  /**
+   * La pile Victoire est dans le bandeau du joueur, à côté de sa défausse : une de ses cartes a le mot-clé Victoire (une
+   * manigance annexe de joueur), ou la pile a des cartes (engine/state.js VICTORY_ZONE).
+   */
+  const hasVictoryPile = computed(() => !!game.value && Engine.hasVictoryPile(game.value))
+  /**
+   * La pile Victoire des cartes Rencontre est à côté de la défausse Rencontre : une carte Rencontre de la partie a le
+   * mot-clé Victoire (les sbires PRÉLAT de L'Ère d'Apocalypse), ou la pile a des cartes (ENCOUNTER_VICTORY_ZONE).
+   */
+  const hasEncounterVictoryPile = computed(() => !!game.value && Engine.hasVictoryPile(game.value, Engine.ENCOUNTER_VICTORY_ZONE))
   const turn = computed(() => game.value?.turn ?? 1)
   const phase = computed(() => game.value?.phase ?? 'hero')
   /**
@@ -431,7 +441,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   const store = {
-    game, isReady, isCampaign, cardsIn, pileOf, cardById, hasInvocationDeck, heroPiles, scenarioDeck, hasCaptiveAllies, turn, phase, matchup, subtitle, canMulligan, identitySetupChoice, startingCardChoice, handAwaitsMulligan, threatSchemeId,
+    game, isReady, isCampaign, cardsIn, pileOf, cardById, hasInvocationDeck, heroPiles, scenarioDeck, hasCaptiveAllies, hasVictoryPile, hasEncounterVictoryPile, turn, phase, matchup, subtitle, canMulligan, identitySetupChoice, startingCardChoice, handAwaitsMulligan, threatSchemeId,
     newGame, startExampleGame, restartGame, ensureHeroSetAsideCards,
     preconDeck: heroId => PRECON_DECKS[heroId],
     /** La carte fait partie des boîtes de la table (ou a déjà été lue sur MarvelCDB). */

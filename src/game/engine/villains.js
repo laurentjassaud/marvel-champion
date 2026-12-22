@@ -655,7 +655,8 @@ export function revealVillainStage(game, villain, layout, { quiet = false } = {}
  * aussi être une liste : un exemplaire d'une carte dont chaque exemplaire a sa fiche (les Esclaves du Lézard, que
  * Réveillez le Lézard en Vous met en jeu : rules.js SCHEME_EFFECTS). Ce qui reste à faire de son propre « Une fois
  * révélée » (state.js revealHint : Recherches sur les Reptiles, Porteur de Peste) est ajouté à la phrase du journal,
- * qu'elle rend.
+ * qu'elle rend. Avec `fromSetAside`, la carte est d'abord cherchée de côté (« Find » : Tous Contre Tous, qu'Hécate
+ * retrouve ; Dreadpool, que Des Deadpools à Gogo met en jeu).
  */
 export function revealCardFromEncounter(game, stageRules, layout) {
   const ids = [stageRules.revealCardId].flat()
@@ -665,9 +666,11 @@ export function revealCardFromEncounter(game, stageRules, layout) {
   if (alreadyInPlay && stageRules.dealIfAlreadyInPlay) {
     return `${name} est déjà en jeu, ${dealEncounterCardsToPlayer(game, layout, 1)}`
   }
-  const card = [...encounterPile(game, 'encounterDeck'), ...encounterPile(game, 'encounterDiscard')]
+  const setAside = stageRules.fromSetAside ? cardsInZone(game, 'setAside') : []
+  const card = [...setAside, ...encounterPile(game, 'encounterDeck'), ...encounterPile(game, 'encounterDiscard')]
     .find(candidate => ids.includes(candidate.definitionId))
-  if (!card) return `${name} ${alreadyInPlay ? 'est déjà en jeu' : 'n\'est ni dans le paquet Rencontre ni dans sa défausse'}`
+  const nowhere = stageRules.fromSetAside ? 'n\'est ni de côté, ni dans le paquet Rencontre, ni dans sa défausse' : 'n\'est ni dans le paquet Rencontre ni dans sa défausse'
+  if (!card) return `${name} ${alreadyInPlay ? 'est déjà en jeu' : nowhere}`
   moveCard(game, card, 'table', nextEncounterSpot(game, layout, card), true) // face visible, avec ses jetons (enterPlay)
   const details = applyStartingThreat(game, card, layout) + entryTokensNote(card)
   // un attachement glisse sous le méchant, s'il peut s'y attacher (attachments.js)

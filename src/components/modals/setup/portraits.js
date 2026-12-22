@@ -1,7 +1,7 @@
 // Les portraits de la fenêtre « Préparation de la partie » : un carré découpé dans l'illustration d'une carte
 // (la carte d'identité d'un héros, la première étape d'un méchant, la manigance annexe d'un set modulaire),
 // montré dans les vignettes à choisir et dans les hexagones une fois le choix fait.
-import { CARD_DEFINITIONS } from '../../../game/data.js'
+import { CARD_DEFINITIONS, MODULAR_SETS } from '../../../game/data.js'
 import { imageUrlOfDefinition, frenchImageUrl } from '../../../composables/useAssets.js'
 
 /**
@@ -90,6 +90,13 @@ const DEFAULT_CROP = [0.2, 0.16, 0.6]
  */
 const PORTRAIT_TYPES = { hero: ['hero'], villain: ['villain'], modular: ['side_scheme', 'minion', 'attachment', 'treachery'] }
 /**
+ * Un set modulaire d'un paquet héros, ou Fanatique Kree (data.js `box`), montre d'abord son sbire, le personnage qui lui
+ * donne son nom (Zzzax, Le Tatou, Lady Deathstrike, Ronan l'Accusateur) : sa carte debout, que DEFAULT_CROP découpe sans
+ * réglage.
+ */
+const HERO_PACK_MODULAR_TYPES = ['minion', 'side_scheme', 'attachment', 'treachery']
+const HERO_PACK_MODULARS = new Set(MODULAR_SETS.filter(modular => modular.box).map(modular => modular.id))
+/**
  * Les sets dont le portrait vient d'une autre carte : Le Maître du Temps, dont la manigance annexe (Lueur des Sphères
  * Séculaires) est une sphère presque blanche, montre son sbire Kang (Le Maître du Temps) ; Les Démolisseurs, dont
  * chaque méchant a son propre set (aucun n'est celui du scénario), leur chef, Le Démolisseur (A). Les sets de The Hood :
@@ -120,7 +127,11 @@ const PORTRAIT_CARD_IDS = {
   // Esclaves du Lézard (fan-made) : l'Esclave du Lézard (5/5), plutôt que la manigance annexe, où Spider-Man est en avant ;
   // Vautour Rouge (fan-made) : le Vautour (James Natale), de même
   lizard_thralls: 'esl-05',
-  red_vulture: 'vro-01'
+  red_vulture: 'vro-01',
+  // les sets des paquets héros Spider-Cochon et SP//dr : Morlun, à la tête des Héritiers, plutôt que Bora, leur premier
+  // sbire ; Iron Spider, plutôt que Bombshell
+  inheritors: 'cdb-30036',
+  ironspider_sinister: 'cdb-31034'
 }
 /**
  * Les scénarios dont le portrait est pris sur la face B de la carte : le Lézard, dont la face A est Curtis Connors.
@@ -131,7 +142,7 @@ const PORTRAIT_SIDES = {
 function portraitCard(kind, setId) {
   const chosen = PORTRAIT_CARD_IDS[setId] && CARD_DEFINITIONS.find(candidate => candidate.id === PORTRAIT_CARD_IDS[setId])
   if (chosen) return chosen
-  for (const type of PORTRAIT_TYPES[kind]) {
+  for (const type of (kind === 'modular' && HERO_PACK_MODULARS.has(setId) ? HERO_PACK_MODULAR_TYPES : PORTRAIT_TYPES[kind])) {
     // la première des fiches ; pour un héros, la première par code : la version 1 d'Ironheart, dont les trois
     // identités ont le même set
     const candidates = CARD_DEFINITIONS.filter(candidate => candidate.type === type && candidate.set === setId)

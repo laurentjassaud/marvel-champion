@@ -129,7 +129,9 @@ export function shuffleAsideModularFromMenu(game) {
  * Accélération (2 en tout) ; Tricherie de « The Hood » II : … »), ou '' si la carte n'en a pas. Un effet {revealCardId}
  * cherche une carte dans le paquet Rencontre puis sa défausse et la met en jeu (villains.js revealCardFromEncounter) ;
  * un effet {mainSchemeThreat} place autant de menaces sur la manigance principale, puis, avec discardSelf, défausse
- * la carte (Enlèvement Aérien) ; un effet {note} n'est qu'un rappel, écrit tel quel (ce que la table ne fait pas).
+ * la carte (Enlèvement Aérien) ; un effet {note} n'est qu'un rappel, écrit tel quel (ce que la table ne fait pas). Un
+ * effet {shuffleSetAside} mélange dans le paquet Rencontre les cartes de ce set encore de côté, et 'setAsideSelf' met la
+ * carte de côté (Des Deadpools à Gogo, Tous Contre Tous : rules.js SCHEME_EFFECTS).
  */
 export function runScenarioEffects(game, card, moment, layout = DEFAULT_LAYOUT) {
   const effects = SCHEME_EFFECTS[card.definitionId]?.[moment]
@@ -150,6 +152,8 @@ export function runScenarioEffects(game, card, moment, layout = DEFAULT_LAYOUT) 
       }
     } else if (effect.revealCardId) texts.push(revealCardFromEncounter(game, effect, layout)) // Réveillez le Lézard en Vous
     else if (effect.mainSchemeThreat) texts.push(threatOnMainScheme(game, card, effect, layout)) // Enlèvement Aérien
+    else if (effect.shuffleSetAside) texts.push(shuffleSetAsideIntoDeck(game, effect.shuffleSetAside)) // Des Deadpools à Gogo
+    else if (effect === 'setAsideSelf') texts.push(setAsideSelf(game, card)) // Tous Contre Tous
     else if (effect.note) texts.push(effect.note)
     else texts.push(runAgeOfApocalypseEffect(game, effect, card, layout)) // L'Ère d'Apocalypse (ageOfApocalypse.js)
   }
@@ -165,6 +169,25 @@ export function runRevealEffects(game, card, layout = DEFAULT_LAYOUT) {
   if (definitionOf(card).type === 'main_scheme') return
   const done = runScenarioEffects(game, card, 'onRevealA', layout)
   if (done) logMessage(game, `« ${cardName(card)} », une fois révélée : ${done}.`, true)
+}
+
+/**
+ * Effet {shuffleSetAside} : les cartes de ce set encore de côté sont mélangées dans le paquet Rencontre (le reste du set
+ * Dreadpool). Rend la phrase du journal, '' s'il n'y en a plus.
+ */
+function shuffleSetAsideIntoDeck(game, setId) {
+  const cards = cardsInZone(game, 'setAside').filter(card => definitionOf(card).set === setId)
+  if (!cards.length) return ''
+  // changement de zone direct, comme un remélange : les cartes de côté sont déjà remises à zéro
+  for (const card of cards) Object.assign(card, { zone: 'encounterDeck', faceUp: false })
+  shuffleZone(game, 'encounterDeck')
+  return `le reste du set « ${modularName(setId)} » (${plural(cards.length, 'carte')}) mélangé dans le paquet Rencontre`
+}
+
+/** Effet 'setAsideSelf' : la carte est mise de côté, hors jeu, où une autre carte la retrouvera (Tous Contre Tous). */
+function setAsideSelf(game, card) {
+  moveCard(game, card, 'setAside', {}, true)
+  return 'elle est mise de côté'
 }
 
 /**

@@ -29,8 +29,9 @@ autre carte (1/200.jpg → 1/20.jpg), ce qu'une page ne peut pas voir. D'où cet
      échangés (« 1A=1B 1B=1A »). Le nom ne le dit pas : cgbuilder nomme les deux faces « Tornade | Ororo Munroe ».
 
 Seules les cartes qu'un deck importé peut amener comptent (src/game/marvelcdb.js) : les cartes des joueurs,
-et le set de chaque héros (obligation) et son set Némésis ; pas les réimpressions (une réimpression devient la
-carte qu'elle reproduit).
+et le set de chaque héros (obligation) et son set Némésis ; et celles du set modulaire d'un paquet héros, que la
+table propose sans en avoir les scans (src/data/hero-modulars.json, scripts/hero-modulars.mjs) ; pas les
+réimpressions (une réimpression devient la carte qu'elle reproduit).
 
 Utilisation (Pillow pour comparer les images : pip install pillow ; une soixantaine de pages lues sur
 cgbuilder, une par boîte, et quatre images par carte recto verso, une centaine de cartes) :
@@ -163,11 +164,21 @@ def marvelcdb_packs():
     return packs
 
 
-def is_importable(card):
-    """Une carte qu'un deck importé peut amener : une carte des joueurs, ou du set (Némésis) d'un héros."""
+def is_hero_pack(pack):
+    """Un paquet héros : un seul set de héros, aucun méchant (comme scripts/hero-modulars.mjs)."""
+    hero_sets = {card['card_set_code'] for card in pack.values() if card.get('card_set_type_name_code') == 'hero'}
+    return len(hero_sets) == 1 and not any(card['type_code'] == 'villain' for card in pack.values())
+
+
+def is_importable(card, hero_pack=False):
+    """
+    Une carte que la table lit en ligne : une carte des joueurs, ou du set (Némésis) d'un héros, qu'un deck importé
+    peut amener ; ou, dans un paquet héros (`hero_pack`), une carte de son set modulaire.
+    """
     if card.get('duplicate_of_code'):
         return False
-    return card.get('faction_code') != 'encounter' or card.get('card_set_type_name_code') in ('hero', 'nemesis')
+    sets = ('hero', 'nemesis', 'modular') if hero_pack else ('hero', 'nemesis')
+    return card.get('faction_code') != 'encounter' or card.get('card_set_type_name_code') in sets
 
 
 def cgbuilder_stem(stem, cards, variant=False):
@@ -233,8 +244,9 @@ def main():
         # les faces B que MarvelCDB relie à une face A (alter ego, autre face d'une amélioration…)
         linked_backs = {card.get('linked_to_code') for card in pack.values()} - {None, ''}
         kept, missing, rejected = [], 0, []
+        hero_pack = is_hero_pack(pack)
         for stem, card in sorted(pack.items(), key=lambda item: (int(re.match(r'\d+', item[0])[0]), item[0])):
-            if not is_importable(card):
+            if not is_importable(card, hero_pack):
                 continue
             is_variant = not card.get('linked_to_code') and card['code'] not in linked_backs
             match = cgbuilder_stem(stem, cards, variant=is_variant)

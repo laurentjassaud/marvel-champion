@@ -2,7 +2,9 @@
 // le décor de la table (la ville de nuit, l'illustration du méchant). Les cartes de nos boîtes ont leurs scans
 // dans public/cards/ ; celles lues sur MarvelCDB, les scans français de cgbuilder quand il les a (liste
 // src/data/cgbuilder.json), ceux de MC4DB pour les boîtes que MarvelCDB n'a qu'en anglais (Elektra, Iron Fist),
-// sinon les scans anglais de MarvelCDB ; les cartes de fans lues sur MC4DB, ses scans anglais.
+// sinon les scans anglais de MarvelCDB ; les cartes de fans lues sur MC4DB, ses scans anglais. Les sets modulaires des
+// paquets héros et Fanatique Kree (data.js hero_modulars), sans scans dans public/cards/, sont lus en ligne de même
+// (Fanatique Kree : les scans français de MC4DB, l'image de sa fiche, par le relais du site).
 
 import { definitionOf, isEncounterCard } from '../game/engine.js'
 import { DEFINITION_BY_ID, PAWN_KIND_BY_ID } from '../game/data.js'
@@ -15,8 +17,11 @@ const BASE_URL = import.meta.env.BASE_URL
 /** Dossier des images d'une boîte, sous cards/ (encodé : « bouffon vert » contient une espace). */
 const imageFolderUrl = definition => `${BASE_URL}cards/${encodeURIComponent(definition?.imageFolder ?? 'base')}`
 
-/** Carte lue en ligne (une boîte absente de la table) : son image vient de cgbuilder ou de MC4DB, sinon du site qui l'a donnée. */
-const isImportedDefinition = definition => definition?.pack === 'marvelcdb'
+/**
+ * Carte lue en ligne (une boîte absente de la table), ou d'une boîte de la table sans dossier d'images (les sets
+ * modulaires des paquets héros) : son image vient de cgbuilder ou de MC4DB, sinon du site qui l'a donnée.
+ */
+const isImportedDefinition = definition => definition?.pack === 'marvelcdb' || definition?.pack === 'hero_modulars'
 /**
  * L'image d'une carte lue en ligne, pour sa face A ('') ou B ('b') : son scan français (frenchImageUrl), sinon celui
  * du site qui l'a donnée (une image de MC4DB, par le relais du site : mc4dbDisplayUrl). Une carte de fans lue sur

@@ -76,7 +76,8 @@ watch(mulliganDue, due => {
 }, { immediate: true })
 
 /** Le nombre de piles de la rangée Rencontre (x4, x5 : les cartes rétrécissent pour que toutes tiennent). */
-const encounterPileCount = computed(() => 3 + (gameStore.scenarioDeck ? 1 : 0) + (gameStore.scenarioDeck?.discard ? 1 : 0) + (gameStore.hasCaptiveAllies ? 1 : 0))
+const encounterPileCount = computed(() => 3 + (gameStore.scenarioDeck ? 1 : 0) + (gameStore.scenarioDeck?.discard ? 1 : 0) + (gameStore.hasCaptiveAllies ? 1 : 0)
+  + (gameStore.hasEncounterVictoryPile ? 1 : 0))
 </script>
 
 <template>
@@ -96,9 +97,12 @@ const encounterPileCount = computed(() => 3 + (gameStore.scenarioDeck ? 1 : 0) +
       <!-- colonne de droite, jusqu'au bandeau du joueur -->
       <aside class="side">
         <SideResizer />
-        <div class="encrow" :class="{ x4: encounterPileCount === 4, x5: encounterPileCount >= 5 }">
+        <div class="encrow" :class="{ x4: encounterPileCount === 4, x5: encounterPileCount === 5, x6: encounterPileCount >= 6 }">
           <CardPile zone="encounterDeck" label="Rencontre" variant="e" title="Clic : révéler" />
           <CardPile zone="encounterDiscard" label="Défausse R." variant="e" title="Clic : voir" />
+          <!-- les cartes Rencontre au mot-clé Victoire vaincues ou déjouées (les sbires PRÉLAT de L'Ère d'Apocalypse) -->
+          <CardPile v-if="gameStore.hasEncounterVictoryPile" zone="encounterVictory" label="Victoire R." variant="e"
+            title="Cartes Rencontre au mot-clé Victoire vaincues ou déjouées (elles ne vont pas dans la défausse) · clic : voir" />
           <!-- Taskmaster : les alliés Captifs, face cachée ; Capturé par Hydra en prend un au hasard -->
           <CardPile v-if="gameStore.hasCaptiveAllies" zone="captiveAllies" label="Captifs" variant="e"
             title="Deck Alliés captifs · Capturé par Hydra en glisse un, tiré au hasard, sous elle · clic : voir" />

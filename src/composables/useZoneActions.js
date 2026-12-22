@@ -6,8 +6,8 @@ import { useUiStore } from '../stores/ui.js'
 
 /** Les zones montrées comme des piles (un clic sur une défausse, « De côté » ou le deck Alliés captifs l'ouvre en fenêtre). */
 const PILE_ZONES = [
-  'playerDeck', 'encounterDeck', 'playerDiscard', 'encounterDiscard', 'setAside', 'heroSetAside', 'heroSetAside2', 'invocationDeck',
-  'invocationDiscard', 'scenarioDeck', 'scenarioDiscard', 'captiveAllies'
+  'playerDeck', 'encounterDeck', 'playerDiscard', 'encounterDiscard', 'setAside', 'heroSetAside', 'heroSetAside2', 'heroSetAside3', 'invocationDeck',
+  'invocationDiscard', 'scenarioDeck', 'scenarioDiscard', 'captiveAllies', 'playerVictory', 'encounterVictory'
 ]
 
 export function useZoneActions() {

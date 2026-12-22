@@ -9,7 +9,7 @@ import {
   CARD_DEFINITIONS, DEFINITION_BY_ID, DEFINITION_BY_CODE, addImportedDefinitions, SCENARIOS, MODULAR_SETS, PRECON_DECKS,
   AVAILABLE_HEROES, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, STANDARD_SETS, EXPERT_SETS, modularCountOf, standardSetOf, expertSetOf
 } from '../data.js'
-import { heroRules, scenarioRules } from '../rules.js'
+import { heroRules, scenarioRules, modularSetRules } from '../rules.js'
 import { SAVED_GAME_VERSION } from '../savedGame.js'
 import {
   definitionOf, cardName, cardsInZone, isInScenarioDeck, plural, listInFrench, logMessage, random, randomIndex,
@@ -62,12 +62,13 @@ function difficultySetsNote(setup) {
 /**
  * Sets modulaires tirés au hasard, parmi ceux des boîtes proposées (AVAILABLE_PACKS) : autant que le scénario
  * en prend (un, ou plusieurs pour Crossbones et Crâne Rouge, 7 pour The Hood : modularCountOf), tous différents,
- * jamais un set que le scénario utilise déjà (Patrouille d'Hydra de Taskmaster).
+ * jamais un set que le scénario utilise déjà (Patrouille d'Hydra de Taskmaster), ni un set qui ne se tire pas au hasard
+ * (data.js noRandomDraw : Gadgets du Bouffon, à choisir soi-même).
  */
 function drawRandomModulars(scenario) {
   const wanted = modularCountOf(scenario)
   const alreadyUsed = scenarioRules(scenario.id).extraSets ?? []
-  const pool = AVAILABLE_MODULAR_SETS.filter(modular => !alreadyUsed.includes(modular.id))
+  const pool = AVAILABLE_MODULAR_SETS.filter(modular => !modular.noRandomDraw && !alreadyUsed.includes(modular.id))
   const picked = []
   while (picked.length < wanted && pool.length) picked.push(pool.splice(randomIndex(pool.length), 1)[0].id)
   return picked
@@ -395,16 +396,21 @@ function putStartingCardsAside(game, addCard) {
   let missing = 0
   for (const pile of heroPilesOf(game)) {
     const names = []
-    for (const { code, copies } of pile.entries) {
+    for (const { code, copies, encounter } of pile.entries) {
       const definition = DEFINITION_BY_CODE[code]
       if (!definition) {
         missing += copies
         continue
       }
+      // les cartes d'un deck Rencontre de l'identité (le deck Ninja d'Elektra), et les cartes liées qui vont dans le
+      // paquet Rencontre (les traîtrises de Double-Cross), sont des cartes Rencontre
+      const owner = pile.encounter || encounter ? 'encounter' : 'player'
       const inDeck = cardsInZone(game, 'playerDeck').filter(card => card.definitionId === definition.id)
-      for (const card of inDeck) moveCard(game, card, pile.zone, {}, true)
-      // les cartes d'un deck Rencontre de l'identité (le deck Ninja d'Elektra) sont des cartes Rencontre
-      for (let copy = inDeck.length; copy < copies; copy++) addCard(definition.id, pile.encounter ? 'encounter' : 'player', pile.zone)
+      for (const card of inDeck) {
+        moveCard(game, card, pile.zone, {}, true)
+        card.owner = owner
+      }
+      for (let copy = inDeck.length; copy < copies; copy++) addCard(definition.id, owner, pile.zone)
       const count = Math.max(inDeck.length, copies)
       if (count) names.push(`${count > 1 ? `${count} ` : ''}« ${definition.name} »`)
     }
@@ -566,6 +572,15 @@ function applyScenarioSetup(game, layout, rules, addCard, setupReport) {
     const copies = cardsInZone(game, 'encounterDeck').filter(card => card.definitionId === definitionId)
     for (const card of copies) moveCard(game, card, 'setAside', {}, true)
     if (copies.length) setupReport.push(`${copies.length > 1 ? `${copies.length} ` : ''}« ${DEFINITION_BY_ID[definitionId].name} » de côté`)
+  }
+  // les cartes que les sets modulaires de la partie mettent de côté (rules.js MODULAR_SET_RULES : Dreadpool, sauf Des
+  // Deadpools à Gogo)
+  for (const setId of game.setup.modulars ?? []) {
+    const definitionIds = modularSetRules(setId).setAside ?? []
+    const cards = cardsInZone(game, 'encounterDeck').filter(card => definitionIds.includes(card.definitionId))
+    for (const card of cards) moveCard(game, card, 'setAside', {}, true)
+    const left = cardsInZone(game, 'encounterDeck').filter(card => definitionOf(card).set === setId).map(card => `« ${cardName(card)} »`)
+    if (cards.length) setupReport.push(`set « ${MODULAR_SETS.find(modular => modular.id === setId)?.name ?? setId} » : ${plural(cards.length, 'carte')} de côté${left.length ? `, seule${left.length > 1 ? 's' : ''} ${listInFrench(left)} dans le paquet Rencontre` : ''}`)
   }
   // ce que la table fait ensuite (rules.js setupEffects : Apocalypse, un sbire PRÉLAT mis de côté révélé au hasard)
   for (const effect of rules.setupEffects ?? []) setupReport.push(runAgeOfApocalypseEffect(game, effect, null, layout))

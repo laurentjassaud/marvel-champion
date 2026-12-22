@@ -171,7 +171,8 @@ describe('MarvelCDB : import', () => {
     expect(r).toMatchObject({ hero: 'gambit', title: 'Ragin\' Cajun', unknownCount: 0 })
     expect(r.deckList.map(([id, q]) => `${q}x ${id}`).sort()).toEqual(['1x cdb-37001a', '2x cdb-18020', '3x cdb-37006', `1x ${DEFINITION_BY_CODE['01088'].id}`].sort())
     expect(DEFINITION_BY_CODE['37025']).toMatchObject({ type: 'obligation', set: 'gambit' })
-    expect(DEFINITION_BY_CODE['37032']).toBeUndefined()
+    // Exodus, du set modulaire du paquet : pas importé, la table a déjà sa fiche (sets des paquets héros, data.js)
+    expect(DEFINITION_BY_CODE['37032']).toMatchObject({ id: 'cdb-37032', pack: 'hero_modulars' })
 
     // the game: alter ego Remy LeBeau, obligation in the encounter deck, nemesis aside; the cards stay with it
     const s = E.newGame({ hero: r.hero, deckList: r.deckList, scenario: 'rhino', modulars: ['bomb_scare'], expert: false, label: 'Ragin\' Cajun' }, { w: 1200, h: 700, cw: 80 })
@@ -286,6 +287,18 @@ describe('MarvelCDB : import', () => {
     const boost = E.dealVillainousBoost(game, layout)
     expect(boost).toMatchObject({ zone: 'table', faceUp: false, isBoost: true })
     expect(game.log.at(-1).text).toBe('Vilenie : une carte de boost face cachée pour « Elektra Natchios ».')
+  })
+
+  it('mot-clé Victoire : sa valeur, lue en tête du texte ou d\'une phrase, en anglais ou en français', () => {
+    const victoryOf = (realText, text = realText) => marvelCdbDefinition(card('99003', 'player_side_scheme', 'leadership', null, 'Z', { real_text: realText, text })).victory
+    expect(victoryOf('Victory 0.\nPlay only if your identity has the [[X-Men]] trait.')).toBe(0)
+    expect(victoryOf('Linked (Show of Empathy). Victory 0.\nTake control of attached minion.')).toBe(0)
+    expect(victoryOf('Victory -1. Does not count against your ally limit.')).toBe(-1)
+    // le texte français seul (« Entrave 2[per_hero]. Victoire 2. »)
+    expect(victoryOf('', 'Entrave 2[per_hero]. Victoire 2.\n<b>Une fois révélée</b> : …')).toBe(2)
+    // la pile de victoire nommée dans un texte, le nom d'une carte : pas le mot-clé
+    expect(victoryOf('Forced Interrupt: add Show of Empathy to the victory display.')).toBeUndefined()
+    expect(victoryOf('<b>Interrupt</b>: When Major Victory is defeated, ready that character.')).toBeUndefined()
   })
 
   it('mot-clé Départ (Innate Reflexes) : proposé avant le mulligan ; ajouté, il est la première carte de la main et compte dans sa taille', () => {

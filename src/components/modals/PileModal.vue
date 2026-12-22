@@ -30,9 +30,12 @@ const TITLES = {
   setAside: 'Cartes mises de côté',
   heroSetAside: 'Vos cartes mises de côté',
   heroSetAside2: 'Vos cartes mises de côté',
+  heroSetAside3: 'Vos cartes mises de côté',
   invocationDeck: 'Chercher dans le deck Invocation',
   invocationDiscard: 'Défausse Invocation',
-  captiveAllies: 'Deck Alliés captifs'
+  captiveAllies: 'Deck Alliés captifs',
+  playerVictory: 'Pile Victoire',
+  encounterVictory: 'Pile Victoire Rencontre'
 }
 /** Ce que fait le clic droit, pile par pile ; le reste de l'aide est commun (HELP_START, HELP_END). */
 const MENU_HINTS = {
@@ -43,11 +46,14 @@ const MENU_HINTS = {
   setAside: 'la mettre en jeu (les compteurs se mettent à jour)',
   heroSetAside: 'la poser sur la table',
   heroSetAside2: 'la poser sur la table',
+  heroSetAside3: 'la poser sur la table',
   invocationDeck: 'la poser sur la table',
   invocationDiscard: 'la poser sur la table, la remettre sur le deck',
   scenarioDeck: 'la mettre en jeu',
   scenarioDiscard: 'la remettre en jeu',
-  captiveAllies: 'la prendre en main'
+  captiveAllies: 'la prendre en main',
+  playerVictory: 'la reprendre en main',
+  encounterVictory: 'la remettre en jeu'
 }
 /** Ce que montre la pile, avant le mode d'emploi. */
 const HELP_START = {
@@ -57,10 +63,13 @@ const HELP_START = {
   // celles de l'identité (Aura de la Mort de Valkyrie…) et les cartes liées d'une carte du deck (alliés de New Recruits)
   heroSetAside: "Hors jeu, jusqu'à ce qu'une capacité de votre identité ou d'une de vos cartes les joue ; « Mettre de côté » (X) les y range.",
   heroSetAside2: "Hors jeu, jusqu'à ce qu'une capacité de votre identité ou d'une de vos cartes les joue ; « Mettre de côté » (X) les y range.",
+  heroSetAside3: "Hors jeu, jusqu'à ce qu'une capacité de votre identité ou d'une de vos cartes les joue ; « Mettre de côté » (X) les y range.",
   invocationDeck: 'Du dessus vers le dessous.',
   invocationDiscard: 'Invocations déjà lancées.',
   scenarioDeck: 'Du dessus vers le dessous.',
-  captiveAllies: 'Les alliés Captifs encore aux mains d’Hydra : Capturé par Hydra en glisse un, tiré au hasard, sous elle ; déjouée, elle vous le donne.'
+  captiveAllies: 'Les alliés Captifs encore aux mains d’Hydra : Capturé par Hydra en glisse un, tiré au hasard, sous elle ; déjouée, elle vous le donne.',
+  playerVictory: 'Vos cartes au mot-clé Victoire sorties du jeu (manigances annexes de joueur déjouées…) : elles ne vont pas dans la défausse.',
+  encounterVictory: 'Les cartes Rencontre au mot-clé Victoire vaincues ou déjouées (sbires PRÉLAT…) : elles ne vont pas dans la défausse Rencontre.'
 }
 /** Le deck à part de l'identité montré, s'il en est un (rules.js heroPiles : Climat, Travaux, Dons, Sens, Ninja), ou null. */
 const heroDeck = gameStore.heroPiles.find(pile => pile.zone === props.zone && pile.isDeck) ?? null

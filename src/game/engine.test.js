@@ -3,9 +3,10 @@ import { existsSync } from 'node:fs'
 import * as E from './engine.js'
 import {
   PACKS, CARD_DEFINITIONS, PRECON_DECKS, HEROES, SCENARIOS, DEFINITION_BY_ID, DEFINITION_BY_CODE, MODULAR_SETS, VICTORY_TEXTS,
-  AVAILABLE_HEROES, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, AVAILABLE_STANDARD_SETS, AVAILABLE_EXPERT_SETS, modularCountOf
+  AVAILABLE_HEROES, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, AVAILABLE_STANDARD_SETS, AVAILABLE_EXPERT_SETS, modularCountOf,
+  modularOriginOf
 } from './data.js'
-import { HERO_RULES, IMPORTED_HERO_RULES, SCENARIO_RULES, SHADOW_OF_THE_PAST_ID } from './rules.js'
+import { HERO_RULES, IMPORTED_HERO_RULES, SCENARIO_RULES, SHADOW_OF_THE_PAST_ID, LINKED_CARDS, linkedCardCodes } from './rules.js'
 import { migrateSavedGame, SAVED_GAME_VERSION } from './savedGame.js'
 import { attachRuleOf, ATTACH_TARGETS } from './attachRules.js'
 import ATTACHMENTS from '../data/attachments.json'
@@ -55,16 +56,30 @@ describe('données', () => {
       'captain_america', 'hulk', 'ms_marvel', 'thor', 'hawkeye', 'spider_woman', 'quicksilver', 'scarlet_witch', 'wasp', 'ant_man'])
     // chaque héros proposé a son deck préconstruit
     for (const hero of AVAILABLE_HEROES) expect(PRECON_DECKS[hero.id], hero.id).toBeTruthy()
+    // cachés pour l'instant : The Hood, les 5 de L'Ère d'Apocalypse et les 5 d'Une saison de chasse (data.js hidden)
     expect(AVAILABLE_SCENARIOS.map(v => v.id)).toEqual(['rhino', 'klaw', 'ultron', 'risky_business', 'mutagen_formula', 'wrecking_crew', 'crossbones', 'absorbing_man',
-      'taskmaster', 'zola', 'red_skull', 'kang', 'the_hood', 'unus', 'four_horsemen', 'apocalypse', 'dark_beast', 'en_sabah_nur', 'kraven', 'vermine',
-      'scorpion', 'lezard', 'vautour'])
+      'taskmaster', 'zola', 'red_skull', 'kang'])
+    expect(SCENARIOS.filter(v => v.hidden).map(v => v.id)).toEqual(['the_hood', 'unus', 'four_horsemen', 'apocalypse', 'dark_beast', 'en_sabah_nur', 'kraven',
+      'vermine', 'scorpion', 'lezard', 'vautour'])
+    // un méchant au hasard n'est jamais caché ; un scénario caché se joue toujours (partie sauvegardée, « Recommencer »)
+    for (let i = 0; i < 30; i++) {
+      const drawn = game({ scenario: 'random' }).setup.scenario
+      expect(AVAILABLE_SCENARIOS.map(v => v.id)).toContain(drawn)
+    }
+    expect(game({ scenario: 'apocalypse' }).setup.scenario).toBe('apocalypse')
     expect(AVAILABLE_MODULAR_SETS.map(m => m.id)).toEqual(['bomb_scare', 'masters_of_evil', 'under_attack', 'legions_of_hydra', 'the_doomsday_chair',
       'goblin_gimmicks', 'a_mess_of_things', 'power_drain', 'running_interference', 'hydra_assault', 'weapon_master', 'hydra_patrol', 'temporal',
-      'anachronauts', 'master_of_time', 'beasty_boys', 'brothers_grimm', 'crossfire_crew', 'mister_hyde', 'ransacked_armory', 'sinister_syndicate',
-      'state_of_emergency', 'streets_of_mayhem', 'wrecking_crew_modular', 'infinites', 'dystopian_nightmare', 'hounds', 'dark_riders', 'savage_land',
-      'genosha', 'blue_moon', 'celestial_tech', 'clan_akkaba', 'savage_six', 'feral_instincts',
-      'lizard_thralls', 'red_vulture'])
-    // les sets de difficulté du paquet The Hood, et Standard III (L'Ère d'Apocalypse)
+      'anachronauts', 'master_of_time',
+      // les sets des paquets héros, dans l'ordre des boîtes de MarvelCDB, puis Fanatique Kree (le set de Ronan à imprimer)
+      'armadillo', 'zzzax', 'inheritors', 'ironspider_sinister', 'deathstrike', 'shadow_king', 'exodus', 'reavers', 'dreadpool', 'sauron', 'arcade',
+      'crazy_gang', 'hellfire', 'extreme_risk', 'growing_strong', 'techno', 'whiteout', 'all_versus_all', 'kree_fanatic'])
+    // cachés avec leurs scénarios : les 9 sets de The Hood, les 9 de L'Ère d'Apocalypse et les 4 d'Une saison de chasse
+    expect(MODULAR_SETS.filter(m => m.hidden).map(m => m.id)).toEqual(['beasty_boys', 'brothers_grimm', 'crossfire_crew', 'mister_hyde', 'ransacked_armory',
+      'sinister_syndicate', 'state_of_emergency', 'streets_of_mayhem', 'wrecking_crew_modular', 'infinites', 'dystopian_nightmare', 'hounds', 'dark_riders',
+      'savage_land', 'genosha', 'blue_moon', 'celestial_tech', 'clan_akkaba', 'savage_six', 'feral_instincts', 'lizard_thralls', 'red_vulture'])
+    // un set modulaire caché se joue toujours avec son scénario (partie sauvegardée, « Recommencer »)
+    expect(game({ scenario: 'apocalypse', modulars: ['dark_riders', 'infinites'] }).setup.modulars).toEqual(['dark_riders', 'infinites'])
+    // les sets de difficulté du paquet The Hood, et Standard III (L'Ère d'Apocalypse) : toujours proposés
     expect(AVAILABLE_STANDARD_SETS.map(set => set.id)).toEqual(['standard', 'standard_ii', 'standard_iii'])
     expect(AVAILABLE_EXPERT_SETS.map(set => set.id)).toEqual(['expert', 'expert_ii'])
     // le set conseillé de chaque scénario proposé est proposé lui aussi
@@ -76,6 +91,96 @@ describe('données', () => {
       const s = game({ scenario: 'crossbones', modulars: 'random' })
       for (const id of s.setup.modulars) expect(AVAILABLE_MODULAR_SETS.map(m => m.id)).toContain(id)
     }
+    // Gadgets du Bouffon : proposé, jamais tiré au hasard, même avec les scénarios du Bouffon Vert qui le conseillent
+    expect(MODULAR_SETS.filter(m => m.noRandomDraw).map(m => m.id)).toEqual(['goblin_gimmicks'])
+    for (let i = 0; i < 100; i++) {
+      for (const scenario of ['crossbones', 'risky_business']) expect(game({ scenario, modulars: 'random' }).setup.modulars).not.toContain('goblin_gimmicks')
+    }
+  })
+
+  it('sets modulaires des paquets héros : 18 sets, 113 cartes lues sur MarvelCDB, et la boîte de chaque set ; et Fanatique Kree (Ronan)', () => {
+    const heroSets = MODULAR_SETS.filter(m => m.box?.startsWith('Paquet héros '))
+    expect(heroSets).toHaveLength(18)
+    expect(qty(d => d.pack === 'hero_modulars' && heroSets.some(set => set.id === d.set))).toBe(113)
+    // le Set Modulaire Ronan, à imprimer : 7 cartes, leurs scans français sur MC4DB
+    const kreeFanatic = MODULAR_SETS.find(m => m.id === 'kree_fanatic')
+    expect(kreeFanatic).toMatchObject({ name: 'Fanatique Kree', box: 'Set Modulaire Ronan (à imprimer)' })
+    expect(modularOriginOf(kreeFanatic)).toBe('Set Modulaire Ronan (à imprimer)')
+    expect(qty(d => d.set === 'kree_fanatic')).toBe(7)
+    expect(DEFINITION_BY_ID['cdb-90001']).toMatchObject({ name: "Ronan l'Accusateur", type: 'minion', toughness: true,
+      imageUrl: 'https://mc4db.merlindumesnil.net/bundles/cards/FR/ron/90001.webp' })
+    expect(qty(d => d.pack === 'hero_modulars')).toBe(120)
+    for (const set of heroSets) {
+      expect(set.box, set.id).toMatch(/^Paquet héros /)
+      expect(qty(d => d.set === set.id && d.faction === 'encounter'), set.id).toBeGreaterThanOrEqual(5)
+    }
+    // leurs fiches : celles d'une carte de MarvelCDB, connues par leur code, sans dossier d'images
+    const zzzax = DEFINITION_BY_ID['cdb-29037']
+    expect(zzzax).toMatchObject({ code: '29037', name: 'Zzzax', type: 'minion', set: 'zzzax', pack: 'hero_modulars', imageFolder: null })
+    expect(DEFINITION_BY_CODE['29037']).toBe(zzzax)
+    // la boîte de chaque set, après son nom (écran Nouvelle partie)
+    expect(modularOriginOf(MODULAR_SETS.find(m => m.id === 'zzzax'))).toBe('Paquet héros Ironheart')
+    expect(modularOriginOf(MODULAR_SETS.find(m => m.id === 'shadow_king'))).toBe('Paquet héros Tornade')
+    // les noms que MarvelCDB n'a pas traduits, pris sur cgbuilder : la carte, et le set d'après sa carte du même nom
+    expect(MODULAR_SETS.find(m => m.id === 'all_versus_all').name).toBe('Tous Contre Tous')
+    expect(DEFINITION_BY_ID['cdb-59044'].name).toBe('Policier Envoûté')
+    expect(modularOriginOf(MODULAR_SETS.find(m => m.id === 'bomb_scare'))).toBe('Boîte de base')
+    expect(modularOriginOf(MODULAR_SETS.find(m => m.id === 'goblin_gimmicks'))).toBe('Le Bouffon Vert')
+    expect(modularOriginOf(MODULAR_SETS.find(m => m.id === 'hydra_assault'))).toBe("L'Avènement de Crâne Rouge")
+    expect(modularOriginOf(MODULAR_SETS.find(m => m.id === 'temporal'))).toBe('Kang le Conquérant')
+    for (const modular of AVAILABLE_MODULAR_SETS) expect(modularOriginOf(modular), modular.id).not.toBe('')
+    // en partie : ses 7 cartes dans le paquet Rencontre
+    const s = game({ modulars: ['zzzax'] })
+    expect(E.cardsInZone(s, 'encounterDeck').filter(c => E.definitionOf(c).set === 'zzzax')).toHaveLength(7)
+  })
+
+  it('set Dreadpool : tout de côté sauf Des Deadpools à Gogo, qui, révélée, met en jeu Dreadpool et Semer la Terreur et mélange le reste', () => {
+    const s = game({ modulars: ['dreadpool'] })
+    const dreadpoolCards = zone => E.cardsInZone(s, zone).filter(c => E.definitionOf(c).set === 'dreadpool')
+    expect(dreadpoolCards('setAside')).toHaveLength(6)
+    const [crisis] = dreadpoolCards('encounterDeck')
+    expect(dreadpoolCards('encounterDeck').map(c => c.definitionId)).toEqual(['cdb-44037'])
+    expect(logTexts(s).some(t => t.includes('set « Dreadpool » : 6 cartes de côté, seule « Des Deadpools à Gogo » dans le paquet Rencontre'))).toBe(true)
+    const deckSize = E.cardsInZone(s, 'encounterDeck').length
+    E.moveCard(s, crisis, 'encounterDeck', {}, true) // sur le dessus
+    expect(E.revealEncounterCard(s, L)).toBe(crisis)
+    expect(s.cards.find(c => c.definitionId === 'cdb-44038').zone).toBe('table') // Dreadpool
+    const deeds = s.cards.find(c => c.definitionId === 'cdb-44039') // Semer la Terreur
+    expect(deeds.zone).toBe('table')
+    expect(deeds.threat).toBe(2)
+    expect(crisis.zone).toBe('outOfGame')
+    // Rayon AntiRégénération, les 2 'Poolisation, Tendances Métacidaires : dans le paquet Rencontre
+    expect(dreadpoolCards('setAside')).toHaveLength(0)
+    expect(dreadpoolCards('encounterDeck')).toHaveLength(4)
+    expect(E.cardsInZone(s, 'encounterDeck')).toHaveLength(deckSize - 1 + 4)
+    const text = logTexts(s).find(t => t.startsWith('« Des Deadpools à Gogo », une fois révélée'))
+    expect(text).toContain('« Dreadpool » mis en jeu, engagé avec vous')
+    expect(text).toContain('le reste du set « Dreadpool » (4 cartes) mélangé dans le paquet Rencontre')
+    expect(text).toContain('« Des Deadpools à Gogo » est retirée de la partie')
+  })
+
+  it('set Tous Contre Tous : déjouée, la manigance est mise de côté ; Hécate révélée, Foules en Mouvement déjouée la retrouvent', () => {
+    const s = game({ modulars: ['all_versus_all'] })
+    const card = id => s.cards.find(c => c.definitionId === id)
+    const allVersusAll = card('cdb-59041') // Tous Contre Tous
+    expect(allVersusAll.zone).toBe('encounterDeck')
+    E.moveCard(s, allVersusAll, 'encounterDeck', {}, true)
+    E.revealEncounterCard(s, L)
+    expect(allVersusAll.zone).toBe('table')
+    E.addThreat(s, allVersusAll, -allVersusAll.threat)
+    expect(allVersusAll.zone).toBe('setAside')
+    expect(logTexts(s).at(-1)).toBe('« Tous Contre Tous » déjouée : elle est mise de côté.')
+    // Hécate, révélée : Tous Contre Tous, de côté, revient en jeu
+    E.moveCard(s, card('cdb-59042'), 'encounterDeck', {}, true)
+    E.revealEncounterCard(s, L)
+    expect(allVersusAll.zone).toBe('table')
+    expect(allVersusAll.threat).toBeGreaterThan(0)
+    // Foules en Mouvement, déjouée, la cherche aussi : déjà en jeu
+    const mobs = card('cdb-59045')
+    E.moveCard(s, mobs, 'encounterDeck', {}, true)
+    E.revealEncounterCard(s, L)
+    E.addThreat(s, mobs, -mobs.threat)
+    expect(logTexts(s).at(-1)).toBe('« Foules en Mouvement » déjouée : « Tous Contre Tous » est déjà en jeu.')
   })
 
   it('chaque précon fait 40 cartes hors identité et obligation', () => {
@@ -87,7 +192,8 @@ describe('données', () => {
 
   it('chaque carte a son image, et son verso (et sa troisième face) si elle en a un', () => {
     const cards = new URL('../../public/cards/', import.meta.url)
-    const files = CARD_DEFINITIONS.flatMap(d => [`${d.imageFolder}/${d.id}.jpg`, ...(d.backName ? [`${d.imageFolder}/${d.id}.b.jpg`] : []), ...(d.thirdName ? [`${d.imageFolder}/${d.id}.c.jpg`] : [])])
+    // sauf les sets modulaires des paquets héros, sans dossier d'images : lus en ligne
+    const files = CARD_DEFINITIONS.filter(d => d.imageFolder).flatMap(d => [`${d.imageFolder}/${d.id}.jpg`, ...(d.backName ? [`${d.imageFolder}/${d.id}.b.jpg`] : []), ...(d.thirdName ? [`${d.imageFolder}/${d.id}.c.jpg`] : [])])
     expect(files.filter(f => !existsSync(new URL(f, cards)))).toEqual([])
   })
 
@@ -1649,6 +1755,38 @@ describe("L'Ère d'Apocalypse", () => {
     expect(E.addDamage(s, null, 8, L)).toMatchObject({ kind: 'victory' })
   })
 
+  it('mot-clé Victoire : un sbire PRÉLAT vaincu va dans la pile Victoire Rencontre ; en boost ou face cachée, dans la défausse Rencontre', () => {
+    const s = play('apocalypse')
+    // la pile est là dès la mise en place (les PRÉLAT ont Victoire 3) ; pas celle du joueur, ni dans un autre scénario
+    expect(E.hasVictoryPile(s, E.ENCOUNTER_VICTORY_ZONE)).toBe(true)
+    expect(E.hasVictoryPile(s)).toBe(false)
+    expect(E.hasVictoryPile(game(), E.ENCOUNTER_VICTORY_ZONE)).toBe(false)
+    const [prelate] = E.cardsInZone(s, 'table').filter(isPrelate)
+    expect(E.definitionOf(prelate).victory).toBe(3)
+    // vaincu (Suppr, « Défausser ») : dans la pile Victoire Rencontre, face visible, remis à zéro
+    prelate.damage = 2
+    E.moveCard(s, prelate, 'discard')
+    expect(prelate).toMatchObject({ zone: 'encounterVictory', faceUp: true, damage: 0 })
+    expect(logTexts(s).at(-1)).toBe(`« ${E.cardName(prelate)} » : table → pile Victoire Rencontre.`)
+    // glissé sur la défausse Rencontre : pareil
+    const [second, third] = E.cardsInZone(s, 'setAside').filter(isPrelate)
+    E.moveCard(s, second, 'table')
+    E.moveCard(s, second, 'encounterDiscard')
+    expect(second.zone).toBe('encounterVictory')
+    // révélé en boost, ou posé face cachée : il n'était pas en jeu, il va dans la défausse Rencontre
+    E.moveCard(s, third, 'table')
+    third.isBoost = true
+    E.moveCard(s, third, 'discard')
+    expect(third.zone).toBe('encounterDiscard')
+    E.moveCard(s, third, 'table', { faceDown: true })
+    E.moveCard(s, third, 'discard')
+    expect(third).toMatchObject({ zone: 'encounterDiscard', faceUp: true })
+    // une carte Rencontre sans le mot-clé : sa défausse
+    const [heart] = inZone(s, 'table', 'aoa-104')
+    E.moveCard(s, heart, 'discard')
+    expect(heart.zone).toBe('encounterDiscard')
+  })
+
   it('Le Fauve Noir : ses sets d\'environnements de côté, un environnement révélé au hasard à chaque étape ; en expert, Lunettes High-Tech', () => {
     const SETS = ['blue_moon', 'genosha', 'savage_land']
     const environmentsOf = s => E.cardsInZone(s, 'table').filter(c => E.definitionOf(c).type === 'environment')
@@ -2640,6 +2778,43 @@ describe('règles spéciales (rules.js)', () => {
     expect(aside(game())).toEqual([])
   })
 
+  it('mot-clé Victoire : une carte du joueur qui quitte le jeu pour la défausse va dans sa pile Victoire', () => {
+    const schemes = [
+      { id: 'cdb-40018', code: '40018', name: 'Appeler des Renforts', type: 'side_scheme', faction: 'leadership', set: '', quantity: 1, startingThreat: 2, victory: 0, revision: 10 },
+      // une fiche lue avant que l'import ne connaisse le mot-clé (révision 9) : reconnue par son code
+      { id: 'cdb-40027', code: '40027', name: 'Construire un Soutien', type: 'side_scheme', faction: 'basic', set: '', quantity: 1, startingThreat: 2, revision: 9 }
+    ]
+    const s = game({ deckList: [...PRECON_DECKS.spider_man, ['cdb-40018', 1], ['cdb-40027', 1]], importedDefinitions: schemes })
+    // la pile n'est là que pour un deck qui a de telles cartes
+    expect(E.hasVictoryPile(s)).toBe(true)
+    expect(E.hasVictoryPile(game())).toBe(false)
+    const [backup, support] = ['cdb-40018', 'cdb-40027'].map(id => s.cards.find(c => c.definitionId === id))
+    expect(E.hasVictory(backup) && E.hasVictory(support)).toBe(true)
+    // jouée puis défaussée (Suppr, ou glissée sur la défausse) : dans la pile Victoire, face visible
+    E.moveCard(s, backup, 'hand')
+    E.playToTable(s, L, backup)
+    expect(backup.zone).toBe('table')
+    E.moveCard(s, backup, 'discard')
+    expect(backup).toMatchObject({ zone: 'playerVictory', faceUp: true, threat: 0 })
+    expect(s.log.at(-1).text).toBe('« Appeler des Renforts » : table → pile Victoire.')
+    E.moveCard(s, support, 'table', { faceDown: true })
+    E.moveCard(s, support, 'playerDiscard')
+    expect(support).toMatchObject({ zone: 'playerVictory', faceUp: true })
+    // remise ailleurs depuis la pile, puis défaussée de la main (pour payer) : dans la défausse
+    E.moveCard(s, support, 'hand')
+    E.moveCard(s, support, 'discard')
+    expect(support.zone).toBe('playerDiscard')
+    // une autre carte du joueur, une carte Rencontre : leur défausse
+    const other = E.cardsInZone(s, 'hand')[0]
+    E.moveCard(s, other, 'table')
+    E.moveCard(s, other, 'discard')
+    expect(other.zone).toBe('playerDiscard')
+    // vide, la pile reste là tant que le deck a de telles cartes ; sans elles, elle reste là si elle a des cartes
+    const plain = game()
+    E.moveCard(plain, E.cardsInZone(plain, 'hand')[0], 'playerVictory')
+    expect(E.hasVictoryPile(plain)).toBe(true)
+  })
+
   it('New Recruits dans le deck : ses 4 alliés Nouveau, liés à elle, commencent de côté, quel que soit le héros', () => {
     const basics = PRECON_DECKS.spider_man.filter(([id]) => DEFINITION_BY_ID[id].faction !== 'hero')
     const ally = (code, name) => ({ id: `cdb-${code}`, code, name, type: 'ally', faction: 'basic', set: '', quantity: 1 })
@@ -2683,6 +2858,107 @@ describe('règles spéciales (rules.js)', () => {
     expect(E.heroPilesOf(storm).map(({ zone, label }) => ({ zone, label }))).toEqual([{ zone: 'heroSetAside', label: 'Climat' }, { zone: 'heroSetAside2', label: 'De côté' }])
     expect(names(storm, 'heroSetAside')).toEqual(['Blizzard', 'Ciel Dégagé', 'Orage', 'Ouragan'])
     expect(names(storm, 'heroSetAside2')).toEqual(['Anole', 'Bling!', 'Indra', 'Surge'])
+  })
+
+  it('cartes liées : celles des 5 cartes de joueur de MarvelCDB ; les traîtrises de Double-Cross, de côté, sont des cartes Rencontre', () => {
+    // les cartes de joueur qui amènent des cartes liées (docs/cartes-liees.md), une seule fois chacune
+    expect(Object.keys(LINKED_CARDS).sort()).toEqual(['43021', '49020', '51017', '53023', '63034'])
+    expect(linkedCardCodes(['63034', '63034', '01001'])).toEqual(['63035', '63036', '63037'])
+    const treachery = (code, name) => ({ id: `cdb-${code}`, code, name, type: 'treachery', faction: 'justice', set: '', quantity: 1 })
+    const doubleCross = [
+      { id: 'cdb-63034', code: '63034', name: 'Double-Cross', type: 'side_scheme', faction: 'justice', set: '', quantity: 1, victory: 0 },
+      treachery('63035', 'Backstab'), treachery('63036', 'Misdirect'), treachery('63037', 'Sabotage')
+    ]
+    const s = game({ deckList: [...PRECON_DECKS.spider_man, ['cdb-63034', 1]], importedDefinitions: doubleCross })
+    const aside = E.cardsInZone(s, 'heroSetAside')
+    expect(aside.map(c => E.cardName(c)).sort()).toEqual(['Backstab', 'Misdirect', 'Sabotage'])
+    expect(aside.every(c => c.owner === 'encounter' && c.faceUp)).toBe(true)
+    // glissée sur le paquet Rencontre : dessus, face cachée ; révélée puis défaussée : dans la défausse Rencontre
+    const [backstab] = aside
+    E.moveCard(s, backstab, 'encounterDeck')
+    expect(backstab).toMatchObject({ zone: 'encounterDeck', faceUp: false })
+    expect(E.cardsInZone(s, 'encounterDeck').at(-1)).toBe(backstab)
+    E.moveCard(s, backstab, 'table')
+    E.moveCard(s, backstab, 'discard')
+    expect(backstab.zone).toBe('encounterDiscard')
+    // « Mettre de côté » (X) : elle retourne dans la pile
+    E.moveCard(s, backstab, 'setAside')
+    expect(backstab.zone).toBe('heroSetAside')
+    // les autres cartes liées restent des cartes du joueur (les Spécialistes d'Entraînement Spécialisé)
+    const upgrade = (code, name) => ({ id: `cdb-${code}`, code, name, type: 'upgrade', faction: 'basic', set: '', quantity: 1 })
+    const training = [
+      { id: 'cdb-43021', code: '43021', name: 'Entraînement Spécialisé', type: 'side_scheme', faction: 'basic', set: '', quantity: 1, victory: 0 },
+      upgrade('43034', 'Spécialiste du Combat'), upgrade('43035', 'Spécialiste de la Défense'),
+      upgrade('43036', 'Spécialiste de la Première Ligne'), upgrade('43037', 'Spécialiste de la Surveillance')
+    ]
+    const x = game({ deckList: [...PRECON_DECKS.spider_man, ['cdb-43021', 1]], importedDefinitions: training })
+    expect(E.cardsInZone(x, 'heroSetAside')).toHaveLength(4)
+    expect(E.cardsInZone(x, 'heroSetAside').every(c => c.owner === 'player')).toBe(true)
+
+    // Hercule, qui a déjà deux piles (Travaux, Dons) : ses cartes liées en forment une troisième
+    const basics = PRECON_DECKS.spider_man.filter(([id]) => DEFINITION_BY_ID[id].faction !== 'hero')
+    const heroCard = (code, name, type, set) => ({ id: `cdb-${code}`, code, name, type, faction: 'hero', set, quantity: 1 })
+    const herculesCards = [
+      { id: 'cdb-59001a', code: '59001a', name: 'Hercule', type: 'hero', faction: 'hero', set: 'hercules', quantity: 1, hitPoints: 12, handSize: 5, backName: 'Hercule', backType: 'alter_ego', backHandSize: 6 },
+      heroCard('59002', 'Vaincre l\'Hydre', 'attachment', 'hercules_labor_deck'), heroCard('59003', 'Incarner le Pathos', 'attachment', 'hercules_labor_deck'),
+      heroCard('59004', 'Protéger l\'Humanité', 'obligation', 'hercules_labor_deck'),
+      heroCard('59005', 'Peau du Lion de Némée', 'upgrade', 'hercules_gift_deck'), heroCard('59006', 'Bouclier de Persée', 'upgrade', 'hercules_gift_deck'),
+      heroCard('59007', 'Épée de Pélée', 'upgrade', 'hercules_gift_deck')
+    ]
+    const hercules = game({ hero: 'hercules', deckList: [['cdb-59001a', 1], ['cdb-43021', 1], ...basics], importedDefinitions: [...herculesCards, ...training] })
+    expect(E.heroPilesOf(hercules).map(({ zone, label }) => ({ zone, label }))).toEqual([
+      { zone: 'heroSetAside', label: 'Travaux' }, { zone: 'heroSetAside2', label: 'Dons' }, { zone: 'heroSetAside3', label: 'De côté' }
+    ])
+    expect(E.cardsInZone(hercules, 'heroSetAside3').map(c => E.cardName(c)).sort()).toEqual([
+      'Spécialiste de la Défense', 'Spécialiste de la Première Ligne', 'Spécialiste de la Surveillance', 'Spécialiste du Combat'
+    ])
+    // posée sur la table, puis « Mettre de côté » (X) : elle y revient
+    const specialist = E.cardsInZone(hercules, 'heroSetAside3')[0]
+    E.takeFromPile(hercules, L, specialist, 'heroSetAside3')
+    E.moveCard(hercules, specialist, 'setAside')
+    expect(specialist.zone).toBe('heroSetAside3')
+  })
+
+  it('Double-Cross vaincue : ses traîtrises, de côté, sont mélangées dans les 10 cartes du dessus du paquet Rencontre, une fois', () => {
+    const treachery = (code, name) => ({ id: `cdb-${code}`, code, name, type: 'treachery', faction: 'justice', set: '', quantity: 1 })
+    const doubleCross = [
+      { id: 'cdb-63034', code: '63034', name: 'Double-Cross', type: 'side_scheme', faction: 'justice', set: '', quantity: 1, startingThreat: 3, victory: 0 },
+      treachery('63035', 'Backstab'), treachery('63036', 'Misdirect'), treachery('63037', 'Sabotage')
+    ]
+    const s = game({ deckList: [...PRECON_DECKS.spider_man, ['cdb-63034', 2]], importedDefinitions: doubleCross })
+    const treacheries = () => s.cards.filter(c => ['cdb-63035', 'cdb-63036', 'cdb-63037'].includes(c.definitionId))
+    const [first, second] = s.cards.filter(c => c.definitionId === 'cdb-63034')
+    const deckBefore = E.cardsInZone(s, 'encounterDeck')
+    expect(deckBefore.length).toBeGreaterThan(10)
+    const bottom = deckBefore.slice(0, -10).map(c => c.id)
+    // en jeu, puis déjouée et défaussée (Suppr) : dans la pile Victoire, et les 3 traîtrises dans le paquet Rencontre
+    E.moveCard(s, first, 'table')
+    E.moveCard(s, first, 'discard')
+    expect(first.zone).toBe('playerVictory')
+    expect(treacheries().every(c => c.zone === 'encounterDeck' && !c.faceUp)).toBe(true)
+    const deck = E.cardsInZone(s, 'encounterDeck')
+    expect(deck).toHaveLength(deckBefore.length + 3)
+    // parmi les 13 du dessus : le reste du paquet n'a pas bougé
+    expect(deck.slice(0, -13).map(c => c.id)).toEqual(bottom)
+    expect(deck.slice(-13).filter(c => treacheries().includes(c))).toHaveLength(3)
+    expect(logTexts(s).at(-1)).toBe('« Double-Cross » vaincue : « Backstab », « Misdirect » et « Sabotage », mises de côté, sont mélangées dans les 10 cartes du dessus du paquet Rencontre.')
+    // révélées, elles se défaussent dans la défausse Rencontre ; remises de côté (X), elles retournent dans la pile
+    for (const c of treacheries()) E.moveCard(s, c, 'setAside')
+    expect(treacheries().every(c => c.zone === 'heroSetAside')).toBe(true)
+    // le second exemplaire vaincu : une Double-Cross est déjà dans la pile Victoire, rien n'est mélangé
+    E.moveCard(s, second, 'table')
+    E.moveCard(s, second, 'discard')
+    expect(second.zone).toBe('playerVictory')
+    expect(treacheries().every(c => c.zone === 'heroSetAside')).toBe(true)
+    expect(logTexts(s).at(-1)).toBe('« Double-Cross » vaincue : un autre exemplaire est déjà dans la pile Victoire, ses cartes liées restent de côté.')
+    // un paquet Rencontre de moins de 10 cartes : mélangées dans tout le paquet
+    const t = game({ deckList: [...PRECON_DECKS.spider_man, ['cdb-63034', 1]], importedDefinitions: doubleCross })
+    for (const c of E.cardsInZone(t, 'encounterDeck').slice(4)) E.moveCard(t, c, 'discard', {}, true)
+    const scheme = t.cards.find(c => c.definitionId === 'cdb-63034')
+    E.moveCard(t, scheme, 'table')
+    E.moveCard(t, scheme, 'discard')
+    expect(E.cardsInZone(t, 'encounterDeck')).toHaveLength(7)
+    expect(logTexts(t).at(-1)).toContain('sont mélangées dans tout le paquet Rencontre (4 cartes avant elles).')
   })
 
   it('Tornade (lue sur MarvelCDB) : son deck Climat est sa pile du bandeau ; après le mulligan, elle choisit le soutien qui entre en jeu', () => {
@@ -3668,7 +3944,10 @@ describe('manigances annexes : 1 menace de plus par héros, une fois révélées
   const bombScare = s => s.cards.find(c => E.definitionOf(c).set === 'bomb_scare' && E.definitionOf(c).type === 'side_scheme')
 
   it('les manigances annexes dont l\'« Une fois révélée » ajoute 1 menace par héros', () => {
-    const extra = CARD_DEFINITIONS.filter(d => d.extraThreatPerHero)
+    // les sets des paquets héros, lus sur MarvelCDB : les trois manigances d'Arcade (Entrave 1), Tous Contre Tous (Entrave 2)
+    expect(CARD_DEFINITIONS.filter(d => d.extraThreatPerHero && d.pack === 'hero_modulars').map(d => `${d.name} ${d.extraThreatPerHero}`))
+      .toEqual(['Bienvenue à Cauchemar Land 1', "Parc d'Attraction d'Arcade 1", 'Galerie des Glaces 1', 'Tous Contre Tous 2'])
+    const extra = CARD_DEFINITIONS.filter(d => d.extraThreatPerHero && d.pack !== 'hero_modulars')
     // The Hood : Entrave 2 par héros (Ambition Démesurée, Les Meilleurs Talents)
     expect(extra.every(d => d.type === 'side_scheme' && d.extraThreatPerHero === (d.pack === 'the_hood' ? 2 : 1))).toBe(true)
     expect(extra.filter(d => d.pack === 'the_hood').map(d => d.name)).toEqual(['Ambition Démesurée', 'Les Meilleurs Talents'])

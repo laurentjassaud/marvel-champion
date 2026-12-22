@@ -13,10 +13,13 @@ import { useUiStore } from '../stores/ui.js'
 export const DECK_PILES = ['playerDeck', 'encounterDeck', 'invocationDeck', 'scenarioDeck', 'captiveAllies']
 /**
  * Les piles qui ont leur propre menu au clic droit ou à l'appui long : les pioches, les défausses, « De côté », et les
- * piles de l'identité quand ce sont des decks à part (Climat, Travaux, Dons, Sens, Ninja : openPileMenu ; les autres,
- * « De côté » de Valkyrie, pile Versions d'Ironheart, ouvrent le menu de leur carte du dessus).
+ * piles de l'identité (openPileMenu : les decks à part, Climat, Travaux, Dons, Sens, Ninja ; la pile « De côté » du
+ * joueur, Aura de la Mort de Valkyrie, alliés de New Recruits ; la pile Versions d'Ironheart).
  */
-export const PILES_WITH_MENU = [...DECK_PILES, 'playerDiscard', 'encounterDiscard', 'invocationDiscard', 'scenarioDiscard', 'setAside', 'heroSetAside', 'heroSetAside2']
+export const PILES_WITH_MENU = [
+  ...DECK_PILES, 'playerDiscard', 'encounterDiscard', 'invocationDiscard', 'scenarioDiscard', 'setAside', 'heroSetAside', 'heroSetAside2', 'playerVictory',
+  'encounterVictory', 'heroSetAside3'
+]
 
 /** Une ligne de menu : son libellé, l'action, et le raccourci clavier affiché à droite. */
 const menuItem = (label, run, shortcut) => ({ label, run, key: shortcut })
@@ -205,7 +208,7 @@ export function useCardMenu() {
       encounterDeck: 'Mettre en jeu', scenarioDeck: 'Mettre en jeu', setAside: 'Mettre en jeu', encounterDiscard: 'Remettre en jeu',
       scenarioDiscard: 'Remettre en jeu',
       invocationDeck: 'Poser sur la table', invocationDiscard: 'Poser sur la table', heroSetAside: 'Poser sur la table',
-      heroSetAside2: 'Poser sur la table'
+      heroSetAside2: 'Poser sur la table', heroSetAside3: 'Poser sur la table'
     }
     const label = takeLabels[card.zone]
     const items = label ? [menuItem(label, () => gameStore.takeFromPile(card.id, card.zone))] : []
@@ -224,7 +227,7 @@ export function useCardMenu() {
     if (card.zone !== 'hand') items.push(menuItem('Prendre en main', () => gameStore.moveCard(card.id, 'hand'), 'H'))
     if (card.zone !== discardZoneOf(gameStore.game, card)) items.push(menuItem('Défausser', () => gameStore.moveCard(card.id, 'discard'), 'Suppr'))
     // une carte que l'identité met de côté va dans sa pile « De côté » (moteur, moveCard)
-    if (!['setAside', 'heroSetAside', 'heroSetAside2'].includes(card.zone)) items.push(menuItem('Mettre de côté', () => gameStore.moveCard(card.id, 'setAside'), 'X'))
+    if (!['setAside', 'heroSetAside', 'heroSetAside2', 'heroSetAside3'].includes(card.zone)) items.push(menuItem('Mettre de côté', () => gameStore.moveCard(card.id, 'setAside'), 'X'))
     // un allié Captif de Taskmaster, sorti de son deck : l'y remettre (face cachée, sur le dessus)
     if (gameStore.hasCaptiveAllies && card.zone !== 'captiveAllies' && definitionOf(card).captive) {
       items.push(menuItem('Remettre dans le deck Alliés captifs', () => gameStore.moveCard(card.id, 'captiveAllies')))
@@ -240,8 +243,8 @@ export function useCardMenu() {
   }
 
   /**
-   * Ouvre le menu d'une pile (pioche, défausse, deck à part de l'identité) à la position (x, y). Rend false, sans rien
-   * ouvrir, pour une pile de l'identité qui n'est pas un deck : le clic droit y ouvre le menu de sa carte du dessus.
+   * Ouvre le menu d'une pile (pioche, défausse, « De côté », pile de l'identité) à la position (x, y). Rend false, sans
+   * rien ouvrir, pour une zone qui n'a pas de menu de pile.
    */
   function openPileMenu(zone, x, y) {
     const menus = {
@@ -302,6 +305,16 @@ export function useCardMenu() {
       setAside: ['De côté', [
         menuItem('Chercher dans le paquet…', () => ui.openModal('pile', { zone: 'setAside' }))
       ]],
+      // les cartes du joueur au mot-clé Victoire sorties du jeu (manigances annexes de joueur déjouées…)
+      playerVictory: ['Victoire', [
+        menuItem('Voir la pile…', () => ui.openModal('pile', { zone: 'playerVictory' })),
+        topCardItem('playerVictory', name => `Reprendre « ${name} » en main`, cardId => gameStore.moveCard(cardId, 'hand'))
+      ]],
+      // les cartes Rencontre au mot-clé Victoire vaincues ou déjouées (les sbires PRÉLAT de L'Ère d'Apocalypse)
+      encounterVictory: ['Victoire Rencontre', [
+        menuItem('Voir la pile…', () => ui.openModal('pile', { zone: 'encounterVictory' })),
+        topCardItem('encounterVictory', name => `Remettre « ${name} » en jeu`, cardId => gameStore.takeFromPile(cardId, 'encounterVictory'))
+      ]],
       // la défausse du deck du scénario, quand il en a une (Piège, Kraven)
       scenarioDiscard: [`Défausse ${gameStore.scenarioDeck?.name ?? ''}`, [
         menuItem('Chercher dans la défausse…', () => ui.openModal('pile', { zone: 'scenarioDiscard' })),
@@ -309,10 +322,26 @@ export function useCardMenu() {
         reshuffleItem('scenarioDiscard', `Remélanger dans le deck ${gameStore.scenarioDeck?.name ?? ''}…`)
       ]]
     }
-    const [title, items] = menus[zone] ?? heroDeckMenu(zone) ?? []
+    const [title, items] = menus[zone] ?? heroDeckMenu(zone) ?? heroSetAsideMenu(zone) ?? []
     if (!items) return false
     ui.openContextMenu({ x, y, title, items: items.filter(Boolean) })
     return true
+  }
+
+  /**
+   * Le menu d'une pile de l'identité qui n'est pas un deck : « De côté » (l'Aura de la Mort de Valkyrie, les alliés
+   * Nouveau de New Recruits…) : y chercher (sa fenêtre), poser sa carte du dessus sur la table ou la prendre en main ;
+   * la pile Versions d'Ironheart : la voir (Level Up! est au menu de l'identité). [titre, lignes], ou null.
+   */
+  function heroSetAsideMenu(zone) {
+    const pile = gameStore.heroPiles.find(heroPile => heroPile.zone === zone)
+    if (!pile) return null
+    if (pile.label !== 'De côté') return [`Pile ${pile.label}`, [menuItem('Voir la pile…', () => ui.openModal('pile', { zone }))]]
+    return ['De côté', [
+      menuItem('Chercher dans la pile…', () => ui.openModal('pile', { zone })),
+      topCardItem(zone, name => `Poser « ${name} » sur la table`, cardId => gameStore.takeFromPile(cardId, zone)),
+      topCardItem(zone, name => `Prendre « ${name} » en main`, cardId => gameStore.moveCard(cardId, 'hand'))
+    ]]
   }
 
   /**

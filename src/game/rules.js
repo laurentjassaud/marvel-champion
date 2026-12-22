@@ -44,8 +44,9 @@
 //                          jetons posés dessus (les 4 jetons Pouvoir de la Force Phénix). Ces cartes s'allument
 //                          un instant une fois distribuées.
 //   heroPiles              les piles de l'identité, hors jeu, dans le bandeau du joueur entre le paquet et la
-//                          défausse (deux au plus : zones heroSetAside et heroSetAside2, engine/state.js
-//                          HERO_PILE_ZONES) : cartes qu'elle met de côté, ou decks à part. Chaque pile :
+//                          défausse (deux au plus : zones heroSetAside et heroSetAside2 ; heroSetAside3 reçoit les
+//                          cartes liées, engine/state.js HERO_PILE_ZONES) : cartes qu'elle met de côté, ou decks à
+//                          part. Chaque pile :
 //                            cards          ses cartes, par leur code MarvelCDB : un code (tous les exemplaires
 //                                           du deck : Aura de la Mort de Valkyrie, '25002'), ou {code, copies}
 //                                           quand le deck ne les contient pas : la mise en place crée les
@@ -70,7 +71,8 @@
 //                                           « mélangez la carte du dessus du deck Ninja dans le paquet Rencontre »)
 //                          « Mettre de côté » (X) range une de ses cartes dans sa pile. Elles s'allument un instant
 //                          une fois les cartes distribuées. Les cartes liées d'une carte du deck (LINKED_CARDS : les
-//                          alliés Nouveau de New Recruits) rejoignent la pile « De côté », quel que soit le héros.
+//                          alliés Nouveau de New Recruits, les traîtrises de Double-Cross…) rejoignent la pile « De
+//                          côté », quel que soit le héros.
 //   identity               l'identité d'un héros lu sur MarvelCDB, assemblée à l'import avec d'autres cartes de sa
 //                          boîte (marvelcdb.js assembleIdentity) :
 //                            thirdFace      sa troisième face, une autre forme héros (Archangel d'Angel : '42001c'),
@@ -346,16 +348,49 @@ export const heroPileCodes = (heroId, { outsideDeck = false } = {}) => (heroRule
   .map(entry => (typeof entry === 'string' ? entry : entry.code))
 
 /**
- * Cartes de joueur qui amènent des cartes liées (mot-clé « Linked (…) » de ces cartes), par le code MarvelCDB de la
- * carte qui les amène : quand le deck la contient, ses cartes liées commencent de côté, dans la pile « De côté » du
- * bandeau du joueur (celle de l'identité si elle en a une : Malicia, Iceberg ; sinon une pile de plus, s'il reste
- * une place). Chaque carte liée : {code, copies}, comme une entrée de heroPiles ; la mise en place crée les
+ * Cartes de joueur qui amènent des cartes liées (mot-clé « Linked (…) » / « Liée (…) » : ces cartes n'entrent pas
+ * dans un deck, elles accompagnent celle à laquelle elles sont liées), par le code MarvelCDB de la carte qui les
+ * amène : quand le deck la contient, ses cartes liées commencent de côté, dans la pile « De côté » du bandeau du
+ * joueur (celle de l'identité si elle en a une : Malicia, Iceberg ; sinon une pile de plus, même après les deux
+ * d'Hercule).
+ * Chaque carte liée : {code, copies}, comme une entrée de heroPiles, et encounter quand elle va dans le paquet
+ * Rencontre (une carte Rencontre pour la table : défaussée dans la défausse Rencontre) ; la mise en place crée les
  * exemplaires que le deck n'a pas, et l'import de MarvelCDB les lit avec le deck (engine/state.js heroPilesOf).
+ * Toutes les cartes liées de MarvelCDB, et ce qu'en fait la table : docs/cartes-liees.md. Les alliés liés aux sbires
+ * de Trickster Takeover (Absorbing Man, Titania, Whirlwind, Zzzax) n'y sont pas : ce set Rencontre n'est pas dans la
+ * table.
  */
 export const LINKED_CARDS = {
+  // Entraînement Spécialisé (X-23, Basique) : « Une fois vaincue : chaque joueur qui ne contrôle pas d'amélioration
+  // SPÉCIALISATION en choisit 1 mise de côté et la met en jeu » ; ses 4 Spécialistes, « Liée (Entraînement Spécialisé) »
+  43021: [{ code: '43034', copies: 1 }, { code: '43035', copies: 1 }, { code: '43036', copies: 1 }, { code: '43037', copies: 1 }],
   // New Recruits (Magneto, Commandement) : « Une fois vaincue : chaque joueur choisit 1 allié Nouveau mis de côté
   // et l'ajoute à sa main » ; ses 4 alliés Nouveau, « Linked (New Recruits) »
-  49020: [{ code: '49033', copies: 1 }, { code: '49034', copies: 1 }, { code: '49035', copies: 1 }, { code: '49036', copies: 1 }]
+  49020: [{ code: '49033', copies: 1 }, { code: '49034', copies: 1 }, { code: '49035', copies: 1 }, { code: '49036', copies: 1 }],
+  // Show of Empathy (Black Panther, Justice) : déjouée sur un sbire, « attachez-lui 1 exemplaire mis de côté de
+  // Redemption » ; Redemption, « Linked (Show of Empathy) »
+  51017: [{ code: '51036', copies: 1 }],
+  // Captain America (Falcon, amélioration Commandement) : « trouvez le Bouclier de Captain America et ajoutez-le à
+  // votre main » ; Captain America's Shield, « Linked (Captain America upgrade) »
+  53023: [{ code: '53034', copies: 1 }],
+  // Double-Cross (Elektra, Justice) : « Une fois vaincue : mélangez Backstab, Misdirect et Sabotage, mises de côté,
+  // dans les 10 cartes du dessus du paquet Rencontre » ; ces 3 traîtrises, « Linked (Double-Cross) », des cartes
+  // Rencontre une fois dans le paquet
+  63034: [{ code: '63035', copies: 1, encounter: true }, { code: '63036', copies: 1, encounter: true }, { code: '63037', copies: 1, encounter: true }]
+}
+
+/**
+ * Ce que fait, une fois vaincue, une carte de joueur à cartes liées (LINKED_CARDS), quand la table le fait : sortie du
+ * jeu pour la pile Victoire du joueur (engine/moves.js linkedCardsAfterDefeat).
+ *   shuffleIntoEncounterTop  ses cartes liées encore de côté sont mélangées dans les N cartes du dessus du paquet
+ *                            Rencontre (dans tout le paquet s'il en a moins)
+ *   unlessInVictory          rien si un autre exemplaire de la carte est déjà dans la pile Victoire
+ */
+export const LINKED_CARDS_ON_DEFEAT = {
+  // Double-Cross (Elektra) : « Une fois vaincue : s'il n'y a pas déjà un exemplaire de Double-Cross dans la pile de
+  // victoire, mélangez Backstab, Misdirect et Sabotage, mises de côté, dans les 10 cartes du dessus du paquet
+  // Rencontre (dans tout le paquet s'il en a moins de 10) »
+  63034: { shuffleIntoEncounterTop: 10, unlessInVictory: true }
 }
 /** Les cartes liées qu'amènent les cartes de ces codes MarvelCDB (LINKED_CARDS) : [{code, copies}], sans doublon. */
 export const linkedCardEntries = codes => [...new Set(codes)].flatMap(code => LINKED_CARDS[code] ?? [])
@@ -889,9 +924,10 @@ export const SCENARIO_RULES = {
       'Mise en place : Apocalypse II en jeu, III et IV de côté (III, puis IV en expert) ; les sbires PRÉLAT, Le Trône du Tyran et Devenu Digne de côté ; Cœur de l\'Empire révélé ; un sbire PRÉLAT révélé au hasard, engagé avec vous.',
       'Seuil de la manigance : X, les PV imprimés de l\'étape d\'Apocalypse en jeu. Achevée, toute sa menace est retirée et Apocalypse passe à l\'étape suivante ; achevée avec Apocalypse IV, défaite.',
       'Apocalypse à 0 PV sans Devenu Digne : ses attachements sont défaussés, il est soigné de tous ses dégâts et X menaces sont retirées de la manigance. Avec Devenu Digne : victoire.',
+      'Un sbire PRÉLAT vaincu (Victoire 3) va dans la pile Victoire R., à côté de la défausse Rencontre.',
       'Cœur de l\'Empire déjouée : un sbire PRÉLAT révélé, elle se retourne (La Majestueuse Citadelle, 3 menaces) ; la Citadelle déjouée : un PRÉLAT, Le Trône du Tyran révélé ; le Trône déjoué : un PRÉLAT, Devenu Digne attaché à Apocalypse, soigné de 5 PV. Tant qu\'un PRÉLAT est en jeu, aucune menace n\'est retirée de ces manigances et Apocalypse Devenu Digne ne subit pas de dégâts.'
     ],
-    byHand: ['Ce que les cartes Rencontre font à Apocalypse et aux sbires PRÉLAT (Victoire 3 : ils restent dans la pile de victoire).'],
+    byHand: ['Ce que les cartes Rencontre font à Apocalypse et aux sbires PRÉLAT.'],
     extraSets: ['prelates'],
     stagesUsed: { standard: ['II', 'III', 'IV'], expert: ['III', 'IV'] },
     setupSteps: [{ cardId: 'aoa-104' }], // Cœur de l'Empire
@@ -944,6 +980,19 @@ export const scenarioRules = scenarioId => SCENARIO_RULES[scenarioId] ?? {}
 export const LIZARD_THRALL_IDS = ['esl-02', 'esl-03', 'esl-04', 'esl-05']
 
 /**
+ * Règles des sets modulaires, par identifiant de set (comme `setAside` d'un scénario) : `setAside`, les cartes du set
+ * mises de côté à la mise en place (engine/setup.js). Dreadpool (paquet héros Deadpool) : seule Des Deadpools à Gogo
+ * est mélangée dans le paquet Rencontre ; révélée, elle met en jeu le sbire Dreadpool et la manigance Semer la Terreur,
+ * mélange le reste du set dans le paquet et se retire de la partie (SCHEME_EFFECTS, d'après son texte : « Reveal the
+ * set-aside Dreadpool minion and Dreadful Deeds side scheme. Shuffle the rest of the set-aside Dreadpool encounter set
+ * into the encounter deck. Remove this card from the game. »).
+ */
+export const MODULAR_SET_RULES = {
+  dreadpool: { setAside: ['cdb-44038', 'cdb-44039', 'cdb-44040', 'cdb-44041', 'cdb-44042'] }
+}
+export const modularSetRules = setId => MODULAR_SET_RULES[setId] ?? {}
+
+/**
  * Effets faits par la table pour les cartes de tous les scénarios, par identifiant de carte (voir schemeEffects), et
  * pour deux cartes de sets qui vont avec n'importe quel scénario : Poursuivi par le Passé (set Standard III), arrivé sur
  * sa face B, retourné à la main ou par son 4e jeton Poursuite (villains.js addTokens), amène votre Némésis
@@ -951,12 +1000,23 @@ export const LIZARD_THRALL_IDS = ['esl-02', 'esl-03', 'esl-04', 'esl-05']
  * Réveillez le Lézard en Vous (set modulaire fan-made Esclaves du Lézard), au début de chaque phase du méchant, met en
  * jeu un Esclave du Lézard, cherché dans le paquet Rencontre puis sa défausse. Le Vautour Rouge (set modulaire fan-made
  * Vautour Rouge), révélée, met en jeu le Vautour (James Natale), cherché de même (theHood.js runRevealEffects).
+ * Les sets des paquets héros : Des Deadpools à Gogo (set Dreadpool, MODULAR_SET_RULES) ; Tous Contre Tous (All Versus All,
+ * set du paquet héros Hercules), déjouée, est mise de côté, et Hécate révélée ou Foules en Mouvement déjouée la retrouvent
+ * (« Find the All Versus All side scheme and reveal it » : de côté, dans le paquet Rencontre ou dans sa défausse,
+ * `fromSetAside`). Hécate vaincue, qui la retrouve aussi, reste à faire à la main.
  */
 export const SCHEME_EFFECTS = Object.assign(
   {
     'aoa-075': { onRevealB: ['pursuedByThePast'] },
     'esl-01': { eachVillainPhase: [{ revealCardId: LIZARD_THRALL_IDS }] },
-    'vro-02': { onRevealA: [{ revealCardId: 'vro-01' }] }
+    'vro-02': { onRevealA: [{ revealCardId: 'vro-01' }] },
+    'cdb-44037': { // Des Deadpools à Gogo : Dreadpool, Semer la Terreur, puis le reste du set
+      onRevealA: [{ revealCardId: 'cdb-44038', fromSetAside: true }, { revealCardId: 'cdb-44039', fromSetAside: true },
+        { shuffleSetAside: 'dreadpool' }, 'removeFromGame']
+    },
+    'cdb-59041': { onDefeatA: ['setAsideSelf'] }, // Tous Contre Tous
+    'cdb-59042': { onRevealA: [{ revealCardId: 'cdb-59041', fromSetAside: true }] }, // Hécate
+    'cdb-59045': { onDefeatA: [{ revealCardId: 'cdb-59041', fromSetAside: true }] } // Foules en Mouvement
   },
   ...Object.values(SCENARIO_RULES).map(rules => rules.schemeEffects ?? {})
 )

@@ -1,6 +1,7 @@
 <script setup>
 // Le bandeau du joueur, en bas de l'écran (maquette) : à gauche ses piles (paquet, « De côté » de Valkyrie,
-// Malicia et Iceberg ou « Climat » de Tornade, défausse, deck Invocation de Docteur Strange) ; au milieu sa main en éventail ;
+// Malicia et Iceberg ou « Climat » de Tornade, défausse, Victoire quand le deck a des cartes au mot-clé Victoire, deck
+// Invocation de Docteur Strange) ; au milieu sa main en éventail ;
 // à droite le tour, les deux phases et ses PV en grand, et dessous ce qu'on fait de sa main (carte au hasard,
 // piocher) en onglets posés sur la bande rouge du bas de l'écran ; le mulligan n'y est pas, sa fenêtre
 // s'ouvre d'elle-même au début de la partie (App.vue). Pendant la lecture d'une partie chargée (onglet Journal,
@@ -28,6 +29,12 @@ const villainPhaseNoun = computed(() => (gameStore.game?.crew ? 'méchants' : 'm
 const atStart = computed(() => !gameStore.replay?.position)
 const atEnd = computed(() => !!gameStore.replay && gameStore.replay.position >= gameStore.replay.length - 1)
 
+/**
+ * Le nombre de piles du bandeau (paquet, piles de l'identité, défausse, Victoire, deck Invocation et sa défausse) : sur
+ * téléphone, elles rétrécissent pour toutes tenir dans la largeur de l'écran (six pour Hercule avec des cartes liées).
+ */
+const pileCount = computed(() => 2 + gameStore.heroPiles.length + (gameStore.hasVictoryPile ? 1 : 0) + (gameStore.hasInvocationDeck ? 2 : 0))
+
 /** La bulle d'aide d'une pile de l'identité : ce que fait un clic. */
 function heroPileTitle(pile) {
   // un deck à part (Climat, Travaux, Dons, Sens, Ninja) : son menu, au clic droit ou à l'appui long (useCardMenu)
@@ -35,7 +42,8 @@ function heroPileTitle(pile) {
   if (pile.toEncounter) return `Deck ${pile.label} · clic : mélanger la carte du dessus dans le paquet Rencontre${menu}`
   if (pile.playsTop) return `Deck ${pile.label} · clic : mettre en jeu la carte du dessus${menu}`
   if (pile.isDeck) return `Deck ${pile.label} · clic : voir · glissez la carte du dessus sur la table pour la jouer${menu}`
-  return 'Vos cartes mises de côté · clic : voir · glissez la carte du dessus sur la table pour la jouer'
+  if (pile.label !== 'De côté') return `Pile ${pile.label} · clic : voir`
+  return 'Vos cartes mises de côté · clic : voir · glissez la carte du dessus sur la table pour la jouer · appui long ou clic droit : chercher dans la pile, poser ou prendre en main la carte du dessus'
 }
 
 /** Tire une carte de la main au hasard et, sur téléphone (la main y défile), la fait venir à l'écran. */
@@ -49,7 +57,7 @@ async function pickRandomCard() {
 <template>
   <footer class="dock" :class="{ inv: gameStore.hasInvocationDeck, replaying: gameStore.isReplaying }">
     <div class="dock-left">
-      <div class="piles">
+      <div class="piles" :style="{ '--piles': pileCount }">
         <CardPile zone="playerDeck" label="Paquet" variant="p" title="Clic : piocher" />
         <!-- les piles de l'identité : les cartes qu'elle met de côté (Aura de la Mort de Valkyrie, Touché de Malicia,
              Pris Dans la Glace d'Iceberg) ou ses decks à part (Climat de Tornade, Travaux et Dons d'Hercule, Sens de
@@ -57,6 +65,9 @@ async function pickRandomCard() {
         <CardPile v-for="pile in gameStore.heroPiles" :key="pile.zone" :zone="pile.zone" :label="pile.label" variant="p"
           :title="heroPileTitle(pile)" />
         <CardPile zone="playerDiscard" label="Défausse" variant="p" title="Clic : voir" />
+        <!-- les cartes au mot-clé Victoire sorties du jeu (manigances annexes de joueur…), quand le deck en a -->
+        <CardPile v-if="gameStore.hasVictoryPile" zone="playerVictory" label="Victoire" variant="p"
+          title="Vos cartes au mot-clé Victoire sorties du jeu (défaussées depuis la table) · clic : voir" />
         <template v-if="gameStore.hasInvocationDeck">
           <CardPile zone="invocationDeck" label="Invocation" variant="i"
             title="Clic : lancer l'invocation du dessus · appui long ou clic droit : autres choix" />
@@ -438,8 +449,25 @@ async function pickRandomCard() {
     order: -1;
   }
 
+  /* les piles tiennent dans la largeur de l'écran : elles rétrécissent avec leur nombre (pileCount), comme les piles
+     Rencontre (main.css .encrow), et leurs libellés avec elles ; trois ou quatre gardent leur taille */
   .dock-left {
     justify-self: stretch;
+    margin-right: 0;
+    container-type: inline-size;
+  }
+
+  .piles .pile {
+    --pw: min(var(--hw), calc((100cqw - (var(--piles) - 1) * var(--pile-gap)) / var(--piles) - 8px));
+    width: calc(var(--pw) + 8px);
+    min-width: 0;
+  }
+
+  .piles :deep(.zone-label) {
+    max-width: calc(100% + var(--pile-gap));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: min(20px, calc((var(--pw) + 8px + var(--pile-gap)) / 4.4));
   }
 
   .dock-right {

@@ -7,7 +7,10 @@
 // fan-made, Kraven le Chasseur (ses sets Kraven le Chasseur et Piège, et le set modulaire Savage Six), Vermine
 // (son set, et le set modulaire Instincts Sauvages), Scorpion (son set), Le Lézard (son set, et le set modulaire Esclaves du Lézard)
 // et Le Vautour (son set, et le set modulaire Vautour Rouge) ; et, de la campagne fan-made Une saison de
-// chasse, les quatre alliés prédateurs (fiches et images seulement : la campagne n'est pas encore jouable).
+// chasse, les quatre alliés prédateurs (fiches et images seulement : la campagne n'est pas encore jouable). Les sets
+// modulaires des paquets héros (Zzzax d'Ironheart, Le Roi d'Ombre de Tornade…), et Fanatique Kree (le set de Ronan à
+// imprimer de FFG), ont leurs fiches, lues sur MarvelCDB (src/data/hero-modulars.json, scripts/hero-modulars.mjs), sans
+// leurs images : la table les lit en ligne.
 //
 // Les cartes sont rangées dans src/data/*.json : cards.json et precons.json sont produits par le script
 // scripts/build-data.py (boîte de base) ; les autres fichiers sont écrits à la main d'après les cartes
@@ -40,6 +43,7 @@ import VULTURE_CARDS from '../data/vautour.json'
 import HUNTING_SEASON_CARDS from '../data/saison-de-chasse.json'
 import THE_HOOD_CARDS from '../data/the-hood.json'
 import AGE_OF_APOCALYPSE_CARDS from '../data/apocalypse.json'
+import HERO_MODULARS from '../data/hero-modulars.json'
 import CORE_SET_PRECON_DECKS from '../data/precons.json'
 import ATTACHMENT_RULES from '../data/attachments.json'
 
@@ -95,7 +99,9 @@ const SHORT_KEYS = {
   // Sauvage, setup.js), permanent (mot-clé Permanent : la carte ne quitte pas le jeu ; un environnement permanent
   // n'est pas défaussé par un autre, moves.js discardOtherEnvironments) et expertSide (sa face en mode expert, 1 pour la
   // face B ; la face A sinon). Les formes d'un méchant à trois faces (En Sabah Nur : Biomorphe, Cyberpathe, Géant) sont
-  // aussi dans `forms`.
+  // aussi dans `forms`. Lue sur MarvelCDB seulement : starting (mot-clé Départ). Victory (mot-clé Victoire, sa valeur :
+  // 0 pour une manigance annexe de joueur, 3 pour un sbire PRÉLAT ; engine/state.js hasVictory) est lue sur MarvelCDB,
+  // et écrite dans les fiches des boîtes de la table qui en ont (les PRÉLAT de L'Ère d'Apocalypse).
 }
 
 /**
@@ -159,7 +165,12 @@ export const PACKS = [
   // carte dans le PDF (comme les images de scripts/fan-made-cards.py, docs/pavillon-de-chasse.md). Pour l'instant,
   // les quatre alliés prédateurs (« Campagne de Chasse / Basique ») : Vermine, Scorpion, le Lézard, le Vautour. Ni
   // scénario ni set : hors d'AVAILABLE_PACKS, rien ne les propose encore (la campagne viendra avec le challenge).
-  { id: 'saison_de_chasse', name: 'Une saison de chasse', fanMade: true, imageFolder: 'saison-de-chasse', cards: HUNTING_SEASON_CARDS }
+  { id: 'saison_de_chasse', name: 'Une saison de chasse', fanMade: true, imageFolder: 'saison-de-chasse', cards: HUNTING_SEASON_CARDS },
+  // les sets modulaires des 18 paquets héros qui en ont un (Ironheart, Nova… Hercules ; scripts/hero-modulars.mjs), et
+  // Fanatique Kree (le Set Modulaire Ronan, à imprimer) : fiches de MarvelCDB (identifiants cdb-<code>, codes MarvelCDB),
+  // sans dossier d'images : les scans français de cgbuilder (de MC4DB pour Fanatique Kree), sinon les images de
+  // MarvelCDB, lus en ligne comme ceux d'une carte importée (useAssets.js)
+  { id: 'hero_modulars', name: 'Paquets héros', imageFolder: null, cards: HERO_MODULARS.cards }
 ]
 
 /** Identifiant (GUID OCTGN) de la carte de la boîte de base qui porte ce code MarvelCDB ("01064"). */
@@ -305,6 +316,8 @@ export const DEFINITION_BY_CODE = Object.fromEntries(PACKS.filter(pack => pack.c
   pack.cards.map(rawDefinition => [marvelCdbCodeOf(pack, rawDefinition), DEFINITION_BY_ID[rawDefinition.id]])))
 for (const definition of CARD_DEFINITIONS) {
   if (definition.originalCode) DEFINITION_BY_CODE[definition.originalCode] ??= definition
+  // les sets modulaires des paquets héros ont déjà le code de MarvelCDB
+  if (definition.pack === 'hero_modulars') DEFINITION_BY_CODE[definition.code] ??= definition
 }
 /** Identifiant d'une carte de nos boîtes → son code MarvelCDB. */
 const MARVELCDB_CODE_BY_ID = Object.fromEntries(PACKS.filter(pack => pack.codePrefix).flatMap(pack =>
@@ -389,6 +402,11 @@ export const isFeminineHero = heroId => !!HEROES.find(hero => hero.id === heroId
  *                    parmi les 9 de son paquet, ou d'autres ; modularCountOf)
  *   level            difficulté indiquée sur l'écran de choix (boîte de base)
  *   fanMade          scénario fait par des fans : l'écran de choix le marque d'un badge « Fan-made »
+ *   hidden           scénario caché pour l'instant (The Hood, L'Ère d'Apocalypse, la campagne fan-made Une saison de
+ *                    chasse) : ni dans l'écran Nouvelle partie, ni tiré au hasard, ni en colonne des statistiques
+ *                    avant d'avoir été joué (AVAILABLE_SCENARIOS) ; la table sait toujours le jouer (partie
+ *                    sauvegardée, « Recommencer ») ; ses sets modulaires sont cachés avec lui (MODULAR_SETS), pas les
+ *                    sets de difficulté Standard II, Expert II et Standard III, toujours proposés
  * Leurs règles spéciales (mise en place, decks à part, rappels…) sont dans rules.js.
  */
 export const SCENARIOS = [
@@ -408,24 +426,24 @@ export const SCENARIOS = [
   // The Hood : 7 sets mis de côté, dont un seul mélangé dans le paquet Rencontre au départ (rules.js asideModulars) ;
   // conseillés, les 9 de son paquet (FFG : n'importe lesquels conviennent)
   {
-    id: 'the_hood', villainName: 'The Hood', title: 'Se Faire des Relations', modularCount: 7,
+    id: 'the_hood', villainName: 'The Hood', title: 'Se Faire des Relations', modularCount: 7, hidden: true,
     advisedModulars: [
       'beasty_boys', 'brothers_grimm', 'crossfire_crew', 'mister_hyde', 'ransacked_armory', 'sinister_syndicate', 'state_of_emergency',
       'streets_of_mayhem', 'wrecking_crew_modular'
     ]
   },
   // L'Ère d'Apocalypse : Les Quatre Cavaliers, quatre méchants à la fois sur un seul paquet Rencontre (rules.js horsemen)
-  { id: 'unus', villainName: 'Unus', title: 'Traquer les Traîtres Génétiques', advisedModulars: ['dystopian_nightmare'] },
-  { id: 'four_horsemen', villainName: 'Les Quatre Cavaliers', title: "Les Cavaliers d'Apocalypse", advisedModulars: ['dystopian_nightmare', 'hounds'] },
-  { id: 'apocalypse', villainName: 'Apocalypse', title: "L'Ère d'Apocalypse", advisedModulars: ['dark_riders', 'infinites'] },
-  { id: 'dark_beast', villainName: 'Le Fauve Noir', title: 'Les Folles Aventures du Fauve Noir', advisedModulars: ['dystopian_nightmare'] },
-  { id: 'en_sabah_nur', villainName: 'En Sabah Nur', title: "Pyramide d'En Sabah Nur", advisedModulars: ['celestial_tech', 'clan_akkaba'] },
-  // fan-made
-  { id: 'kraven', villainName: 'Kraven le Chasseur', advisedModulars: ['savage_six'], fanMade: true },
-  { id: 'vermine', villainName: 'Vermine', advisedModulars: ['feral_instincts'], fanMade: true },
-  { id: 'scorpion', villainName: 'Scorpion', advisedModulars: ['feral_instincts'], fanMade: true },
-  { id: 'lezard', villainName: 'Le Lézard', advisedModulars: ['lizard_thralls'], fanMade: true },
-  { id: 'vautour', villainName: 'Le Vautour', advisedModulars: ['red_vulture'], fanMade: true }
+  { id: 'unus', villainName: 'Unus', title: 'Traquer les Traîtres Génétiques', advisedModulars: ['dystopian_nightmare'], hidden: true },
+  { id: 'four_horsemen', villainName: 'Les Quatre Cavaliers', title: "Les Cavaliers d'Apocalypse", advisedModulars: ['dystopian_nightmare', 'hounds'], hidden: true },
+  { id: 'apocalypse', villainName: 'Apocalypse', title: "L'Ère d'Apocalypse", advisedModulars: ['dark_riders', 'infinites'], hidden: true },
+  { id: 'dark_beast', villainName: 'Le Fauve Noir', title: 'Les Folles Aventures du Fauve Noir', advisedModulars: ['dystopian_nightmare'], hidden: true },
+  { id: 'en_sabah_nur', villainName: 'En Sabah Nur', title: "Pyramide d'En Sabah Nur", advisedModulars: ['celestial_tech', 'clan_akkaba'], hidden: true },
+  // fan-made, la campagne Une saison de chasse (le challenge à venir, ChallengeModal)
+  { id: 'kraven', villainName: 'Kraven le Chasseur', advisedModulars: ['savage_six'], fanMade: true, hidden: true },
+  { id: 'vermine', villainName: 'Vermine', advisedModulars: ['feral_instincts'], fanMade: true, hidden: true },
+  { id: 'scorpion', villainName: 'Scorpion', advisedModulars: ['feral_instincts'], fanMade: true, hidden: true },
+  { id: 'lezard', villainName: 'Le Lézard', advisedModulars: ['lizard_thralls'], fanMade: true, hidden: true },
+  { id: 'vautour', villainName: 'Le Vautour', advisedModulars: ['red_vulture'], fanMade: true, hidden: true }
 ]
 
 /**
@@ -434,14 +452,22 @@ export const SCENARIOS = [
  */
 export const modularCountOf = scenario => scenario?.modularCount ?? Math.max(1, scenario?.advisedModulars.length ?? 0)
 
-/** Sets modulaires de la table : identifiant (le `set` de leurs cartes), nom français, et `fanMade` comme pour un scénario. */
+/**
+ * Sets modulaires de la table : identifiant (le `set` de leurs cartes), nom français, et `fanMade` et `hidden` comme pour un
+ * scénario (cachés : ceux de The Hood, de L'Ère d'Apocalypse et de la campagne fan-made Une saison de chasse, comme
+ * leurs scénarios ; une partie de ces scénarios les prend toujours, AVAILABLE_MODULAR_SETS). Ceux des paquets héros
+ * (src/data/hero-modulars.json) ont aussi `box`, leur boîte (« Paquet héros Tornade » ; Fanatique Kree : « Set Modulaire
+ * Ronan (à imprimer) ») : les cartes de leur boîte
+ * dans la table ne la disent pas (modularOriginOf). `noRandomDraw` : proposé, mais jamais tiré au hasard (Gadgets du
+ * Bouffon, engine/setup.js drawRandomModulars).
+ */
 export const MODULAR_SETS = [
   { id: 'bomb_scare', name: 'Alerte à la Bombe' },
   { id: 'masters_of_evil', name: 'Les Maîtres du Mal' },
   { id: 'under_attack', name: 'Civils Attaqués' },
   { id: 'legions_of_hydra', name: "Légions d'Hydra" },
   { id: 'the_doomsday_chair', name: "Le Siège de l'Apocalypse" },
-  { id: 'goblin_gimmicks', name: 'Gadgets du Bouffon' },
+  { id: 'goblin_gimmicks', name: 'Gadgets du Bouffon', noRandomDraw: true },
   { id: 'a_mess_of_things', name: 'Un Immense Gâchis' },
   { id: 'power_drain', name: 'Absorption Électrique' },
   { id: 'running_interference', name: 'Ingérence en Cours' },
@@ -451,28 +477,29 @@ export const MODULAR_SETS = [
   { id: 'temporal', name: 'Temporel' },
   { id: 'anachronauts', name: 'Les Anachronautes' },
   { id: 'master_of_time', name: 'Le Maître du Temps' },
-  { id: 'beasty_boys', name: 'Hommes-Bêtes' },
-  { id: 'brothers_grimm', name: 'Les Frères Grimm' },
-  { id: 'crossfire_crew', name: 'Gang de Crossfire' },
-  { id: 'mister_hyde', name: 'Mister Hyde' },
-  { id: 'ransacked_armory', name: 'Armurerie Pillée' },
-  { id: 'sinister_syndicate', name: 'Sinistre Syndicat' },
-  { id: 'state_of_emergency', name: "État d'Urgence" },
-  { id: 'streets_of_mayhem', name: 'Rues Malfamées' },
-  { id: 'wrecking_crew_modular', name: 'Les Démolisseurs' },
-  { id: 'infinites', name: 'Infinis' },
-  { id: 'dystopian_nightmare', name: 'Cauchemar Dystopique' },
-  { id: 'hounds', name: 'Chiens de Chasse' },
-  { id: 'dark_riders', name: 'Dark Riders' },
-  { id: 'savage_land', name: 'Terre Sauvage' },
-  { id: 'genosha', name: 'Génosha' },
-  { id: 'blue_moon', name: 'Lune Bleue' },
-  { id: 'celestial_tech', name: 'Technologie Céleste' },
-  { id: 'clan_akkaba', name: 'Clan Akkaba' },
-  { id: 'savage_six', name: 'Savage Six', fanMade: true },
-  { id: 'feral_instincts', name: 'Instincts Sauvages', fanMade: true },
-  { id: 'lizard_thralls', name: 'Esclaves du Lézard', fanMade: true },
-  { id: 'red_vulture', name: 'Vautour Rouge', fanMade: true }
+  ...HERO_MODULARS.sets.map(({ id, name, box }) => ({ id, name, box })),
+  { id: 'beasty_boys', name: 'Hommes-Bêtes', hidden: true },
+  { id: 'brothers_grimm', name: 'Les Frères Grimm', hidden: true },
+  { id: 'crossfire_crew', name: 'Gang de Crossfire', hidden: true },
+  { id: 'mister_hyde', name: 'Mister Hyde', hidden: true },
+  { id: 'ransacked_armory', name: 'Armurerie Pillée', hidden: true },
+  { id: 'sinister_syndicate', name: 'Sinistre Syndicat', hidden: true },
+  { id: 'state_of_emergency', name: "État d'Urgence", hidden: true },
+  { id: 'streets_of_mayhem', name: 'Rues Malfamées', hidden: true },
+  { id: 'wrecking_crew_modular', name: 'Les Démolisseurs', hidden: true },
+  { id: 'infinites', name: 'Infinis', hidden: true },
+  { id: 'dystopian_nightmare', name: 'Cauchemar Dystopique', hidden: true },
+  { id: 'hounds', name: 'Chiens de Chasse', hidden: true },
+  { id: 'dark_riders', name: 'Dark Riders', hidden: true },
+  { id: 'savage_land', name: 'Terre Sauvage', hidden: true },
+  { id: 'genosha', name: 'Génosha', hidden: true },
+  { id: 'blue_moon', name: 'Lune Bleue', hidden: true },
+  { id: 'celestial_tech', name: 'Technologie Céleste', hidden: true },
+  { id: 'clan_akkaba', name: 'Clan Akkaba', hidden: true },
+  { id: 'savage_six', name: 'Savage Six', fanMade: true, hidden: true },
+  { id: 'feral_instincts', name: 'Instincts Sauvages', fanMade: true, hidden: true },
+  { id: 'lizard_thralls', name: 'Esclaves du Lézard', fanMade: true, hidden: true },
+  { id: 'red_vulture', name: 'Vautour Rouge', fanMade: true, hidden: true }
 ]
 
 /**
@@ -488,12 +515,13 @@ export const MODULAR_SETS = [
  * paquets héros Captain America, Hulk et Thor, et les scénarios fan-made Kraven le Chasseur (et
  * son set modulaire Savage Six), Vermine (et son set modulaire Instincts Sauvages), Scorpion (qui conseille aussi
  * Instincts Sauvages), Le Lézard (et son set modulaire Esclaves du Lézard) et Le Vautour (et son set modulaire Vautour
- * Rouge). Les cartes des autres boîtes restent connues de la table (leurs héros, parties sauvegardées,
+ * Rouge), et les sets modulaires des paquets héros et Fanatique Kree (hero_modulars : leurs images, lues en ligne, ne sont gardées
+ * qu'une fois affichées). Les cartes des autres boîtes restent connues de la table (leurs héros, parties sauvegardées,
  * decks importés). Une boîte ajoutée ici l'est aussi aux globPatterns de vite.config.js (ses images, hors ligne).
  */
 export const AVAILABLE_PACKS = [
   'core', 'green_goblin', 'wrecking_crew', 'rise_of_red_skull', 'kang', 'the_hood', 'age_of_apocalypse', 'captain_america', 'hulk', 'thor', 'kraven', 'vermine',
-  'scorpion', 'lezard', 'vautour'
+  'scorpion', 'lezard', 'vautour', 'hero_modulars'
 ]
 /** Le set (scénario, set modulaire) a des cartes dans une des boîtes proposées. */
 const isAvailableSet = setId => CARD_DEFINITIONS.some(definition => definition.set === setId && AVAILABLE_PACKS.includes(definition.pack))
@@ -504,8 +532,16 @@ const isAvailableSet = setId => CARD_DEFINITIONS.some(definition => definition.s
  * en ligne (game/precons.js).
  */
 export const AVAILABLE_HEROES = HEROES.filter(hero => PRECON_DECKS[hero.id])
-export const AVAILABLE_SCENARIOS = SCENARIOS.filter(scenario => isAvailableSet(scenario.id))
-export const AVAILABLE_MODULAR_SETS = MODULAR_SETS.filter(modular => isAvailableSet(modular.id))
+/** Les scénarios proposés (écran Nouvelle partie, méchant au hasard) : ceux des boîtes proposées, sauf les scénarios cachés. */
+export const AVAILABLE_SCENARIOS = SCENARIOS.filter(scenario => !scenario.hidden && isAvailableSet(scenario.id))
+/** Les sets modulaires proposés (écran Nouvelle partie, tirage au hasard) : ceux des boîtes proposées, sauf les sets cachés. */
+export const AVAILABLE_MODULAR_SETS = MODULAR_SETS.filter(modular => !modular.hidden && isAvailableSet(modular.id))
+/**
+ * D'où vient un set modulaire (écran Nouvelle partie, après son nom) : sa boîte (`box` : « Paquet héros Tornade »), sinon
+ * celle de ses cartes (« Boîte de base », « Le Bouffon Vert », « Kang le Conquérant »).
+ */
+export const modularOriginOf = modular => modular?.box
+  ?? PACKS.find(pack => pack.id === CARD_DEFINITIONS.find(definition => definition.set === modular?.id)?.pack)?.name ?? ''
 
 /**
  * Les sets de difficulté : le set Standard de la partie (setup.standardSet), et le set Expert ajouté en expert
@@ -613,11 +649,14 @@ export const ZONE_LABELS = {
   setAside: 'de côté', // cartes mises de côté, hors jeu (étapes suivantes du méchant, Némésis…)
   heroSetAside: 'de côté (héros)', // les piles de l'identité (rules.js heroPiles) : zoneLabel leur donne leur nom
   heroSetAside2: 'de côté (héros)',
+  heroSetAside3: 'de côté (héros)', // les cartes liées, quand l'identité a déjà deux piles (Hercule)
   invocationDeck: 'deck Invocation', // Docteur Strange
   invocationDiscard: 'défausse Invocation',
   scenarioDeck: 'deck du scénario', // Armes Expérimentales, Manigance Annexe : le moteur précise son nom
   scenarioDiscard: 'défausse du scénario', // celle du deck Piège (Kraven) : « défausse Piège »
   captiveAllies: 'deck Alliés captifs', // Taskmaster : les alliés Captifs, face cachée, à côté de la défausse Rencontre
+  playerVictory: 'pile Victoire', // les cartes du joueur au mot-clé Victoire sorties du jeu, à côté de sa défausse
+  encounterVictory: 'pile Victoire Rencontre', // les cartes Rencontre au mot-clé Victoire vaincues ou déjouées
   outOfGame: 'hors jeu' // étapes de méchant vaincues, manigances d'un Démolisseur vaincu : montrées nulle part
 }
 

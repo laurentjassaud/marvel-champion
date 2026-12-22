@@ -3,12 +3,12 @@
 // la retourner, l'incliner, lui donner une carte d'état, changer la forme de l'identité, poser un pion.
 
 import { STATUS_CARDS, PAWN_KIND_BY_ID, DEFINITION_BY_CODE } from '../data.js'
-import { MAIN_SCHEME_NOTES, VILLAIN_STAGE_RULES, heroRules } from '../rules.js'
+import { MAIN_SCHEME_NOTES, VILLAIN_STAGE_RULES, heroRules, LINKED_CARDS_ON_DEFEAT, linkedCardCodes } from '../rules.js'
 import {
   definitionOf, cardName, cardLabel, cardsInZone, cardById, isEncounterCard, isCharacter, isAlterEgo, plural,
   logMessage, uniqueId, moveToTop, moveToBottom, DECK_ZONES, DISCARD_ZONES, deckZoneOf, discardZoneOf, zoneLabel,
   scenarioRulesOf, startingThreatOf, revealHint, HERO_PILE_ZONES, heroPileOfZone, heroPileOfCard, companionCards, identityCard,
-  attachmentsOf, CAPTIVES_ZONE, shuffleZone
+  attachmentsOf, CAPTIVES_ZONE, shuffleZone, VICTORY_ZONE, VICTORY_ZONES, hasVictory, victoryZoneOf, randomIndex, listInFrench
 } from './state.js'
 import { SPOTS, DEFAULT_LAYOUT, nextEncounterSpot, nextHeroSpot, revealedDealtSpot, keepCardOnTable, placeAttachments } from './layout.js'
 import { unlinkAttachment } from './attachments.js'
@@ -43,6 +43,10 @@ const MULLIGAN_ENDING_ZONES = ['hand', 'playerDeck']
  *     face A ; l'identité revient en alter ego) ;
  *   - dans une pioche ou le deck Alliés captifs elle est face cachée (le deck Invocation, lui, est face visible) ; dans la main ou
  *     une défausse, face visible ; ailleurs elle garde sa face, sauf si elle arrive d'une autre zone ;
+ *   - une carte au mot-clé Victoire qui quitte le jeu pour sa défausse va dans sa pile Victoire, face visible : celle
+ *     du joueur (state.js VICTORY_ZONE), ou celle des cartes Rencontre (ENCOUNTER_VICTORY_ZONE), si elle était en jeu
+ *     (face visible, pas un boost) ; une carte de joueur à cartes liées qui y arrive fait son « Une fois vaincue »
+ *     (linkedCardsAfterDefeat : Double-Cross) ;
  *   - en entrant en jeu face visible : ses jetons d'entrée et sa carte Tenace (enterPlay), la menace de départ
  *     d'une manigance annexe (glissée depuis « De côté », où attend celle du set Némésis), et un
  *     environnement défausse les autres si le scénario le veut, ou les autres SITUATION (discardOtherEnvironments) ;
@@ -73,6 +77,13 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
   if (zone === 'deck' || DECK_ZONES.includes(zone)) zone = deckZoneOf(game, card)
   if (zone === 'discard' || DISCARD_ZONES.includes(zone)) zone = discardZoneOf(game, card)
   const fromZone = card.zone
+  // en jeu : face visible sur la table, pas un boost (on ne fait que le regarder)
+  const wasInPlay = fromZone === 'table' && card.faceUp && !card.isBoost
+  // une carte au mot-clé Victoire qui quitte le jeu pour sa défausse va dans sa pile Victoire (state.js VICTORY_ZONE,
+  // ENCOUNTER_VICTORY_ZONE) : une manigance annexe de joueur déjouée, un sbire PRÉLAT vaincu. Défaussée de la main ou
+  // du paquet (pour payer, au mulligan), révélée en boost, elle va dans sa défausse
+  if (DISCARD_ZONES.includes(zone) && zone !== 'invocationDiscard' && fromZone === 'table' && hasVictory(card)
+    && (wasInPlay || !isEncounterCard(card))) zone = victoryZoneOf(card)
   // les cartes d'une pile de l'identité (Aura de la Mort de Valkyrie, Sens de Daredevil…) : « Mettre de côté » les
   // y range ; une amélioration Sens qui quitte le jeu y retourne, dessous (returnsUnder)
   const heroPile = heroPileOfCard(game, card)
@@ -83,8 +94,6 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
   // une carte de la table le laissent ouvert, comme la mise en place, qui pose ses propres cartes (newGame)
   if (MULLIGAN_ENDING_ZONES.includes(fromZone) && (zone === 'table' || DISCARD_ZONES.includes(zone))) game.mulliganTaken = true
   if (DISCARD_ZONES.includes(zone)) noteDiscardedUpgrade(game, card)
-  // en jeu : face visible sur la table, pas un boost (on ne fait que le regarder)
-  const wasInPlay = fromZone === 'table' && card.faceUp && !card.isBoost
   card.zone = zone
 
   if (zone !== 'table') resetCard(card)
@@ -101,7 +110,7 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
     else moveToTop(game, card)
     if (pile?.shufflesIn && fromZone !== zone) shuffleZone(game, zone)
   } else {
-    if (fromZone !== 'table' || zone === 'hand' || DISCARD_ZONES.includes(zone)) card.faceUp = !options.faceDown
+    if (fromZone !== 'table' || zone === 'hand' || DISCARD_ZONES.includes(zone) || VICTORY_ZONES.includes(zone)) card.faceUp = !options.faceDown
     moveToTop(game, card)
   }
   if (zone === 'table') {
@@ -145,6 +154,7 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
     logMessage(game, `« ${cardName(card)} » ${detached.text}.`)
   }
   if (leavesPlay) discardAttachmentsOf(game, card)
+  if (fromZone === 'table' && zone === VICTORY_ZONE) linkedCardsAfterDefeat(game, card)
   // Maître des Arts Martiaux (Iron Fist) : une carte jouée de la main sur la table pose un jeton Chi ; Traqué et Moon
   // Knight (Tigra) mettent en jeu un sbire, et Traqué s'attache à lui (heroAbilities.js)
   if (fromZone === 'hand' && zone === 'table' && card.faceUp) {
@@ -155,6 +165,40 @@ export function moveCard(game, card, targetZone, options = {}, quiet = false) {
   if (fromZone === 'invocationDeck' && zone !== 'invocationDeck' && !cardsInZone(game, 'invocationDeck').length) refillInvocationDeck(game)
   if (detached?.result) return detached.result
   return hitPointsChange?.villainDefeated ? defeatVillain(game, hitPointsChange.villain, options.layout ?? DEFAULT_LAYOUT) : undefined
+}
+
+/**
+ * Une carte de joueur à cartes liées vaincue (sortie du jeu pour la pile Victoire) : son « Une fois vaincue », quand la
+ * table le fait (rules.js LINKED_CARDS_ON_DEFEAT). Double-Cross : s'il n'y a pas déjà un exemplaire de Double-Cross
+ * dans la pile Victoire, Backstab, Misdirect et Sabotage, encore de côté, sont mélangées dans les 10 cartes du dessus
+ * du paquet Rencontre (dans tout le paquet s'il en a moins). Écrit le journal.
+ */
+function linkedCardsAfterDefeat(game, card) {
+  const code = definitionOf(card).code
+  const rule = LINKED_CARDS_ON_DEFEAT[code]
+  if (!rule) return
+  const defeated = `« ${cardName(card)} » vaincue`
+  if (rule.unlessInVictory && cardsInZone(game, VICTORY_ZONE).some(other => other !== card && definitionOf(other).code === code)) {
+    logMessage(game, `${defeated} : un autre exemplaire est déjà dans la pile Victoire, ses cartes liées restent de côté.`)
+    return
+  }
+  // ses cartes liées encore de côté (dans une pile de l'identité, ou glissées dans « De côté »)
+  const linkedCodes = linkedCardCodes([code])
+  const linked = game.cards.filter(other => [...HERO_PILE_ZONES, 'setAside'].includes(other.zone) && linkedCodes.includes(definitionOf(other).code))
+  if (!linked.length) {
+    logMessage(game, `${defeated} : ses cartes liées ne sont plus de côté, rien n'est mélangé.`)
+    return
+  }
+  const top = cardsInZone(game, 'encounterDeck').slice(-rule.shuffleIntoEncounterTop)
+  for (const other of linked) moveCard(game, other, 'encounterDeck', {}, true)
+  // les cartes liées et les N du dessus : remises sur le paquet dans un ordre tiré au hasard
+  const group = [...top, ...linked]
+  while (group.length) moveToTop(game, group.splice(randomIndex(group.length), 1)[0])
+  const names = listInFrench(linked.map(other => `« ${cardName(other)} »`))
+  const where = top.length >= rule.shuffleIntoEncounterTop
+    ? `dans les ${top.length} cartes du dessus du paquet Rencontre`
+    : `dans tout le paquet Rencontre (${plural(top.length, 'carte')} avant elles)`
+  logMessage(game, `${defeated} : ${names}, ${linked.length > 1 ? 'mises de côté, sont mélangées' : 'mise de côté, est mélangée'} ${where}.`, true)
 }
 
 /** Une carte quitte le jeu : les cartes qui lui sont attachées vont dans leur défausse. */

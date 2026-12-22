@@ -209,16 +209,20 @@ export function companionCards(game) {
   return companionId ? game.cards.filter(card => card.definitionId === companionId && card.zone === 'table') : []
 }
 
-/** Les zones des piles de l'identité, dans l'ordre de rules.js heroPiles (le bandeau du joueur en montre deux au plus). */
-export const HERO_PILE_ZONES = ['heroSetAside', 'heroSetAside2']
+/**
+ * Les zones des piles de l'identité, dans l'ordre de rules.js heroPiles : deux au plus pour l'identité, et une de plus
+ * pour les cartes liées d'une carte du deck quand l'identité en a déjà deux (Hercule : Travaux, Dons, puis De côté).
+ */
+export const HERO_PILE_ZONES = ['heroSetAside', 'heroSetAside2', 'heroSetAside3']
 /**
  * Les piles de l'identité (rules.js heroPiles : cartes mises de côté, decks à part), sous une seule forme :
- * {zone, label, entries: [{code, copies}], faceDown, shuffled, playsTop, returnsUnder, encounter, shufflesIn, toEncounter,
- * isDeck} ; copies vaut 0 quand le deck fournit ses exemplaires ; isDeck : un deck à part (« deck Sens »), et non une
+ * {zone, label, entries: [{code, copies, encounter?}], faceDown, shuffled, playsTop, returnsUnder, encounter, shufflesIn,
+ * toEncounter, isDeck} ; copies vaut 0 quand le deck fournit ses exemplaires ; encounter, sur une entrée : une carte
+ * Rencontre dans une pile de cartes du joueur (les traîtrises de Double-Cross, rules.js LINKED_CARDS) ; isDeck : un deck à part (« deck Sens »), et non une
  * pile (« pile Versions ») ni les cartes que l'identité met de côté (« De côté ») ; shuffled : mélangée à la mise en
  * place, ce que sont tous les decks à part, sauf `shuffled: false` dans rules.js. Les cartes liées d'une carte du deck
- * (rules.js LINKED_CARDS : les alliés Nouveau de New Recruits) s'ajoutent à la pile « De côté » de l'identité, sinon en
- * forment une de plus, s'il reste une place. [] pour un héros sans pile.
+ * (rules.js LINKED_CARDS : les alliés Nouveau de New Recruits…) s'ajoutent à la pile « De côté » de l'identité, sinon en
+ * forment une de plus (la troisième d'Hercule, après Travaux et Dons). [] pour un héros sans pile.
  */
 export const heroPilesOf = game => {
   const piles = [...(heroRules(game.setup?.hero).heroPiles ?? [])]
@@ -237,7 +241,9 @@ function normalizedHeroPile(pile, index) {
   return {
     zone: HERO_PILE_ZONES[index],
     label,
-    entries: (pile.cards ?? []).map(entry => (typeof entry === 'string' ? { code: entry, copies: 0 } : { code: entry.code, copies: entry.copies ?? 0 })),
+    entries: (pile.cards ?? []).map(entry => (typeof entry === 'string'
+      ? { code: entry, copies: 0 }
+      : { code: entry.code, copies: entry.copies ?? 0, ...(entry.encounter && { encounter: true }) })),
     faceDown: !!pile.faceDown, shuffled: pile.shuffled ?? isDeck, playsTop: !!pile.playsTop, returnsUnder: !!pile.returnsUnder,
     encounter: !!pile.encounter, shufflesIn: !!pile.shufflesIn, toEncounter: !!pile.toEncounter,
     isDeck
@@ -302,6 +308,41 @@ export const DECK_ZONES = ['playerDeck', 'encounterDeck', 'invocationDeck', 'sce
 
 /** Les zones-défausses. */
 export const DISCARD_ZONES = ['playerDiscard', 'encounterDiscard', 'invocationDiscard', 'scenarioDiscard']
+
+/**
+ * La pile Victoire du joueur, à côté de sa défausse : ses cartes au mot-clé Victoire (« Victory 0. » : les manigances
+ * annexes de joueur, Redemption, les Travaux d'Hercule…) qui quittent le jeu pour sa défausse y vont à la place
+ * (moves.js moveCard) ; défaussées de la main ou du paquet (pour payer, au mulligan), elles vont dans la défausse.
+ */
+export const VICTORY_ZONE = 'playerVictory'
+/**
+ * La pile Victoire des cartes Rencontre, à côté de la défausse Rencontre : celles au mot-clé Victoire (les sbires
+ * PRÉLAT de L'Ère d'Apocalypse, Victoire 3 ; une carte Rencontre lue sur MarvelCDB) vaincues ou déjouées y vont à la
+ * place de leur défausse. Révélées en boost, ou défaussées sans avoir été en jeu, elles vont dans la défausse.
+ */
+export const ENCOUNTER_VICTORY_ZONE = 'encounterVictory'
+/** Les deux piles Victoire. */
+export const VICTORY_ZONES = [VICTORY_ZONE, ENCOUNTER_VICTORY_ZONE]
+/**
+ * Les cartes de joueur au mot-clé Victoire (MarvelCDB, docs/cartes-victoire.md) : reconnues par leur code quand leur
+ * fiche, gardée avec un deck ou une partie, est plus ancienne que la lecture du mot-clé (marvelcdb.js, révision 10).
+ */
+const VICTORY_CODES = new Set([
+  '40006', '40018', '40019', '40020', '40027', '40054', '40059', '41016', '42017', '43018', '43021', '43039', '44024', '46018',
+  '47016', '48020', '49020', '51016', '51017', '51036', '55063', '55064', '55065', '55066', '59002', '59003', '59004', '59028',
+  '60024', '61020', '61028', '61029', '61039', '63034'
+])
+/** Une carte au mot-clé Victoire : sa fiche a `victory`, ou, du joueur, son code est dans VICTORY_CODES. */
+export const hasVictory = card => definitionOf(card).victory !== undefined
+  || (!isEncounterCard(card) && VICTORY_CODES.has(definitionOf(card).code))
+/** La pile Victoire d'une carte : celle des cartes Rencontre, ou celle du joueur. */
+export const victoryZoneOf = card => (isEncounterCard(card) ? ENCOUNTER_VICTORY_ZONE : VICTORY_ZONE)
+/**
+ * La partie montre la pile Victoire `zone` (celle du joueur par défaut) : une de ses cartes a le mot-clé Victoire, ou
+ * la pile n'est pas vide.
+ */
+export const hasVictoryPile = (game, zone = VICTORY_ZONE) =>
+  game.cards.some(card => card.zone === zone || (!card.isPawn && hasVictory(card) && victoryZoneOf(card) === zone))
 
 /** Règles spéciales (rules.js) du scénario de la partie. */
 export const scenarioRulesOf = game => scenarioRules(game.setup?.scenario)

@@ -43,7 +43,7 @@ import heroFistIconUrl from '../../assets/setup/icon-hero-fist.svg'
 import superVillainIconUrl from '../../assets/setup/icon-super-villain.svg'
 import {
   HEROES, SCENARIOS, MODULAR_SETS, AVAILABLE_SCENARIOS, AVAILABLE_MODULAR_SETS, AVAILABLE_CAMPAIGNS, AVAILABLE_STANDARD_SETS,
-  AVAILABLE_EXPERT_SETS, heroName, modularCountOf
+  AVAILABLE_EXPERT_SETS, heroName, modularCountOf, modularOriginOf
 } from '../../game/data.js'
 import { scenarioRules } from '../../game/rules.js'
 import { drawRandomHeroAndScenario } from '../../game/engine.js'
@@ -230,9 +230,9 @@ const picksSeveralModulars = computed(() => !isCrew.value && modularsNeeded.valu
 const modularName = modularId => MODULAR_SETS.find(modular => modular.id === modularId)?.name ?? ''
 /** Le détail d'un scénario, au pied quand on le survole : son titre ou sa difficulté, et « fan-made ». */
 const scenarioDetail = scenario => [scenario.title ?? scenario.level, scenario.fanMade ? 'fan-made' : ''].filter(Boolean).join(' · ')
-/** Le détail d'un set modulaire : « conseillé », et « fan-made ». */
-const modularDetail = modular => [advisedModularsOf(form.scenario).includes(modular.id) ? 'conseillé' : '', modular.fanMade ? 'fan-made' : '']
-  .filter(Boolean).join(' · ')
+/** Le détail d'un set modulaire : sa boîte (« Boîte de base », « Paquet héros Tornade »), « conseillé », et « fan-made ». */
+const modularDetail = modular => [modularOriginOf(modular), advisedModularsOf(form.scenario).includes(modular.id) ? 'conseillé' : '',
+  modular.fanMade ? 'fan-made' : ''].filter(Boolean).join(' · ')
 
 /* ---------- les étapes ---------- */
 

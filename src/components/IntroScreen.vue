@@ -13,12 +13,12 @@ let hasPlayedSky = false
 // normalement), et revient par le titre de la barre, ou sous la fenêtre « Nouvelle partie » ouverte depuis la
 // partie (ui.openNewGame : fermée sans lancer, elle ramène à la table). « Scénarios » ouvre la fenêtre « Nouvelle partie »,
 // « Campagnes » la fenêtre des campagnes (CampaignsModal, gardées dans le navigateur, sans compte),
-// « Challenge » la fenêtre du challenge (ChallengeModal, pour l'instant sa présentation seulement),
 // « Tableau de chasse » la page du même nom (StatsModal : les parties du compte, ou sans connexion celles du navigateur),
 // « Reprendre une partie » découvre la table, « Importer une partie » y rejoue une partie enregistrée (le fichier
 // d'« Enregistrer », dans les fenêtres de fin), « Guide de référence 1.8 » ouvre le guide des règles et
 // « Apprendre le jeu » une vidéo d'explication des règles, chacun dans une nouvelle fenêtre ; les autres liens
-// ne sont pas encore prêts (SoonHint). Tout en bas, discrets, « Mentions légales » et « Remerciements » (qui
+// ne sont pas encore prêts (SoonHint : « Marathon », et « Challenge », dont la fenêtre, ChallengeModal, n'a encore
+// que sa présentation). Tout en bas, discrets, « Mentions légales » et « Remerciements » (qui
 // ouvrent chacun la fenêtre du même nom) et la version de l'appli.
 //
 // L'entrée, au lancement : le logo (« TABLE » frappe, « MARVEL CHAMPIONS » se dévoile, un reflet passe sur
@@ -63,7 +63,8 @@ const HEROES = [
   { id: 'wolverine', width: 447, height: 445, mirrored: true },
   { id: 'hulk', width: 735, height: 1117 }
 ]
-const SOON_LINKS = ['Marathon']
+/** Les liens du menu qui ne mènent encore nulle part, à leur place entre « Campagnes » et « Tableau de chasse ». */
+const SOON_LINKS = ['Marathon', 'Challenge']
 /** Le guide de référence des règles (version 1.8, site externe), ouvert dans une nouvelle fenêtre. */
 const REFERENCE_GUIDE_URL = 'https://deejimy.github.io/mc-reference/'
 /** La vidéo qui explique les règles (YouTube, à partir de 25 min 34 s), ouverte dans une nouvelle fenêtre. */
@@ -210,7 +211,6 @@ watch(() => ui.modal, modal => {
               <button type="button" class="link" v-bind="attrs">{{ label }}</button>
             </SoonHint>
           </li>
-          <li><button type="button" class="link" @click="ui.openModal('challenge')">Challenge</button></li>
           <!-- le tableau de chasse : celui du compte, ou sans connexion celui gardé dans le navigateur -->
           <li><button type="button" class="link" @click="ui.openModal('stats')">Tableau de chasse</button></li>
         </ul>

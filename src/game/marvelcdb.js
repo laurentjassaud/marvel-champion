@@ -21,11 +21,11 @@ const API_URL = `${SITE_URL}/api/public`
  * information (2 : le verso des cartes recto verso sous un seul code, Intangible / Dense ; 4 : la règle des cartes
  * qui s'attachent, attachTo et attachBonus ; 5 : les personnages qui reçoivent des jetons, carriesTokens ; 6 : les cartes
  * Temporaires, temporary ; 7 : les boîtes que MarvelCDB n'a qu'en anglais, lues en français sur MC4DB, Iron Fist ;
- * 8 : Elektra aussi ; 9 : le mot-clé Départ, starting). Une fiche plus ancienne, gardée avec un deck ou une partie,
- * est relue sur l'API au prochain import du deck, et remplacée (addImportedDefinitions, data.js). Sans `revision` :
- * la version 1.
+ * 8 : Elektra aussi ; 9 : le mot-clé Départ, starting ; 10 : le mot-clé Victoire, victory). Une fiche plus ancienne,
+ * gardée avec un deck ou une partie, est relue sur l'API au prochain import du deck, et remplacée
+ * (addImportedDefinitions, data.js). Sans `revision` : la version 1.
  */
-export const IMPORT_REVISION = 9
+export const IMPORT_REVISION = 10
 
 /** La table connaît cette carte, à jour : une carte de ses boîtes, ou lue sur MarvelCDB par cette version de l'import. */
 function isKnownCode(code) {
@@ -64,6 +64,8 @@ const ENGLISH_ENTRY_TOKENS = /(?:\bUses \(|enters? play with )(\d+)(?:\[per_hero
 const ENGLISH_EXTRA_THREAT = /<b>When Revealed<\/b>: Place an additional (\d+)\s*\[per_hero\] threat here|\bHinder (\d+)\s*\[per_hero\]/i
 /** Le mot-clé Départ (« Starting. »), au début du texte ou d'une phrase. */
 const STARTING_KEYWORD = /(?:^|[.>]\s*)(?:Starting|Départ)\./
+/** Le mot-clé Victoire et sa valeur (« Victory 0. », « Victoire 2. », « Victory -1. »), au début du texte ou d'une phrase. */
+const VICTORY_KEYWORD = /(?:^|[.>]\s*)(?:Victory|Victoire) (-?\d+)\./
 /** "3" → 3, "un" / "une" → 1. */
 const countFromWord = word => (/^une?$/i.test(word) ? 1 : Number(word))
 
@@ -148,6 +150,10 @@ export function marvelCdbDefinition(apiCard, origin = MARVELCDB_ORIGIN) {
   // mot-clé Départ (« Starting. » : Innate Reflexes) : la carte peut rejoindre la main de départ (engine/setup.js) ;
   // en tête d'une phrase, pour ne pas prendre « … votre main de départ. »
   if ([apiCard.real_text, apiCard.text].some(text => STARTING_KEYWORD.test(text ?? ''))) definition.starting = true
+  // mot-clé Victoire (« Victory 0. » : les manigances annexes de joueur) : sortie du jeu, la carte du joueur va dans sa
+  // pile Victoire (engine/state.js VICTORY_ZONE) ; pas « … dans la pile de victoire »
+  const victory = VICTORY_KEYWORD.exec(apiCard.real_text ?? '') ?? VICTORY_KEYWORD.exec(apiCard.text ?? '')
+  if (victory) definition.victory = Number(victory[1])
   Object.assign(definition, entryTokensFromCardText(apiCard))
   // un allié ou un sbire qui reçoit des jetons pendant la partie (Bishop et ses jetons Énergie)
   Object.assign(definition, carriesTokensFromCardText(type, apiCard))
